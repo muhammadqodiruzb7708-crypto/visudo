@@ -31,9 +31,10 @@ dependencies {
 }
 
 processResources {
-	inputs.property "version", project.version
+	def modVer = project.mod_version.toString()
+	inputs.property "version", modVer
 	filesMatching("fabric.mod.json") {
-		expand "version": inputs.properties.version
+		expand "version": modVer
 	}
 }
 
@@ -52,8 +53,9 @@ test {
 }
 
 jar {
-	inputs.property "archivesName", project.base.archivesName
+	def licenseSuffix = project.archives_base_name.toString()
+	inputs.property "licenseSuffix", licenseSuffix
 	from("LICENSE") {
-		rename { "${it}_${inputs.properties.archivesName}" }
+		rename { "${it}_${licenseSuffix}" }
 	}
 }
