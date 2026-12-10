@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "visudo",
+	"version": "${version}",
+	"name": "visudo",
+	"description": "visudo client mod. Single-player and own servers only.",
+	"authors": [
+		"MQAH"
+	],
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.visudo.client.VisudoClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
