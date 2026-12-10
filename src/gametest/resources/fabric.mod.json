@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "visudo-test",
+	"version": "1.0.0",
+	"name": "visudo game tests",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"dev.visudo.test.VisudoClientGameTest"
+		]
+	}
+}
