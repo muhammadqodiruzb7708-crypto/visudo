@@ -26,18 +26,35 @@ jobs:
         run: |
           set -o pipefail
           gradle build --no-daemon --console=plain 2>&1 | tee build.log
+      - name: game test (real client, virtual screen)
+        id: gametest
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libopengl0
+          set -o pipefail
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x720x24" gradle runClientGameTest --no-daemon --console=plain 2>&1 | tee gametest.log
       - name: publish result to the ci branch
         if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESULT: ${{ job.status }}
+          GAMETEST: ${{ steps.gametest.outcome }}
         run: |
-          mkdir -p /tmp/ci
-          grep -v -E '^\s+at (org\.gradle|java\.base|jdk\.internal|groovy|org\.codehaus)' build.log | tail -n 400 > /tmp/ci/build.log || true
-          printf '%s %s\n' "$RESULT" "$GITHUB_SHA" > /tmp/ci/status.txt
+          mkdir -p /tmp/ci/shots
+          FILTER='^\s+at (org\.gradle|java\.base|jdk\.internal|groovy|org\.codehaus)'
+          grep -v -E "$FILTER" build.log | tail -n 400 > /tmp/ci/build.log || true
+          [ -f gametest.log ] && grep -v -E "$FILTER" gametest.log | tail -n 400 > /tmp/ci/gametest.log || true
+          printf 'build %s\ngametest %s\n%s\n' "$RESULT" "$GAMETEST" "$GITHUB_SHA" > /tmp/ci/status.txt
           cp build/libs/*.jar /tmp/ci/ 2>/dev/null || true
+          for f in $(find . -name latest.log -not -path './.git/*' | head -1); do tail -n 300 "$f" > /tmp/ci/game-latest.log; done
+          for f in $(find . -name errors.log -path '*visudo*' | head -1); do tail -n 100 "$f" > /tmp/ci/visudo-errors.log; done
+          for f in $(find . -path '*crash-reports/*.txt' | head -1); do head -n 150 "$f" > /tmp/ci/crash-report.txt; done
+          for f in $(find . -name '*.png' -path '*screenshots*' | head -10); do cp "$f" /tmp/ci/shots/; done
           cd /tmp/ci
           git init -q -b ci
           git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "ci result $RESULT for $GITHUB_SHA"
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "ci result $RESULT/$GAMETEST for $GITHUB_SHA"
           git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci
