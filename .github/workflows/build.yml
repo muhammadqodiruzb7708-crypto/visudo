@@ -1,5 +1,11 @@
 name: build
-on: [pull_request, push]
+on:
+  push:
+    branches-ignore: [ci]
+  pull_request:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -17,16 +23,21 @@ jobs:
         with:
           gradle-version: '9.8.2'
       - name: build
-        run: gradle build --no-daemon --stacktrace
-      - name: capture build artifacts
+        run: |
+          set -o pipefail
+          gradle build --no-daemon --console=plain 2>&1 | tee build.log
+      - name: publish result to the ci branch
         if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: Artifacts
-          path: build/libs/
-      - name: capture test reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports
-          path: build/reports/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULT: ${{ job.status }}
+        run: |
+          mkdir -p /tmp/ci
+          grep -v -E '^\s+at (org\.gradle|java\.base|jdk\.internal|groovy|org\.codehaus)' build.log | tail -n 400 > /tmp/ci/build.log || true
+          printf '%s %s\n' "$RESULT" "$GITHUB_SHA" > /tmp/ci/status.txt
+          cp build/libs/*.jar /tmp/ci/ 2>/dev/null || true
+          cd /tmp/ci
+          git init -q -b ci
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "ci result $RESULT for $GITHUB_SHA"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci
