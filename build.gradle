@@ -30,6 +30,16 @@ dependencies {
 	testImplementation "com.google.code.gson:gson:2.11.0"
 }
 
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "visudo-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
 processResources {
 	def modVer = project.mod_version.toString()
 	inputs.property "version", modVer
