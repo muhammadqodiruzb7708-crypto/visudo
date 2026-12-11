@@ -1,5 +1,6 @@
 package dev.visudo.test;
 
+import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -30,6 +31,11 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 Modules.setEnabled(m, false);
             });
             context.takeScreenshot("02-after-toggle");
+
+            context.runOnClient(client -> client.setScreen(new MenuScreen()));
+            context.waitTicks(10);
+            context.takeScreenshot("03-menu");
+            context.runOnClient(client -> client.setScreen(null));
         }
     }
 }
