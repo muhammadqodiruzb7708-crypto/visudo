@@ -1,5 +1,6 @@
 package dev.visudo.client;
 
+import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.client.modules.SprintModule;
 import dev.visudo.core.Config;
 import dev.visudo.core.Modules;
@@ -11,8 +12,26 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import org.lwjgl.glfw.GLFW;
 
 public class VisudoClient implements ClientModInitializer {
+    /** Set by the /visudo menu command; the menu opens on the next tick, after the chat screen is gone. */
+    static volatile boolean menuRequested;
+    private static boolean menuKeyWasDown;
+
+    private static void openMenuIfAsked(Minecraft mc) {
+        boolean down = mc.getWindow() != null
+            && GLFW.glfwGetKey(mc.getWindow().handle(), GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+        boolean pressed = down && !menuKeyWasDown;
+        menuKeyWasDown = down;
+        boolean open = (pressed && mc.screen == null && mc.player != null) || (menuRequested && mc.screen == null);
+        if (open) {
+            menuRequested = false;
+            mc.setScreen(new MenuScreen());
+        }
+    }
+
     static Path configFile() {
         return FabricLoader.getInstance().getConfigDir().resolve("visudo.json");
     }
@@ -39,7 +58,10 @@ public class VisudoClient implements ClientModInitializer {
             Game.LOG.error("Config not loaded", e);
         }
         Modules.onChange(VisudoClient::saveConfig);
-        ClientTickEvents.END_CLIENT_TICK.register(client -> Modules.tick());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            Modules.tick();
+            openMenuIfAsked(client);
+        });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> Commands.register(dispatcher));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> saveConfig());
         Game.LOG.info("visudo {} loaded: {} modules", FabricLoader.getInstance().getModContainer("visudo")
