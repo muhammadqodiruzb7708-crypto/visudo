@@ -85,6 +85,9 @@ tasks.named('processResources') {
 // The CI game test runs a 1280x720 window (the virtual screen is that size) so screenshots show the real menu scale.
 tasks.matching { it.name == 'runClientGameTest' }.configureEach {
 	args '--width', '1280', '--height', '720'
+	// Software rendering on the CI machine: leave CPU for the world server (see the Fabric client game test docs).
+	environment 'LP_NUM_THREADS', '2'
+	jvmArgs '-Dfabric.client.gametest.disableNetworkSynchronizer=true'
 }
 
 tasks.withType(JavaCompile).configureEach {
