@@ -1,7 +1,7 @@
 package dev.visudo.client;
 
 import dev.visudo.client.gui.MenuScreen;
-import dev.visudo.client.modules.SprintModule;
+import dev.visudo.client.modules.ModuleList;
 import dev.visudo.core.Config;
 import dev.visudo.core.Modules;
 import dev.visudo.core.Safe;
@@ -48,7 +48,7 @@ public class VisudoClient implements ClientModInitializer {
     public void onInitializeClient() {
         Safe.install(new Game());
         try {
-            Modules.register(new SprintModule());
+            ModuleList.registerAll();
         } catch (RuntimeException e) {
             Game.LOG.error("Modules not registered", e);
         }
