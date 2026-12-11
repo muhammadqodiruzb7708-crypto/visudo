@@ -22,6 +22,10 @@ final class Commands {
                 reply(c.getSource(), sb.length() == 0 ? "modullar yo'q" : sb.toString().trim());
                 return 1;
             }))
+            .then(ClientCommandManager.literal("menu").executes(c -> {
+                VisudoClient.menuRequested = true;
+                return 1;
+            }))
             .then(ClientCommandManager.literal("toggle")
                 .then(ClientCommandManager.argument("module", StringArgumentType.word()).executes(c -> {
                     Module m = Modules.get(StringArgumentType.getString(c, "module"));
