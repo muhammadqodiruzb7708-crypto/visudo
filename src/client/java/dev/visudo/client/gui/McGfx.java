@@ -4,11 +4,8 @@ import dev.visudo.menu.Gfx;
 import dev.visudo.menu.Shapes;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
 
 /**
  * Draws the menu with Minecraft's GuiGraphics. One design unit is {@code unit} device pixels, so shapes are drawn
@@ -116,41 +113,19 @@ final class McGfx implements Gfx {
         }
     }
 
-    /** Pre-scaled logo textures (circle crop); the smallest one that is at least as big as the target is used. */
-    private static final int[] LOGO_SIZES = {32, 48, 64, 96, 128};
-    private static final Identifier[] LOGO_IDS = new Identifier[LOGO_SIZES.length];
-    private static final Boolean[] LOGO_FOUND = new Boolean[LOGO_SIZES.length];
-
-    private static int logoIndex(int devicePx) {
-        for (int i = 0; i < LOGO_SIZES.length; i++) {
-            if (LOGO_SIZES[i] >= devicePx) return i;
-        }
-        return LOGO_SIZES.length - 1;
-    }
-
-    private static boolean logoFound(int i) {
-        if (LOGO_FOUND[i] == null) {
-            LOGO_IDS[i] = Identifier.fromNamespaceAndPath("visudo", "textures/gui/logo_" + LOGO_SIZES[i] + ".png");
-            LOGO_FOUND[i] = Minecraft.getInstance().getResourceManager().getResource(LOGO_IDS[i]).isPresent();
-        }
-        return LOGO_FOUND[i];
-    }
-
     @Override
     public void logo(double x, double y, double size) {
         int d = (int) Math.round(size * unit);
-        int i = logoIndex(d);
-        if (!logoFound(i)) {
+        if (!Logo.available(d)) {
             // no texture in the jar: simple drawn mark
             round(x, y, size, size, size / 2, 0xFF3A32C8);
             round(x + size * 0.22, y + size * 0.22, size * 0.56, size * 0.56, size * 0.28, 0xFF7468FF);
             stroke(x + size * 0.06, y + size * 0.3, size * 0.88, size * 0.4, size * 0.2, Math.max(1, size * 0.06), 0xFFC9C3FF);
             return;
         }
-        int px = (int) Math.round(x * unit), py = (int) Math.round(y * unit), tex = LOGO_SIZES[i];
-        Identifier id = LOGO_IDS[i];
+        int px = (int) Math.round(x * unit), py = (int) Math.round(y * unit);
         round(x, y, size, size, size / 2, 0xFF17143A);
-        run(() -> g.blit(RenderPipelines.GUI_TEXTURED, id, px, py, 0f, 0f, d, d, tex, tex, tex, tex));
+        run(() -> Logo.draw(g, px, py, d, d));
         stroke(x - 0.5, y - 0.5, size + 1, size + 1, (size + 1) / 2, 1.6, 0xFF8F86FF);
     }
 }
