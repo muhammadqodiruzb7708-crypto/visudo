@@ -10,4 +10,6 @@ Written from scratch: no code from Meteor Client or Horizon.
 ## Layout
 - `src/main/java/dev/visudo/core` : engine with no Minecraft code (modules, settings, config, failure handling), unit tested.
 - `src/client/java/dev/visudo/client` : game side (events, commands, modules).
-- Commands in game: `/visudo list`, `/visudo toggle <module>`, `/visudo info <module>`, `/visudo set <module> <setting> <value>`.
+- Commands in game: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
+- Menu: Right Shift, or `/visudo menu`.
+- Logo and mod icon: `visudo-assets.zip` in the repo root is unpacked into the jar's resources by the build.
