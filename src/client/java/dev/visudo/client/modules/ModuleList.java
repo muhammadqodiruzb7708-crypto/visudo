@@ -1,0 +1,34 @@
+package dev.visudo.client.modules;
+
+import dev.visudo.core.Modules;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Every module the client ships with. A module that fails to build is skipped, the rest still load. */
+public final class ModuleList {
+    private static final Logger LOG = LoggerFactory.getLogger("visudo");
+
+    private ModuleList() {
+    }
+
+    public static void registerAll() {
+        add(new SprintModule());
+        add(new FullbrightModule());
+        add(new ZoomModule());
+        add(new FlightModule());
+        add(new StepModule());
+        add(new AutoWalkModule());
+        add(new SafeWalkModule());
+        add(new AutoRespawnModule());
+        add(new AutoEatModule());
+        add(new AutoToolModule());
+    }
+
+    private static void add(dev.visudo.core.Module m) {
+        try {
+            Modules.register(m);
+        } catch (RuntimeException e) {
+            LOG.error("Module {} not registered", m.name, e);
+        }
+    }
+}
