@@ -22,6 +22,7 @@ public final class ModuleList {
         add(new AutoRespawnModule());
         add(new AutoEatModule());
         add(new AutoToolModule());
+        add(new WatermarkModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
