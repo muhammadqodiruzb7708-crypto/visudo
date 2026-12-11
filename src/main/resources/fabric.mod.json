@@ -8,6 +8,7 @@
 		"MQAH"
 	],
 	"license": "All-Rights-Reserved",
+	"icon": "assets/visudo/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
