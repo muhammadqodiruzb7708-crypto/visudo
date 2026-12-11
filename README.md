@@ -12,4 +12,4 @@ Written from scratch: no code from Meteor Client or Horizon.
 - `src/client/java/dev/visudo/client` : game side (events, commands, modules).
 - Commands in game: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
 - Menu: Right Shift, or `/visudo menu`.
-- Logo and mod icon: `visudo-assets.zip` in the repo root is unpacked into the jar's resources by the build.
+- Logo and mod icon: `visudo-assets.zip` in the repo root is unpacked into the jar's resources by the build. The logo is shown in the menu header, as the mod icon and in the `watermark` module (corner of the game screen).
