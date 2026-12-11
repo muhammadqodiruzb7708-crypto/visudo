@@ -1,18 +1,23 @@
 package dev.visudo.client;
 
 import dev.visudo.client.gui.MenuScreen;
+import dev.visudo.client.gui.WatermarkHud;
 import dev.visudo.client.modules.ModuleList;
 import dev.visudo.core.Config;
 import dev.visudo.core.Modules;
 import dev.visudo.core.Safe;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public class VisudoClient implements ClientModInitializer {
@@ -52,11 +57,18 @@ public class VisudoClient implements ClientModInitializer {
         } catch (RuntimeException e) {
             Game.LOG.error("Modules not registered", e);
         }
+        boolean firstRun = !Files.exists(configFile());
         try {
             Config.load(configFile());
         } catch (RuntimeException e) {
             Game.LOG.error("Config not loaded", e);
         }
+        if (firstRun) {
+            dev.visudo.core.Module watermark = Modules.get("watermark");
+            if (watermark != null) Modules.setEnabled(watermark, true);
+        }
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+            Identifier.fromNamespaceAndPath("visudo", "watermark"), WatermarkHud::render);
         Modules.onChange(VisudoClient::saveConfig);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Modules.tick();
