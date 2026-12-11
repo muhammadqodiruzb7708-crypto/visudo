@@ -48,6 +48,40 @@ processResources {
 	}
 }
 
+// Binary assets (logo, icon) travel as one zip in the repo root; it is unpacked into generated resources.
+def assetsZip = file('visudo-assets.zip')
+def assetsOut = layout.buildDirectory.dir('generated/assets').get().asFile
+def unpackAssets = tasks.register('unpackAssets') {
+	inputs.files(assetsZip)
+	outputs.dir(assetsOut)
+	doLast {
+		assetsOut.deleteDir()
+		assetsOut.mkdirs()
+		if (assetsZip.exists()) {
+			def root = assetsOut.toPath().toAbsolutePath().normalize()
+			new java.util.zip.ZipInputStream(new FileInputStream(assetsZip)).withCloseable { zin ->
+				def entry
+				while ((entry = zin.nextEntry) != null) {
+					def target = root.resolve(entry.name).normalize()
+					if (!target.startsWith(root)) {
+						throw new GradleException("Bad zip entry: " + entry.name)
+					}
+					if (entry.isDirectory()) {
+						java.nio.file.Files.createDirectories(target)
+					} else {
+						java.nio.file.Files.createDirectories(target.parent)
+						java.nio.file.Files.copy(zin, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+					}
+				}
+			}
+		}
+	}
+}
+sourceSets.main.resources.srcDir(unpackAssets)
+tasks.named('processResources') {
+	dependsOn unpackAssets
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 21
 }
