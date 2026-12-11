@@ -6,8 +6,8 @@ import dev.visudo.core.Modules;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.effect.MobEffects;
+import org.lwjgl.glfw.GLFW;
 
 /** Starts a real client, opens a singleplayer world and checks the modules one group at a time. */
 @SuppressWarnings("UnstableApiUsage")
@@ -29,7 +29,8 @@ public class VisudoClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.setScreenSize(1920, 1080);
+        context.runOnClient(client -> GLFW.glfwSetWindowSize(client.getWindow().handle(), 1280, 720));
+        context.waitTicks(5);
         try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
             singleplayer.getClientWorld().waitForChunksRender();
             context.takeScreenshot("01-world");
