@@ -82,6 +82,11 @@ tasks.named('processResources') {
 	dependsOn unpackAssets
 }
 
+// The CI game test runs a 1280x720 window (the virtual screen is that size) so screenshots show the real menu scale.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+	args '--width', '1280', '--height', '720'
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 21
 }
