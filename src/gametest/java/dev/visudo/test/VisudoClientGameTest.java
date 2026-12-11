@@ -7,7 +7,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.world.effect.MobEffects;
-import org.lwjgl.glfw.GLFW;
 
 /** Starts a real client, opens a singleplayer world and checks the modules one group at a time. */
 @SuppressWarnings("UnstableApiUsage")
@@ -29,7 +28,11 @@ public class VisudoClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.runOnClient(client -> GLFW.glfwSetWindowSize(client.getWindow().handle(), 1280, 720));
+        // The CI machine renders with the CPU: cap the frame rate and view distance so the world server is not starved.
+        context.runOnClient(client -> {
+            client.options.framerateLimit().set(30);
+            client.options.renderDistance().set(5);
+        });
         context.waitTicks(5);
         try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
             singleplayer.getClientWorld().waitForChunksRender();
