@@ -99,6 +99,14 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> client.setScreen(new MenuScreen()));
             context.waitTicks(10);
             context.takeScreenshot("04-menu");
+            context.runOnClient(client -> System.out.println("VISUDO-TEXT smooth font loaded: " + MenuScreen.smoothFont()));
+            context.runOnClient(client -> {
+                client.setScreen(null);
+                MenuScreen.expandForTest("flight");
+                client.setScreen(new MenuScreen());
+            });
+            context.waitTicks(10);
+            context.takeScreenshot("05-menu-settings");
             context.runOnClient(client -> client.setScreen(null));
             context.runOnClient(client -> {
                 for (String n : new String[] {"flight", "step", "safe-walk", "auto-eat", "auto-tool", "auto-respawn", "sprint"}) disable(n);
