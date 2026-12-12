@@ -1,32 +1,26 @@
 package dev.visudo.client.gui;
 
-import com.mojang.blaze3d.platform.NativeImage;
+import dev.visudo.menu.CanvasGfx;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.resources.Resource;
 import org.lwjgl.stb.STBTTFontinfo;
 import org.lwjgl.stb.STBTruetype;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * Smooth text for the menu. Whole strings are rasterised with stb_truetype (sub-pixel glyph positions, kerning) at the
- * exact size in device pixels, uploaded as a white-on-transparent texture and drawn 1:1, tinted. Nothing is scaled, so
- * the text stays sharp at every window size. If the font files are missing everything falls back to Minecraft's font.
+ * Smooth text for the menu. Whole strings are rasterised with stb_truetype (sub-pixel glyph positions) at the exact size
+ * in device pixels into coverage masks, which the menu canvas composes. Nothing is scaled, so the text stays sharp at
+ * every window size. The fonts are read straight from the mod jar (the game's resource ids may not contain capitals).
  */
-final class SmoothText {
-    private static final String NS = "visudo";
+final class SmoothText implements CanvasGfx.Text {
+    private static final String DIR = "assets/visudo/fonts/";
     private static SmoothText instance;
     private static boolean tried;
+    private static String error = "";
 
     private static final class Face {
         final ByteBuffer data;
@@ -45,23 +39,10 @@ final class SmoothText {
         }
     }
 
-    private static final class Entry {
-        final Identifier id;
-        final int w, h, baseline;
-
-        Entry(Identifier id, int w, int h, int baseline) {
-            this.id = id;
-            this.w = w;
-            this.h = h;
-            this.baseline = baseline;
-        }
-    }
-
     private final Face regular, bold;
     private final Map<String, Double> widths = new HashMap<>();
-    private final Map<String, Entry> cache = new LinkedHashMap<>(256, 0.75f, true);
+    private final Map<String, CanvasGfx.Mask> cache = new LinkedHashMap<>(256, 0.75f, true);
     private final int[] gamma = new int[256];
-    private int counter;
 
     private SmoothText(Face regular, Face bold) {
         this.regular = regular;
@@ -69,27 +50,33 @@ final class SmoothText {
         for (int i = 0; i < 256; i++) gamma[i] = (int) Math.round(255.0 * Math.pow(i / 255.0, 0.80));
     }
 
-    /** The shared instance, or null when the fonts are not in the jar. */
+    /** The shared instance, or null when the fonts could not be loaded (see {@link #error()}). */
     static SmoothText get() {
         if (!tried) {
             tried = true;
             try {
-                Face r = load("fonts/Fira-Medium.ttf");
-                Face b = load("fonts/Fira-SemiBold.ttf");
-                if (r != null) instance = new SmoothText(r, b != null ? b : r);
+                Face r = load("Fira-Medium.ttf");
+                Face b = load("Fira-SemiBold.ttf");
+                if (r == null) error = "font file not found in the jar: " + DIR + "Fira-Medium.ttf";
+                else instance = new SmoothText(r, b != null ? b : r);
             } catch (Throwable t) {
+                error = t.toString();
+                t.printStackTrace();
                 instance = null;
             }
+            System.out.println("VISUDO-TEXT font " + (instance != null ? "loaded" : "FAILED: " + error));
         }
         return instance;
     }
 
-    private static Face load(String path) throws Exception {
-        Identifier id = Identifier.fromNamespaceAndPath(NS, path);
-        Resource res = Minecraft.getInstance().getResourceManager().getResource(id).orElse(null);
-        if (res == null) return null;
-        try (InputStream in = res.open()) {
-            return new Face(in.readAllBytes());
+    static String error() {
+        return error;
+    }
+
+    private static Face load(String name) throws IOException {
+        ClassLoader cl = SmoothText.class.getClassLoader();
+        try (InputStream in = cl.getResourceAsStream(DIR + name)) {
+            return in == null ? null : new Face(in.readAllBytes());
         }
     }
 
@@ -121,7 +108,8 @@ final class SmoothText {
     }
 
     /** Width in device pixels. */
-    double width(String s, double px, boolean b) {
+    @Override
+    public double width(String s, double px, boolean b) {
         px = quant(px);
         String key = (b ? "B" : "R") + px + "|" + s;
         Double w = widths.get(key);
@@ -134,7 +122,7 @@ final class SmoothText {
         return w;
     }
 
-    private Entry build(String s, double px, boolean b) {
+    private CanvasGfx.Mask build(String s, double px, boolean b) {
         Face f = face(b);
         float scale = scaleOf(f, px);
         int pad = 2;
@@ -173,47 +161,34 @@ final class SmoothText {
             }
             pen += advance(f, cp, i + 1 < cps.length ? cps[i + 1] : -1, scale);
         }
-        NativeImage img = new NativeImage(w, h, true);
-        for (int yy = 0; yy < h; yy++) {
-            for (int xx = 0; xx < w; xx++) {
-                int a = gamma[cov[yy * w + xx]];
-                img.setPixel(xx, yy, (a << 24) | 0x00FFFFFF);
-            }
-        }
-        DynamicTexture tex = new DynamicTexture(() -> "visudo-text", img);
-        tex.upload();
-        Identifier id = Identifier.fromNamespaceAndPath(NS, "dyn/t" + (counter++));
-        Minecraft.getInstance().getTextureManager().register(id, tex);
-        return new Entry(id, w, h, baseline);
+        byte[] mask = new byte[w * h];
+        for (int i = 0; i < mask.length; i++) mask[i] = (byte) gamma[cov[i]];
+        return new CanvasGfx.Mask(mask, w, h, baseline, pad);
     }
 
-    private void trim() {
-        if (cache.size() <= 700) return;
-        TextureManager tm = Minecraft.getInstance().getTextureManager();
-        Iterator<Map.Entry<String, Entry>> it = cache.entrySet().iterator();
-        int drop = cache.size() - 560;
-        while (drop-- > 0 && it.hasNext()) {
-            tm.release(it.next().getValue().id);
-            it.remove();
-        }
-    }
-
-    /** Draws a string with its left edge at x and its baseline at baselineY (device pixels, pose already 1:1). */
-    boolean draw(GuiGraphics g, String s, int x, int baselineY, double px, boolean b, int argb) {
-        if (s.isEmpty()) return true;
+    /** The rendered string, or null if it cannot be drawn. */
+    @Override
+    public CanvasGfx.Mask mask(String s, double px, boolean b) {
+        if (s.isEmpty()) return null;
         px = quant(px);
         String key = (b ? "B" : "R") + px + "|" + s;
-        Entry e = cache.get(key);
-        try {
-            if (e == null) {
-                e = build(s, px, b);
-                cache.put(key, e);
-                trim();
+        CanvasGfx.Mask m = cache.get(key);
+        if (m == null) {
+            try {
+                m = build(s, px, b);
+            } catch (Throwable t) {
+                return null;
             }
-        } catch (Throwable t) {
-            return false;
+            cache.put(key, m);
+            if (cache.size() > 1500) {
+                java.util.Iterator<Map.Entry<String, CanvasGfx.Mask>> it = cache.entrySet().iterator();
+                int drop = cache.size() - 1100;
+                while (drop-- > 0 && it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
         }
-        g.blit(RenderPipelines.GUI_TEXTURED, e.id, x - 2, baselineY - e.baseline, 0f, 0f, e.w, e.h, e.w, e.h, e.w, e.h, argb);
-        return true;
+        return m;
     }
 }

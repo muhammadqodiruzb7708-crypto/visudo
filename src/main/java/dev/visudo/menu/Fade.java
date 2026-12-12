@@ -17,6 +17,11 @@ final class Fade implements Gfx {
     }
 
     @Override
+    public void scrim(double w, double h, int top, int bottom) {
+        g.scrim(w, h, top, bottom);
+    }
+
+    @Override
     public void layer(int layer) {
         g.layer(layer);
     }

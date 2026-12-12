@@ -27,6 +27,11 @@ public interface Gfx {
 
     void logo(double x, double y, double size);
 
+    /** The dim layer over the whole screen (vertical gradient). Renderers may draw it themselves, outside the menu picture. */
+    default void scrim(double w, double h, int top, int bottom) {
+        gradient(0, 0, w, h, 0, top, bottom);
+    }
+
     default void rect(double x, double y, double w, double h, int argb) {
         round(x, y, w, h, 0, argb);
     }

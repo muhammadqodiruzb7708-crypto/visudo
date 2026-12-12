@@ -1,5 +1,6 @@
 package dev.visudo.client.gui;
 
+import dev.visudo.menu.CanvasGfx;
 import dev.visudo.menu.ClientModel;
 import dev.visudo.menu.MenuCore;
 import net.minecraft.client.Minecraft;
@@ -28,6 +29,16 @@ public final class MenuScreen extends Screen {
         return SmoothText.get() != null;
     }
 
+    private static long composeNs, presentNs, frames;
+    private static int[] lastDirty;
+
+    /** Test helper: average time spent composing and uploading the menu picture, in milliseconds, plus its size. */
+    public static String frameInfo() {
+        if (frames == 0) return "no frames";
+        return String.format("frames=%d compose=%.2f ms present=%.2f ms picture=%s", frames, composeNs / 1e6 / frames,
+                presentNs / 1e6 / frames, lastDirty == null ? "none" : (lastDirty[2] - lastDirty[0]) + "x" + (lastDirty[3] - lastDirty[1]));
+    }
+
     public MenuScreen() {
         super(Component.literal("visudo"));
     }
@@ -53,12 +64,21 @@ public final class MenuScreen extends Screen {
         unit = MenuCore.unitFor(devW, devH);
         double gs = guiScale();
         core.mouseMoved(toDesign(mouseX), toDesign(mouseY));
-        graphics.pose().pushMatrix();
-        graphics.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
-        McGfx gfx = new McGfx(graphics, mc.font, unit);
+        long t0 = System.nanoTime();
+        MenuCanvas canvas = MenuCanvas.get();
+        canvas.canvas.begin(devW, devH);
+        CanvasGfx gfx = new CanvasGfx(canvas.canvas, SmoothText.get(), canvas.logoSource, unit);
         core.draw(gfx, devW / unit, devH / unit, System.currentTimeMillis());
         gfx.flush();
+        long t1 = System.nanoTime();
+        graphics.pose().pushMatrix();
+        graphics.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
+        canvas.present(graphics, devW, devH, gfx.scrimTop(), gfx.scrimBottom());
         graphics.pose().popMatrix();
+        composeNs += t1 - t0;
+        presentNs += System.nanoTime() - t1;
+        frames++;
+        lastDirty = canvas.canvas.dirty();
     }
 
     @Override
