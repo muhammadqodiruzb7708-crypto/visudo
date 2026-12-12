@@ -14,10 +14,19 @@ import org.lwjgl.glfw.GLFW;
 /** The module menu. All layout and input logic lives in {@link MenuCore}; this class only connects it to the game. */
 public final class MenuScreen extends Screen {
     private static final MenuCore.State STATE = new MenuCore.State();
-    private static final double DESIGN_W = 1258, DESIGN_H = 705;
-
     private final MenuCore core = new MenuCore(new ClientModel(this::onClose), STATE);
     private double unit = 1;
+    private boolean shift;
+
+    /** Test helper: the next menu opens with this module's settings shown. */
+    public static void expandForTest(String moduleId) {
+        STATE.expand(moduleId);
+    }
+
+    /** Test helper: true when the smooth font is loaded (otherwise the menu falls back to the game font). */
+    public static boolean smoothFont() {
+        return SmoothText.get() != null;
+    }
 
     public MenuScreen() {
         super(Component.literal("visudo"));
@@ -41,7 +50,7 @@ public final class MenuScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         Minecraft mc = Minecraft.getInstance();
         int devW = mc.getWindow().getWidth(), devH = mc.getWindow().getHeight();
-        unit = Math.max(0.5, Math.min(2.0, Math.min(devW / DESIGN_W, devH / DESIGN_H)));
+        unit = MenuCore.unitFor(devW, devH);
         double gs = guiScale();
         core.mouseMoved(toDesign(mouseX), toDesign(mouseY));
         graphics.pose().pushMatrix();
@@ -72,12 +81,19 @@ public final class MenuScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-        core.scroll(toDesign(x), toDesign(y), scrollY);
+        core.scroll(toDesign(x), toDesign(y), scrollX, scrollY, shift);
         return true;
     }
 
     @Override
+    public boolean keyReleased(KeyEvent event) {
+        shift = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+        return super.keyReleased(event);
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
+        shift = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
         core.key(event.key(), (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0);
         return true;
     }
