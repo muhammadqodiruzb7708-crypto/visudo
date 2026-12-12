@@ -1,6 +1,7 @@
 package dev.visudo.client.gui;
 
 import dev.visudo.menu.Gfx;
+import dev.visudo.menu.Icons;
 import dev.visudo.menu.Shapes;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,16 +9,17 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * Draws the menu with Minecraft's GuiGraphics. One design unit is {@code unit} device pixels, so shapes are drawn
+ * Draws the menu with Minecraft's GuiGraphics. One design unit is {@code unit} device pixels, so everything is drawn
  * in device pixels (the pose is scaled down by the GUI scale while drawing).
  */
 final class McGfx implements Gfx {
-    /** Minecraft's font is about 9 px tall; the menu was designed for a 1.0 em font. */
+    /** Minecraft's own font is about 9 px tall; used only when the smooth font is missing. */
     private static final double FONT_EM = 9.5;
 
     private final GuiGraphics g;
     private final Font font;
     private final double unit;
+    private final SmoothText smooth;
     private final List<Runnable> overlay = new ArrayList<>();
     private final Shapes.Sink sink;
     private int layer;
@@ -26,6 +28,7 @@ final class McGfx implements Gfx {
         this.g = g;
         this.font = font;
         this.unit = unit;
+        this.smooth = SmoothText.get();
         this.sink = (x, y, w, h, argb) -> run(() -> g.fill(x, y, x + w, y + h, argb));
     }
 
@@ -57,12 +60,43 @@ final class McGfx implements Gfx {
     }
 
     @Override
+    public void gradient(double x, double y, double w, double h, double r, int top, int bottom) {
+        Shapes.gradient(sink, x * unit, y * unit, w * unit, h * unit, r * unit, top, bottom);
+    }
+
+    @Override
+    public void clip(double x, double y, double w, double h) {
+        int x0 = (int) Math.round(x * unit), y0 = (int) Math.round(y * unit);
+        int x1 = (int) Math.round((x + w) * unit), y1 = (int) Math.round((y + h) * unit);
+        run(() -> g.enableScissor(x0, y0, x1, y1));
+    }
+
+    @Override
+    public void unclip() {
+        run(g::disableScissor);
+    }
+
+    @Override
     public double width(String s, double size, boolean bold) {
+        if (smooth != null) return smooth.width(s, size * unit, bold) / unit;
         return font.width(s) * size / FONT_EM + (bold ? 0.6 : 0);
     }
 
     @Override
     public void text(String s, double x, double centerY, double size, int argb, boolean bold) {
+        if (smooth != null) {
+            int px = (int) Math.round(x * unit);
+            double em = size * unit;
+            int by = (int) Math.round(centerY * unit + BASELINE * em);
+            run(() -> {
+                if (!smooth.draw(g, s, px, by, em, bold, argb)) drawVanilla(s, x, centerY, size, argb, bold);
+            });
+            return;
+        }
+        drawVanilla(s, x, centerY, size, argb, bold);
+    }
+
+    private void drawVanilla(String s, double x, double centerY, double size, int argb, boolean bold) {
         float scale = (float) (size * unit / FONT_EM);
         float px = Math.round(x * unit);
         float py = Math.round(centerY * unit - 9 * scale / 2);
@@ -82,35 +116,7 @@ final class McGfx implements Gfx {
 
     @Override
     public void icon(int id, double x, double y, double size, int argb) {
-        double cx = x + size / 2, cy = y + size / 2;
-        switch (id) {
-            case 6 -> { // sliders
-                double lw = size * 0.8, lh = Math.max(1, size * 0.1), lx = x + size * 0.1;
-                for (int i = 0; i < 3; i++) {
-                    double ly = y + size * (0.2 + 0.3 * i);
-                    round(lx, ly - lh / 2, lw, lh, lh / 2, argb);
-                    double kx = lx + lw * (i == 1 ? 0.7 : 0.3);
-                    round(kx - size * 0.11, ly - size * 0.11, size * 0.22, size * 0.22, size * 0.11, argb);
-                }
-            }
-            case 7 -> { // star
-                String s = "★";
-                text(s, cx - width(s, size, false) / 2, cy, size * 1.1, argb, false);
-            }
-            default -> { // category: a ring with the first letter inside
-                String letter = switch (id) {
-                    case 0 -> "C";
-                    case 1 -> "P";
-                    case 2 -> "M";
-                    case 3 -> "R";
-                    case 4 -> "W";
-                    case 8 -> "A";
-                    default -> "·";
-                };
-                stroke(x, y, size, size, size / 2, Math.max(1, size * 0.09), argb);
-                text(letter, cx - width(letter, size * 0.62, true) / 2, cy, size * 0.62, argb, true);
-            }
-        }
+        Icons.draw(sink, id, (int) Math.round(x * unit), (int) Math.round(y * unit), (int) Math.round(size * unit), argb);
     }
 
     @Override
