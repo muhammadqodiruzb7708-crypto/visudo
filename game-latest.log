@@ -1,0 +1,300 @@
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void close[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class net.minecraft.client.renderer.texture.TextureManager extends class java.lang.Object
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [interface net.minecraft.server.packs.resources.ResourceManager]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   AbstractTexture getTexture[net.minecraft.resources.Identifier]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   CompletableFuture reload[net.minecraft.server.packs.resources.PreparableReloadListener$SharedState, java.util.concurrent.Executor, net.minecraft.server.packs.resources.PreparableReloadListener$PreparationBarrier, java.util.concurrent.Executor]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Identifier fabric$getId[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String getName[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String toString[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void close[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void dumpAllSheets[java.nio.file.Path]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void prepareSharedState[net.minecraft.server.packs.resources.PreparableReloadListener$SharedState]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void registerAndLoad[net.minecraft.resources.Identifier, net.minecraft.client.renderer.texture.ReloadableTexture]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void registerForNextReload[net.minecraft.resources.Identifier]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void register[net.minecraft.resources.Identifier, net.minecraft.client.renderer.texture.AbstractTexture]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void release[net.minecraft.resources.Identifier]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void tick[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class com.mojang.blaze3d.platform.NativeImage extends class java.lang.Object
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [class com.mojang.blaze3d.platform.NativeImage$Format, int, int, boolean, long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [class com.mojang.blaze3d.platform.NativeImage$Format, int, int, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [int, int, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Format format[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   NativeImage mappedCopy[java.util.function.IntUnaryOperator]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String toString[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean copyFromFont[org.lwjgl.util.freetype.FT_Face, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean fabric_isFullyOpaque[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   byte getLuminanceOrAlpha[int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   byte[] fabric_copyPixelsLuminance[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getHeight[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getPixel[int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getWidth[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int[] fabric_copyPixelsRgb[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int[] getPixelsABGR[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int[] getPixels[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int[] makePixelArray[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   long getPointer[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static NativeImage read[[B]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static NativeImage read[com.mojang.blaze3d.platform.NativeImage$Format, java.io.InputStream]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static NativeImage read[com.mojang.blaze3d.platform.NativeImage$Format, java.nio.ByteBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static NativeImage read[java.io.InputStream]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static NativeImage read[java.nio.ByteBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void close[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void copyFrom[com.mojang.blaze3d.platform.NativeImage]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void copyRect[com.mojang.blaze3d.platform.NativeImage, int, int, int, int, int, int, boolean, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void copyRect[int, int, int, int, int, int, boolean, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void fillRect[int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void resizeSubRectTo[int, int, int, int, com.mojang.blaze3d.platform.NativeImage]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void setPixelABGR[int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void setPixel[int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void untrack[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void writeToFile[java.io.File]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void writeToFile[java.nio.file.Path]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class net.minecraft.client.gui.GuiGraphics extends class java.lang.Object
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [class net.minecraft.client.Minecraft, class net.minecraft.client.gui.render.state.GuiRenderState, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.client.renderer.texture.TextureAtlasSprite, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.client.renderer.texture.TextureAtlasSprite, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, int, int, float]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, int, int, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, int, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blitSprite[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blit[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, float, float, int, int, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blit[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, float, float, int, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blit[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, float, float, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blit[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, float, float, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void blit[net.minecraft.resources.Identifier, int, int, int, int, float, float, float, float]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawStringWithBackdrop[net.minecraft.client.gui.Font, net.minecraft.network.chat.Component, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawString[net.minecraft.client.gui.Font, java.lang.String, int, int, int, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawString[net.minecraft.client.gui.Font, java.lang.String, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawString[net.minecraft.client.gui.Font, net.minecraft.network.chat.Component, int, int, int, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawString[net.minecraft.client.gui.Font, net.minecraft.network.chat.Component, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawString[net.minecraft.client.gui.Font, net.minecraft.util.FormattedCharSequence, int, int, int, boolean]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void drawString[net.minecraft.client.gui.Font, net.minecraft.util.FormattedCharSequence, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void enableScissor[int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void fillGradient[int, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void fill[com.mojang.blaze3d.pipeline.RenderPipeline, int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void fill[com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.client.gui.render.TextureSetup, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void fill[int, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class com.mojang.blaze3d.textures.GpuTexture extends class java.lang.Object
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [int, class java.lang.String, class com.mojang.blaze3d.textures.TextureFormat, int, int, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String getLabel[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String toString[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   TextureFormat getFormat[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean isClosed[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getDepthOrLayers[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getHeight[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getMipLevels[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getWidth[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int usage[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void close[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class com.mojang.blaze3d.textures.GpuTextureView extends class java.lang.Object
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [class com.mojang.blaze3d.textures.GpuTexture, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   GpuTexture texture[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String toString[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean isClosed[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int baseMipLevel[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getHeight[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int getWidth[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int mipLevels[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void close[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class com.mojang.blaze3d.textures.FilterMode extends class java.lang.Enum
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getDeclaringClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Optional describeConstable[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String name[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String toString[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int compareTo[java.lang.Enum]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int compareTo[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int ordinal[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Enum valueOf[java.lang.Class, java.lang.String]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static FilterMode valueOf[java.lang.String]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static FilterMode[] values[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class org.lwjgl.stb.STBTruetype extends class java.lang.Object
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static boolean stbtt_GetFontVMetricsOS2[org.lwjgl.stb.STBTTFontinfo, [I, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static boolean stbtt_GetFontVMetricsOS2[org.lwjgl.stb.STBTTFontinfo, java.nio.IntBuffer, java.nio.IntBuffer, java.nio.IntBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static boolean stbtt_InitFont[org.lwjgl.stb.STBTTFontinfo, java.nio.ByteBuffer, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static boolean stbtt_InitFont[org.lwjgl.stb.STBTTFontinfo, java.nio.ByteBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static float nstbtt_ScaleForMappingEmToPixels[long, float]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static float nstbtt_ScaleForPixelHeight[long, float]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static float stbtt_ScaleForMappingEmToPixels[org.lwjgl.stb.STBTTFontinfo, float]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static float stbtt_ScaleForPixelHeight[org.lwjgl.stb.STBTTFontinfo, float]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int nstbtt_GetCodepointKernAdvance[long, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int nstbtt_GetFontVMetricsOS2[long, [I, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int nstbtt_GetFontVMetricsOS2[long, long, long, long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int nstbtt_GetGlyphKernAdvance[long, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int nstbtt_InitFont[long, long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int stbtt_GetCodepointKernAdvance[org.lwjgl.stb.STBTTFontinfo, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static int stbtt_GetGlyphKernAdvance[org.lwjgl.stb.STBTTFontinfo, int, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_GetCodepointBitmapBoxSubpixel[long, int, float, float, float, float, [I, [I, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_GetCodepointBitmapBoxSubpixel[long, int, float, float, float, float, long, long, long, long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_GetCodepointHMetrics[long, int, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_GetCodepointHMetrics[long, int, long, long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_GetFontVMetrics[long, [I, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_GetFontVMetrics[long, long, long, long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_MakeCodepointBitmapSubpixelPrefilter[long, long, int, int, int, float, float, float, float, int, int, [F, [F, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_MakeCodepointBitmapSubpixelPrefilter[long, long, int, int, int, float, float, float, float, int, int, long, long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void nstbtt_MakeCodepointBitmapSubpixel[long, long, int, int, int, float, float, float, float, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_GetCodepointBitmapBoxSubpixel[org.lwjgl.stb.STBTTFontinfo, int, float, float, float, float, [I, [I, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_GetCodepointBitmapBoxSubpixel[org.lwjgl.stb.STBTTFontinfo, int, float, float, float, float, java.nio.IntBuffer, java.nio.IntBuffer, java.nio.IntBuffer, java.nio.IntBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_GetCodepointHMetrics[org.lwjgl.stb.STBTTFontinfo, int, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_GetCodepointHMetrics[org.lwjgl.stb.STBTTFontinfo, int, java.nio.IntBuffer, java.nio.IntBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_GetFontVMetrics[org.lwjgl.stb.STBTTFontinfo, [I, [I, [I]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_GetFontVMetrics[org.lwjgl.stb.STBTTFontinfo, java.nio.IntBuffer, java.nio.IntBuffer, java.nio.IntBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_MakeCodepointBitmapSubpixelPrefilter[org.lwjgl.stb.STBTTFontinfo, java.nio.ByteBuffer, int, int, int, float, float, float, float, int, int, [F, [F, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_MakeCodepointBitmapSubpixelPrefilter[org.lwjgl.stb.STBTTFontinfo, java.nio.ByteBuffer, int, int, int, float, float, float, float, int, int, java.nio.FloatBuffer, java.nio.FloatBuffer, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void stbtt_MakeCodepointBitmapSubpixel[org.lwjgl.stb.STBTTFontinfo, java.nio.ByteBuffer, int, int, int, float, float, float, float, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE class org.lwjgl.stb.STBTTFontinfo extends class org.lwjgl.system.Struct
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   new [class java.nio.ByteBuffer]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   Class getClass[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   String toString[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean equals[java.lang.Object]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   boolean isNull[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int hashCode[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   int sizeof[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   long address[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer callocStack[int, org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer callocStack[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer calloc[int, org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer calloc[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer createSafe[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer create[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer create[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer mallocStack[int, org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer mallocStack[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer malloc[int, org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static Buffer malloc[int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo callocStack[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo callocStack[org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo calloc[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo calloc[org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo createSafe[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo create[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo create[long]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo mallocStack[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo mallocStack[org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo malloc[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static STBTTFontinfo malloc[org.lwjgl.system.MemoryStack]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   static void validate[long, int, int, org.lwjgl.system.Struct$StructValidation]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void clear[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void close[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void free[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notifyAll[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void notify[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long, int]
+[11:34:00] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROBE   void wait[long]
+[11:34:01] [Render thread/INFO] (Minecraft) Loaded 1470 recipes
+[11:34:01] [Render thread/INFO] (Minecraft) Loaded 1584 advancements
+[11:34:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.GenericMessageScreen@3fcb6696
+[11:34:01] [Render thread/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 65 new biomes in 1.154 ms
+[11:34:01] [Server thread/INFO] (Minecraft) Starting integrated minecraft server version 1.21.11
+[11:34:01] [Server thread/INFO] (Minecraft) Generating keypair
+[11:34:02] [Server thread/INFO] (Minecraft) Selecting global world spawn...
+[11:34:02] [Server thread/INFO] (Minecraft) Loading 0 persistent chunks...
+[11:34:02] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[11:34:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Server thread/INFO] (Minecraft) Loading 48 chunks for player spawn...
+[11:34:03] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Server thread/INFO] (Minecraft) Time elapsed: 1438 ms
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:03] [Server thread/INFO] (Minecraft) Player0[local:E:1516cd4b] logged in with entity id 1 at (4.5, -60.0, 10.5)
+[11:34:03] [Server thread/INFO] (Minecraft) Player0 joined the game
+[11:34:04] [Server thread/INFO] (Minecraft) Changing view distance to 5, from 10
+[11:34:04] [Server thread/INFO] (Minecraft) Changing simulation distance to 12, from 0
+[11:34:04] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:04] [Render thread/INFO] (Minecraft) Loaded 2 advancements
+[11:34:04] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:04] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 2 reached during a single frame. New capacity will be 4.
+[11:34:04] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:04] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 4 reached during a single frame. New capacity will be 8.
+[11:34:04] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:04] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 2 reached during a single frame. New capacity will be 4.
+[11:34:04] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:04] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 4 reached during a single frame. New capacity will be 8.
+[11:34:05] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:05] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:05] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:05] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:05] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@129bc64
+[11:34:05] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: null
+[11:34:05] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[11:34:06] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 16 reached during a single frame. New capacity will be 32.
+[11:34:07] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 32 reached during a single frame. New capacity will be 64.
+[11:34:07] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[11:34:07] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 64 reached during a single frame. New capacity will be 128.
+[11:34:08] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2136ms or 42 ticks behind
+[11:34:17] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-TEXT smooth font loaded: false
+[11:34:23] [Server thread/INFO] (Minecraft) Player0 lost connection: Disconnected
+[11:34:23] [Server thread/INFO] (Minecraft) Player0 left the game
+[11:34:23] [Server thread/INFO] (Minecraft) Stopping singleplayer server as player logged out
+[11:34:23] [Server thread/INFO] (Minecraft) Stopping server
+[11:34:23] [Server thread/INFO] (Minecraft) Saving players
+[11:34:23] [Server thread/INFO] (Minecraft) Saving worlds
+[11:34:23] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[11:34:23] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[11:34:23] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[11:34:23] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (New World): All chunks are saved
+[11:34:23] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[11:34:23] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[11:34:23] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[11:34:24] [Render thread/ERROR] (Minecraft) ########## GL ERROR ##########
+[11:34:24] [Render thread/ERROR] (Minecraft) @ Render
+[11:34:24] [Render thread/ERROR] (Minecraft) 65547: X11: Standard cursor shape unavailable
+[11:34:24] [Render thread/INFO] (Minecraft) Stopping!
