@@ -308,7 +308,7 @@ public final class MenuCore {
         listMax = Math.max(ROW_H * 2, colBottom - colTop - COL_HEAD - 12);
 
         g.layer(0);
-        g.gradient(0, 0, w, h, 0, SCRIM_TOP, SCRIM_BOT);
+        g.scrim(w, h, SCRIM_TOP, SCRIM_BOT);
         drawColumns(g, m);
         drawHeader(g, m, headerH, compact);
         drawStrip(g, m, colBottom);
