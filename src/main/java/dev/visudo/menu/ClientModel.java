@@ -14,6 +14,7 @@ import java.util.Locale;
 /** Shows the registered modules in the menu. Contains no Minecraft types. */
 public final class ClientModel implements Model {
     private final Runnable closer;
+    private Module bindTarget;
 
     public ClientModel(Runnable closer) {
         this.closer = closer;
@@ -26,7 +27,7 @@ public final class ClientModel implements Model {
             List<Module> modules = Modules.inCategory(c);
             if (modules.isEmpty()) continue;
             List<Mod> mods = new ArrayList<>();
-            for (Module m : modules) mods.add(new ModView(m));
+            for (Module m : modules) mods.add(new ModView(this, m));
             String title = c.title;
             out.add(new Cat() {
                 @Override
@@ -59,11 +60,24 @@ public final class ClientModel implements Model {
 
     @Override
     public boolean binding() {
-        return false;
+        return bindTarget != null;
+    }
+
+    /**
+     * Feeds a pressed key to the bind that is waiting for one. Esc, Backspace and Delete clear the bind; the menu key
+     * (right Shift) is refused because it would toggle the module every time the menu opens. Returns true if the key was used.
+     */
+    public boolean pressKey(int key) {
+        Module m = bindTarget;
+        if (m == null) return false;
+        if (key == KeyNames.RIGHT_SHIFT) return true;
+        bindTarget = null;
+        Modules.setKey(m, key == KeyNames.ESCAPE || key == KeyNames.BACKSPACE || key == KeyNames.DELETE ? -1 : key);
+        return true;
     }
 
     /** "auto-eat" becomes "Auto Eat". */
-    static String pretty(String id) {
+    public static String pretty(String id) {
         StringBuilder b = new StringBuilder();
         boolean up = true;
         for (char ch : id.toCharArray()) {
@@ -79,10 +93,12 @@ public final class ClientModel implements Model {
     }
 
     private static final class ModView implements Mod {
+        private final ClientModel owner;
         private final Module m;
         private final List<Opt> options = new ArrayList<>();
 
-        ModView(Module m) {
+        ModView(ClientModel owner, Module m) {
+            this.owner = owner;
             this.m = m;
             for (Setting<?> s : m.settings()) options.add(new OptView(s));
         }
@@ -129,11 +145,12 @@ public final class ClientModel implements Model {
 
         @Override
         public String bindText() {
-            return "Yo'q";
+            return KeyNames.name(m.key());
         }
 
         @Override
         public void startBind(boolean fromKeyboard) {
+            owner.bindTarget = m;
         }
 
         @Override

@@ -38,6 +38,19 @@ public final class Modules {
         onChange = r;
     }
 
+    /** Sets the key that toggles a module (-1 clears it) and tells the game to save. */
+    public static void setKey(Module m, int key) {
+        if (m.key() == key || (key < 0 && m.key() < 0)) return;
+        m.key(key);
+        Runnable r = onChange;
+        if (r != null) {
+            try {
+                r.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     public static boolean toggle(Module m) {
         return setEnabled(m, !m.isEnabled());
     }

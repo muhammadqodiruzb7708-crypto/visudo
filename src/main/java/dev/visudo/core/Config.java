@@ -26,6 +26,7 @@ public final class Config {
         for (Module m : Modules.all()) {
             JsonObject o = new JsonObject();
             if (m.persistEnabled()) o.addProperty("enabled", m.isEnabled());
+            if (m.key() >= 0) o.addProperty("key", m.key());
             JsonObject s = new JsonObject();
             for (Setting<?> st : m.settings()) s.add(st.name, st.toJson());
             o.add("settings", s);
@@ -53,6 +54,12 @@ public final class Config {
                     Setting<?> st = m.setting(se.getKey());
                     if (st == null || !st.fromJson(se.getValue())) skipped++;
                 }
+            }
+            JsonElement key = o.get("key");
+            if (key != null && key.isJsonPrimitive() && key.getAsJsonPrimitive().isNumber()) {
+                int code = key.getAsInt();
+                if (code >= 0) m.key(code);
+                else skipped++;
             }
             JsonElement en = o.get("enabled");
             if (m.persistEnabled() && en != null && en.isJsonPrimitive() && en.getAsJsonPrimitive().isBoolean() && en.getAsBoolean()) {

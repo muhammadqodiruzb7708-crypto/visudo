@@ -189,4 +189,37 @@ public class CoreTest {
         assertTrue(Files.exists(f.resolveSibling(f.getFileName() + ".broken")));
         assertFalse(Config.load(f.resolveSibling("missing.json")));
     }
+
+    // ---- keys
+    @Test public void keyIsSavedRestoredAndClearable() throws Exception {
+        Probe a = new Probe("a"); Modules.register(a);
+        assertEquals(-1, a.key());
+        int[] saves = {0};
+        Modules.onChange(() -> saves[0]++);
+        Modules.setKey(a, 71);
+        assertEquals(71, a.key());
+        assertEquals("a change is saved once", 1, saves[0]);
+        Modules.setKey(a, 71);
+        assertEquals("same key again is not a change", 1, saves[0]);
+        Path f = Files.createTempFile("visudo", ".json");
+        Config.save(f);
+
+        Modules.clear();
+        Probe a2 = new Probe("a"); Modules.register(a2);
+        assertTrue(Config.load(f));
+        assertEquals(71, a2.key());
+        Modules.setKey(a2, -1);
+        assertEquals(-1, a2.key());
+        assertFalse("no key means nothing is written", Config.toJson().getAsJsonObject("modules").getAsJsonObject("a").has("key"));
+    }
+
+    @Test public void invalidKeyInConfigIsSkipped() {
+        Probe a = new Probe("a"); Modules.register(a);
+        JsonObject root = JsonParser.parseString("{\"modules\":{\"a\":{\"key\":-5}}}").getAsJsonObject();
+        assertEquals(1, Config.apply(root));
+        assertEquals(-1, a.key());
+        root = JsonParser.parseString("{\"modules\":{\"a\":{\"key\":\"G\"}}}").getAsJsonObject();
+        Config.apply(root);
+        assertEquals(-1, a.key());
+    }
 }

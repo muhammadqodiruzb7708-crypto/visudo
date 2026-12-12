@@ -14,6 +14,7 @@ public abstract class Module {
     public final Category category;
     private final List<Setting<?>> settings = new ArrayList<>();
     private boolean enabled;
+    private int key = -1;
 
     protected Module(String name, String description, Category category) {
         this.name = name;
@@ -42,6 +43,15 @@ public abstract class Module {
 
     final void enabled(boolean on) {
         enabled = on;
+    }
+
+    /** The GLFW key code that toggles this module, or -1 when none is set. */
+    public final int key() {
+        return key;
+    }
+
+    final void key(int code) {
+        key = code < 0 ? -1 : code;
     }
 
     /** False for modules that must never start by themselves when the game opens. */

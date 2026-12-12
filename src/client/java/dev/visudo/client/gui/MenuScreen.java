@@ -15,7 +15,8 @@ import org.lwjgl.glfw.GLFW;
 /** The module menu. All layout and input logic lives in {@link MenuCore}; this class only connects it to the game. */
 public final class MenuScreen extends Screen {
     private static final MenuCore.State STATE = new MenuCore.State();
-    private final MenuCore core = new MenuCore(new ClientModel(this::onClose), STATE);
+    private final ClientModel model = new ClientModel(this::onClose);
+    private final MenuCore core = new MenuCore(model, STATE);
     private double unit = 1;
     private boolean shift;
 
@@ -114,6 +115,7 @@ public final class MenuScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         shift = (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+        if (model.pressKey(event.key())) return true; // a bind is waiting for its key
         core.key(event.key(), (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0);
         return true;
     }

@@ -37,6 +37,31 @@ public class VisudoClient implements ClientModInitializer {
         }
     }
 
+    private static final java.util.Map<String, Boolean> BIND_DOWN = new java.util.HashMap<>();
+
+    /** Toggles modules whose bound key was just pressed. Only while no screen is open, so typing never triggers it. */
+    private static void pollBinds(Minecraft mc) {
+        if (mc.getWindow() == null) return;
+        boolean canAct = mc.screen == null && mc.player != null;
+        for (dev.visudo.core.Module m : Modules.all()) {
+            int key = m.key();
+            if (key < 0) {
+                BIND_DOWN.remove(m.name);
+                continue;
+            }
+            boolean down = GLFW.glfwGetKey(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS;
+            boolean was = BIND_DOWN.getOrDefault(m.name, false);
+            BIND_DOWN.put(m.name, down);
+            if (down && !was && canAct) {
+                boolean ok = Modules.toggle(m);
+                String title = dev.visudo.menu.ClientModel.pretty(m.name);
+                String text = !ok ? title + " yoqilmadi" : title + (m.isEnabled() ? " yoqildi" : " o'chirildi");
+                int color = !ok ? 0xFF6B6B : m.isEnabled() ? 0x8CF0A0 : 0xB4B4C8;
+                mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(text).withStyle(st -> st.withColor(color)), true);
+            }
+        }
+    }
+
     static Path configFile() {
         return FabricLoader.getInstance().getConfigDir().resolve("visudo.json");
     }
@@ -72,6 +97,7 @@ public class VisudoClient implements ClientModInitializer {
         Modules.onChange(VisudoClient::saveConfig);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Modules.tick();
+            pollBinds(client);
             openMenuIfAsked(client);
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> Commands.register(dispatcher));
