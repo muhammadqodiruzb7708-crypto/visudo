@@ -1,5 +1,6 @@
 package dev.visudo.test;
 
+import dev.visudo.client.gui.ApiProbe;
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
@@ -28,6 +29,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext context) {
+        ApiProbe.run();
         // The CI machine renders with the CPU: cap the frame rate and view distance so the world server is not starved.
         context.runOnClient(client -> {
             client.options.framerateLimit().set(30);
