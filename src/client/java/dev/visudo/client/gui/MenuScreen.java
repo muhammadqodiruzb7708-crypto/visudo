@@ -1,5 +1,6 @@
 package dev.visudo.client.gui;
 
+import dev.visudo.core.Modules;
 import dev.visudo.menu.CanvasGfx;
 import dev.visudo.menu.ClientModel;
 import dev.visudo.menu.MenuCore;
@@ -51,6 +52,13 @@ public final class MenuScreen extends Screen {
     /** Game (GUI) coordinates to menu design units. */
     private double toDesign(double guiCoord) {
         return guiCoord * guiScale() / unit;
+    }
+
+    /** Saves what was changed in the menu (sliders and choices are not saved while you drag them). */
+    @Override
+    public void onClose() {
+        Modules.notifyChanged();
+        super.onClose();
     }
 
     @Override

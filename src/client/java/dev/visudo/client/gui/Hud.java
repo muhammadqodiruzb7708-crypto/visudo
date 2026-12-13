@@ -1,0 +1,101 @@
+package dev.visudo.client.gui;
+
+import dev.visudo.client.modules.CoordinatesHudModule;
+import dev.visudo.client.modules.OreFinderModule;
+import dev.visudo.client.modules.WaypointsModule;
+import dev.visudo.core.Corners;
+import dev.visudo.core.Module;
+import dev.visudo.core.Modules;
+import dev.visudo.menu.CanvasGfx;
+import dev.visudo.menu.CompassBar;
+import dev.visudo.menu.HudCard;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.level.Level;
+
+/** The cards and the compass bar on the game screen: coordinates, ore list, compass. */
+public final class Hud {
+    private static final HudSurface COORDS = new HudSurface("coords");
+    private static final HudSurface ORES = new HudSurface("ores");
+    private static final HudSurface COMPASS = new HudSurface("compass");
+    private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
+
+    private Hud() {
+    }
+
+    private static <T extends Module> T on(String name, Class<T> type) {
+        Module m = Modules.get(name);
+        return type.isInstance(m) && m.isEnabled() ? type.cast(m) : null;
+    }
+
+    private static String dimension(Level level) {
+        if (level.dimension() == Level.OVERWORLD) return "overworld";
+        if (level.dimension() == Level.NETHER) return "nether";
+        if (level.dimension() == Level.END) return "end";
+        return "other";
+    }
+
+    public static void render(GuiGraphics g, DeltaTracker delta) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.level == null || mc.options.hideGui) return;
+        CoordinatesHudModule coords = on("coordinates", CoordinatesHudModule.class);
+        OreFinderModule ores = on("ore-finder", OreFinderModule.class);
+        WaypointsModule waypoints = on("waypoints", WaypointsModule.class);
+        boolean showOres = ores != null && ores.showCard();
+        boolean showBar = (waypoints != null && waypoints.showCompass()) || (ores != null && ores.showCompass());
+        if (coords == null && !showOres && !showBar) return;
+
+        float partial = delta.getGameTimeDeltaPartialTick(false);
+        double yaw = p.getViewYRot(partial);
+        double px = p.getX(), py = p.getY(), pz = p.getZ();
+        String dim = dimension(mc.level);
+        int devW = mc.getWindow().getWidth(), devH = mc.getWindow().getHeight();
+        double gs = mc.getWindow().getGuiScale();
+        double unit = Math.max(0.85, Math.min(3.0, devH / 720.0));
+        int margin = Math.max(4, (int) Math.round(6 * unit));
+        CanvasGfx measure = new CanvasGfx(new dev.visudo.menu.Canvas(), SmoothText.get(), null, unit);
+
+        int[] stacked = new int[4];
+        Module watermark = Modules.get("watermark");
+        if (watermark != null && watermark.isEnabled()) stacked[0] = (int) Math.round(24 * gs);
+
+        g.pose().pushMatrix();
+        g.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
+        if (coords != null) {
+            card(g, COORDS, measure, unit, devW, devH, margin, stacked, coords.corner(), "Joylashuv", coords.rows(px, py, pz, yaw, dim));
+        }
+        if (showOres) {
+            card(g, ORES, measure, unit, devW, devH, margin, stacked, ores.corner(), "Rudalar", ores.rows(px, py, pz, yaw));
+        }
+        if (showBar) {
+            List<CompassBar.Marker> markers = new ArrayList<>();
+            if (waypoints != null && waypoints.showCompass()) waypoints.markers(markers, px, py, pz, yaw, dim);
+            if (ores != null && ores.showCompass()) ores.markers(markers, px, py, pz, yaw);
+            bar(g, unit, devW, yaw, markers);
+        }
+        g.pose().popMatrix();
+    }
+
+    private static void card(GuiGraphics g, HudSurface surface, CanvasGfx measure, double unit, int devW, int devH, int margin,
+                             int[] stacked, String corner, String title, List<HudCard.Row> rows) {
+        double[] size = HudCard.measure(measure, title, rows);
+        int w = (int) Math.ceil(size[0] * unit) + 1, h = (int) Math.ceil(size[1] * unit) + 1;
+        int ci = Corners.index(corner);
+        int[] at = Corners.place(corner, devW, devH, w, h, margin, stacked[ci]);
+        stacked[ci] += h + margin;
+        surface.show(g, at[0], at[1], w, h, unit, gfx -> HudCard.draw(gfx, 0, 0, size, title, rows));
+    }
+
+    private static void bar(GuiGraphics g, double unit, int devW, double yaw, List<CompassBar.Marker> markers) {
+        double w = Math.min(BAR_MAX_W, devW / unit - 2 * (BAR_MARGIN + 8));
+        if (w < 160) return;
+        int pw = (int) Math.ceil((w + 2 * BAR_MARGIN) * unit), ph = (int) Math.ceil((CompassBar.HEIGHT + 2 * BAR_MARGIN) * unit);
+        int x = (devW - pw) / 2, y = (int) Math.round(2 * unit);
+        COMPASS.show(g, x, y, pw, ph, unit, gfx -> CompassBar.draw(gfx, BAR_MARGIN, BAR_MARGIN, w, yaw, markers));
+    }
+}

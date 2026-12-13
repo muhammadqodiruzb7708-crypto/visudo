@@ -9,7 +9,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
 
-/** /visudo list | toggle <module> | set <module> <setting> <value> | info <module> */
+/** /visudo list | menu | toggle <module> | set <module> <setting> <value> | info <module> | waypoint ... */
 final class Commands {
     private Commands() {
     }
@@ -22,6 +22,7 @@ final class Commands {
                 reply(c.getSource(), sb.length() == 0 ? "modullar yo'q" : sb.toString().trim());
                 return 1;
             }))
+            .then(WaypointCommands.node())
             .then(ClientCommandManager.literal("menu").executes(c -> {
                 VisudoClient.menuRequested = true;
                 return 1;
@@ -58,11 +59,11 @@ final class Commands {
         );
     }
 
-    private static void reply(FabricClientCommandSource src, String text) {
+    static void reply(FabricClientCommandSource src, String text) {
         src.sendFeedback(Component.literal("[visudo] " + text));
     }
 
-    private static int fail(FabricClientCommandSource src, String text) {
+    static int fail(FabricClientCommandSource src, String text) {
         src.sendError(Component.literal("[visudo] " + text));
         return 0;
     }

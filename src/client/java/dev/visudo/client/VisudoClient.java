@@ -1,11 +1,13 @@
 package dev.visudo.client;
 
+import dev.visudo.client.gui.Hud;
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.client.gui.WatermarkHud;
 import dev.visudo.client.modules.ModuleList;
 import dev.visudo.core.Config;
 import dev.visudo.core.Modules;
 import dev.visudo.core.Safe;
+import dev.visudo.core.Waypoints;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,11 +15,13 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.storage.LevelResource;
 import org.lwjgl.glfw.GLFW;
 
 public class VisudoClient implements ClientModInitializer {
@@ -66,6 +70,52 @@ public class VisudoClient implements ClientModInitializer {
         return FabricLoader.getInstance().getConfigDir().resolve("visudo.json");
     }
 
+    /** The waypoint file of the world the player is in, or null outside a world. One file per world. */
+    private static volatile Path waypointFile;
+
+    private static String worldKey(Minecraft mc) {
+        String raw = "world";
+        try {
+            if (mc.getSingleplayerServer() != null) {
+                Path root = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize();
+                if (root.getFileName() != null) raw = "sp-" + root.getFileName();
+            } else if (mc.getCurrentServer() != null) {
+                raw = "mp-" + mc.getCurrentServer().ip;
+            }
+        } catch (RuntimeException e) {
+            Game.LOG.warn("World name unknown, using a shared waypoint file", e);
+        }
+        String key = raw.replaceAll("[^A-Za-z0-9_-]", "_");
+        return key.length() > 48 ? key.substring(0, 48) : key;
+    }
+
+    static void saveWaypoints() {
+        Path f = waypointFile;
+        if (f == null) return;
+        try {
+            Waypoints.shared().save(f);
+        } catch (IOException | RuntimeException e) {
+            Game.LOG.warn("Could not save the waypoints", e);
+        }
+    }
+
+    private static void joinedWorld(Minecraft mc) {
+        Path f = FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("waypoints").resolve(worldKey(mc) + ".json");
+        waypointFile = f;
+        try {
+            Waypoints.shared().clear();
+            Waypoints.shared().load(f);
+        } catch (RuntimeException e) {
+            Game.LOG.warn("Could not read the waypoints", e);
+        }
+    }
+
+    private static void leftWorld() {
+        saveWaypoints();
+        waypointFile = null;
+        Waypoints.shared().clear();
+    }
+
     static void saveConfig() {
         try {
             Config.save(configFile());
@@ -94,6 +144,11 @@ public class VisudoClient implements ClientModInitializer {
         }
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
             Identifier.fromNamespaceAndPath("visudo", "watermark"), WatermarkHud::render);
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+            Identifier.fromNamespaceAndPath("visudo", "overlays"), Hud::render);
+        dev.visudo.client.modules.WaypointsModule.onListChanged = VisudoClient::saveWaypoints;
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> joinedWorld(client));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> leftWorld());
         Modules.onChange(VisudoClient::saveConfig);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Modules.tick();
@@ -101,7 +156,10 @@ public class VisudoClient implements ClientModInitializer {
             openMenuIfAsked(client);
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> Commands.register(dispatcher));
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> saveConfig());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            saveConfig();
+            saveWaypoints();
+        });
         Game.LOG.info("visudo {} loaded: {} modules", FabricLoader.getInstance().getModContainer("visudo")
             .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?"), Modules.all().size());
     }

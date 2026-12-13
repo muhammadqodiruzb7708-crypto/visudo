@@ -23,6 +23,13 @@ public final class ModuleList {
         add(new AutoEatModule());
         add(new AutoToolModule());
         add(new WatermarkModule());
+        add(new CoordinatesHudModule());
+        add(new EspModule());
+        add(new NametagsModule());
+        add(new WaypointsModule());
+        add(new OreFinderModule());
+        add(new NukerModule());
+        add(new VeinMinerModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
