@@ -135,12 +135,13 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 Waypoints.shared().add("uy", at[0] + 14, at[1], at[2] + 8, "overworld");
                 ((BoolSetting) Modules.get("esp").setting("passive")).set(true);
                 ((DoubleSetting) Modules.get("nuker").setting("radius")).set(1.6);
-                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner"}) enable(n);
+                ((BoolSetting) Modules.get("stats").setting("clock")).set(true);
+                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner", "stats", "keystrokes"}) enable(n);
             });
             context.waitTicks(40);
             context.takeScreenshot("06-hud");
             context.runOnClient(client -> {
-                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner"}) stillOn(n);
+                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner", "stats", "keystrokes"}) stillOn(n);
                 boolean seen = false;
                 for (Entity e : client.level.getEntities(client.player, new AABB(client.player.blockPosition()).inflate(16))) {
                     if (e.getType() != EntityType.PIG) continue;
@@ -157,7 +158,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 stillOn("nuker");
                 if (!client.level.getBlockState(new BlockPos(at[0] + 1, at[1] + 1, at[2])).isAir()) throw new AssertionError("nuker did not dig the dirt block");
                 disable("nuker");
-                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner"}) disable(n);
+                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner", "stats", "keystrokes"}) disable(n);
                 for (Entity e : client.level.getEntities(client.player, new AABB(client.player.blockPosition()).inflate(16))) {
                     if (e.getType() != EntityType.PIG) continue;
                     if (e.isCurrentlyGlowing()) throw new AssertionError("esp did not clean up");

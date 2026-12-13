@@ -87,4 +87,25 @@ public class HudTest {
         assertNotNull(d);
         assertTrue(d[2] <= Math.ceil(size[0] * 2) + 2 && d[3] <= Math.ceil(size[1] * 2) + 2);
     }
+
+    @Test
+    public void keysFitTheirSizeAndLightUpWhenPressed() {
+        Canvas idle = new Canvas();
+        idle.begin(300, 300);
+        CanvasGfx g1 = gfx(idle, 2);
+        HudKeys.draw(g1, 0, 0, new boolean[5]);
+        g1.flush();
+        int[] d = idle.dirty();
+        assertNotNull(d);
+        assertTrue(d[2] <= Math.ceil(HudKeys.WIDTH * 2) + 2 && d[3] <= Math.ceil(HudKeys.HEIGHT * 2) + 2);
+        Canvas on = new Canvas();
+        on.begin(300, 300);
+        CanvasGfx g2 = gfx(on, 2);
+        HudKeys.draw(g2, 0, 0, new boolean[] {true, false, false, false, false});
+        g2.flush();
+        // the W key (second column, first row) is now much brighter than before
+        int wx = (int) ((30 + 4 + 15) * 2), wy = 10;
+        int a = Canvas.straight(idle.px[wy * 300 + wx]), b = Canvas.straight(on.px[wy * 300 + wx]);
+        assertTrue("pressed key is brighter", ((b >> 16) & 255) > ((a >> 16) & 255) + 40);
+    }
 }

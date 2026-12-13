@@ -11,6 +11,8 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | Movement | `sprint`, `flight`, `step`, `auto-walk`, `safe-walk` | Movement helpers |
 | Render | `fullbright`, `zoom` | See in the dark, zoom the view |
 | Render | `coordinates` | Card with XYZ, facing and Nether/Overworld conversion |
+| Render | `stats` | Card with FPS, speed, real clock and tool durability |
+| Render | `keystrokes` | W A S D and space keys that light up while pressed |
 | Render | `esp` | Glow outline on players, hostile and passive mobs, items (your own copy of the entity; nothing is sent) |
 | Render | `nametags` | Name and health above every mob (client side only) |
 | Player | `auto-respawn`, `auto-eat`, `auto-tool` | Quality of life |

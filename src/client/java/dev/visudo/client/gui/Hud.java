@@ -1,7 +1,9 @@
 package dev.visudo.client.gui;
 
 import dev.visudo.client.modules.CoordinatesHudModule;
+import dev.visudo.client.modules.KeystrokesModule;
 import dev.visudo.client.modules.OreFinderModule;
+import dev.visudo.client.modules.StatsHudModule;
 import dev.visudo.client.modules.WaypointsModule;
 import dev.visudo.core.Corners;
 import dev.visudo.core.Module;
@@ -9,6 +11,7 @@ import dev.visudo.core.Modules;
 import dev.visudo.menu.CanvasGfx;
 import dev.visudo.menu.CompassBar;
 import dev.visudo.menu.HudCard;
+import dev.visudo.menu.HudKeys;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.DeltaTracker;
@@ -23,6 +26,10 @@ public final class Hud {
     private static final HudSurface ORES = new HudSurface("ores");
     private static final HudSurface COMPASS = new HudSurface("compass");
     private static final HudSurface BADGE = new HudSurface("badge");
+    private static final HudSurface STATS = new HudSurface("stats");
+    private static final HudSurface KEYS = new HudSurface("keys");
+    private static long fpsWindowStart;
+    private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
 
     private Hud() {
@@ -50,7 +57,16 @@ public final class Hud {
         boolean showOres = ores != null && ores.showCard();
         boolean showBar = (waypoints != null && waypoints.showCompass()) || (ores != null && ores.showCompass());
         boolean showBadge = on("watermark", Module.class) != null;
-        if (coords == null && !showOres && !showBar && !showBadge) return;
+        StatsHudModule stats = on("stats", StatsHudModule.class);
+        KeystrokesModule keys = on("keystrokes", KeystrokesModule.class);
+        long nowNs = System.nanoTime();
+        fpsFrames++;
+        if (nowNs - fpsWindowStart >= 500_000_000L) {
+            fpsValue = (int) Math.round(fpsFrames * 1e9 / (nowNs - fpsWindowStart));
+            fpsFrames = 0;
+            fpsWindowStart = nowNs;
+        }
+        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -77,6 +93,18 @@ public final class Hud {
         }
         if (showOres) {
             card(g, ORES, measure, unit, devW, devH, margin, stacked, ores.corner(), "Rudalar", ores.rows(px, py, pz, yaw));
+        }
+        if (stats != null) {
+            List<HudCard.Row> rows = stats.rows(fpsValue);
+            if (!rows.isEmpty()) card(g, STATS, measure, unit, devW, devH, margin, stacked, stats.corner(), "Ma'lumot", rows);
+        }
+        if (keys != null) {
+            int w = (int) Math.ceil(HudKeys.WIDTH * unit) + 1, h = (int) Math.ceil(HudKeys.HEIGHT * unit) + 1;
+            int ci = Corners.index(keys.corner());
+            int[] at = Corners.place(keys.corner(), devW, devH, w, h, margin, stacked[ci]);
+            stacked[ci] += h + margin;
+            boolean[] down = keys.pressed();
+            KEYS.show(g, at[0], at[1], w, h, unit, gfx -> HudKeys.draw(gfx, 0, 0, down));
         }
         if (showBar) {
             List<CompassBar.Marker> markers = new ArrayList<>();

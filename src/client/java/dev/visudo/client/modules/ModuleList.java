@@ -24,6 +24,8 @@ public final class ModuleList {
         add(new AutoToolModule());
         add(new WatermarkModule());
         add(new CoordinatesHudModule());
+        add(new StatsHudModule());
+        add(new KeystrokesModule());
         add(new EspModule());
         add(new NametagsModule());
         add(new WaypointsModule());
