@@ -2,6 +2,7 @@ package dev.visudo.menu;
 
 import dev.visudo.core.BoolSetting;
 import dev.visudo.core.Category;
+import dev.visudo.core.ChoiceSetting;
 import dev.visudo.core.DoubleSetting;
 import dev.visudo.core.IntSetting;
 import dev.visudo.core.Module;
@@ -168,6 +169,7 @@ public final class ClientModel implements Model {
         @Override
         public Kind kind() {
             if (s instanceof BoolSetting) return Kind.BOOL;
+            if (s instanceof ChoiceSetting) return Kind.CHOICE;
             if (s instanceof IntSetting || s instanceof DoubleSetting) return Kind.NUMBER;
             return Kind.OTHER;
         }
@@ -209,6 +211,7 @@ public final class ClientModel implements Model {
 
         @Override
         public void cycle(int direction) {
+            if (s instanceof ChoiceSetting c) c.cycle(direction);
         }
 
         @Override

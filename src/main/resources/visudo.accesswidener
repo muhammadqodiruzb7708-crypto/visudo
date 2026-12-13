@@ -1,0 +1,3 @@
+accessWidener v2 named
+# ESP and nametags set flags on the client's own copy of an entity (glow outline); the setter is protected in the game.
+accessible method net/minecraft/world/entity/Entity setSharedFlag (IZ)V

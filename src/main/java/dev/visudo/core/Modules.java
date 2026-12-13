@@ -38,6 +38,17 @@ public final class Modules {
         onChange = r;
     }
 
+    /** Tells the game that something worth saving changed (a setting, for example). */
+    public static void notifyChanged() {
+        Runnable r = onChange;
+        if (r != null) {
+            try {
+                r.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     /** Sets the key that toggles a module (-1 clears it) and tells the game to save. */
     public static void setKey(Module m, int key) {
         if (m.key() == key || (key < 0 && m.key() < 0)) return;

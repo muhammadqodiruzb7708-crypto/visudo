@@ -9,6 +9,7 @@
 	],
 	"license": "All-Rights-Reserved",
 	"icon": "assets/visudo/icon.png",
+	"accessWidener": "visudo.accesswidener",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
