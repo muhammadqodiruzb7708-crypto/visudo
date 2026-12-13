@@ -32,6 +32,12 @@ public final class ModuleList {
         add(new OreFinderModule());
         add(new NukerModule());
         add(new VeinMinerModule());
+        add(new AutoArmorModule());
+        add(new AutoReplenishModule());
+        add(new InventorySortModule());
+        add(new ChatMacrosModule());
+        add(new ProfilerModule());
+        add(new FpsBoostModule());
     }
 
     private static void add(dev.visudo.core.Module m) {

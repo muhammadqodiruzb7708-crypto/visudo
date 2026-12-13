@@ -2,16 +2,22 @@ package dev.visudo.test;
 
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.BoolSetting;
+import dev.visudo.client.modules.ChatMacrosModule;
+import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.core.DoubleSetting;
+import dev.visudo.core.IntSetting;
+import dev.visudo.core.Macros;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
 import dev.visudo.core.Waypoints;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.ParticleStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.AABB;
 
@@ -165,6 +171,61 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                     if (e.hasCustomName()) throw new AssertionError("nametags did not clean up");
                 }
                 Waypoints.shared().clear();
+            });
+
+            // group 4: inventory helpers, macros, profiler, fps-boost
+            singleplayer.getServer().runCommand("clear @a");
+            singleplayer.getServer().runCommand("give @a minecraft:iron_chestplate");
+            singleplayer.getServer().runCommand("item replace entity @a hotbar.4 with minecraft:oak_planks 3");
+            singleplayer.getServer().runCommand("item replace entity @a inventory.0 with minecraft:oak_planks 64");
+            context.waitTicks(10);
+            context.runOnClient(client -> {
+                enable("auto-armor");
+                enable("auto-replenish");
+            });
+            context.waitTicks(40);
+            context.runOnClient(client -> {
+                stillOn("auto-armor");
+                stillOn("auto-replenish");
+                if (client.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty()) throw new AssertionError("auto-armor did not put on the chestplate");
+                int planks = client.player.getInventory().getItem(4).getCount();
+                if (planks <= 3) throw new AssertionError("auto-replenish did not top up the hotbar stack: " + planks);
+                disable("auto-armor");
+                disable("auto-replenish");
+            });
+            singleplayer.getServer().runCommand("clear @a");
+            singleplayer.getServer().runCommand("item replace entity @a inventory.0 with minecraft:stone 10");
+            singleplayer.getServer().runCommand("item replace entity @a inventory.5 with minecraft:apple 3");
+            singleplayer.getServer().runCommand("item replace entity @a inventory.9 with minecraft:stone 20");
+            context.waitTicks(10);
+            context.runOnClient(client -> enable("inventory-sort"));
+            context.waitTicks(40);
+            context.runOnClient(client -> {
+                if (Modules.get("inventory-sort").isEnabled()) throw new AssertionError("inventory-sort did not finish");
+                var first = client.player.getInventory().getItem(9);
+                var second = client.player.getInventory().getItem(10);
+                if (first.getCount() != 3 || second.getCount() != 30) throw new AssertionError("inventory-sort result: " + first + " then " + second);
+                Macros.shared().add("hi", -1, "salom, bu visudo sinovi");
+                enable("chat-macros");
+                if (!ChatMacrosModule.run("hi")) throw new AssertionError("the macro could not be sent");
+                Macros.shared().clear();
+                client.options.renderDistance().set(5);
+                ((IntSetting) Modules.get("fps-boost").setting("render-distance")).set(3);
+                enable("fps-boost");
+                for (String n : new String[] {"profiler", "stats", "coordinates"}) enable(n);
+            });
+            context.waitTicks(40);
+            context.takeScreenshot("07-profiler");
+            context.runOnClient(client -> {
+                for (String n : new String[] {"chat-macros", "fps-boost", "profiler", "stats", "coordinates"}) stillOn(n);
+                if (client.options.renderDistance().get() != 3) throw new AssertionError("fps-boost did not lower the view distance");
+                if (client.options.particles().get() != ParticleStatus.MINIMAL) throw new AssertionError("fps-boost did not lower the particles");
+                String report = String.join(" | ", ProfilerModule.report());
+                System.out.println("VISUDO-PROFILE " + report);
+                if (!report.contains("stats")) throw new AssertionError("profiler report has no stats row: " + report);
+                disable("fps-boost");
+                if (client.options.renderDistance().get() != 5) throw new AssertionError("fps-boost did not put the view distance back");
+                for (String n : new String[] {"chat-macros", "profiler", "stats", "coordinates"}) disable(n);
             });
         }
     }

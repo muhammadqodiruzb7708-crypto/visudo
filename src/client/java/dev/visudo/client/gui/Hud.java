@@ -3,6 +3,7 @@ package dev.visudo.client.gui;
 import dev.visudo.client.modules.CoordinatesHudModule;
 import dev.visudo.client.modules.KeystrokesModule;
 import dev.visudo.client.modules.OreFinderModule;
+import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.client.modules.StatsHudModule;
 import dev.visudo.client.modules.WaypointsModule;
 import dev.visudo.core.Corners;
@@ -28,6 +29,7 @@ public final class Hud {
     private static final HudSurface BADGE = new HudSurface("badge");
     private static final HudSurface STATS = new HudSurface("stats");
     private static final HudSurface KEYS = new HudSurface("keys");
+    private static final HudSurface PROFILE = new HudSurface("profile");
     private static long fpsWindowStart;
     private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
@@ -59,6 +61,7 @@ public final class Hud {
         boolean showBadge = on("watermark", Module.class) != null;
         StatsHudModule stats = on("stats", StatsHudModule.class);
         KeystrokesModule keys = on("keystrokes", KeystrokesModule.class);
+        ProfilerModule profiler = on("profiler", ProfilerModule.class);
         long nowNs = System.nanoTime();
         fpsFrames++;
         if (nowNs - fpsWindowStart >= 500_000_000L) {
@@ -66,7 +69,7 @@ public final class Hud {
             fpsFrames = 0;
             fpsWindowStart = nowNs;
         }
-        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null) return;
+        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -97,6 +100,9 @@ public final class Hud {
         if (stats != null) {
             List<HudCard.Row> rows = stats.rows(fpsValue);
             if (!rows.isEmpty()) card(g, STATS, measure, unit, devW, devH, margin, stacked, stats.corner(), "Ma'lumot", rows);
+        }
+        if (profiler != null) {
+            card(g, PROFILE, measure, unit, devW, devH, margin, stacked, profiler.corner(), "Profiler", profiler.rows());
         }
         if (keys != null) {
             int w = (int) Math.ceil(HudKeys.WIDTH * unit) + 1, h = (int) Math.ceil(HudKeys.HEIGHT * unit) + 1;

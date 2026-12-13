@@ -4,6 +4,7 @@ import dev.visudo.client.gui.Hud;
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.client.modules.ModuleList;
 import dev.visudo.core.Config;
+import dev.visudo.core.Macros;
 import dev.visudo.core.Modules;
 import dev.visudo.core.Safe;
 import dev.visudo.core.Waypoints;
@@ -115,6 +116,18 @@ public class VisudoClient implements ClientModInitializer {
         Waypoints.shared().clear();
     }
 
+    private static Path macroFile() {
+        return FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("macros.json");
+    }
+
+    static void saveMacros() {
+        try {
+            Macros.shared().save(macroFile());
+        } catch (IOException | RuntimeException e) {
+            Game.LOG.warn("Could not save the macros", e);
+        }
+    }
+
     static void saveConfig() {
         try {
             Config.save(configFile());
@@ -141,6 +154,11 @@ public class VisudoClient implements ClientModInitializer {
             dev.visudo.core.Module watermark = Modules.get("watermark");
             if (watermark != null) Modules.setEnabled(watermark, true);
         }
+        try {
+            Macros.shared().load(macroFile());
+        } catch (RuntimeException e) {
+            Game.LOG.warn("Could not read the macros", e);
+        }
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
             Identifier.fromNamespaceAndPath("visudo", "overlays"), Hud::render);
         dev.visudo.client.modules.WaypointsModule.onListChanged = VisudoClient::saveWaypoints;
@@ -154,6 +172,11 @@ public class VisudoClient implements ClientModInitializer {
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> Commands.register(dispatcher));
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            try {
+                dev.visudo.client.modules.FpsBoostModule.restoreOnExit();
+            } catch (RuntimeException e) {
+                Game.LOG.warn("Could not restore the video options", e);
+            }
             saveConfig();
             saveWaypoints();
         });

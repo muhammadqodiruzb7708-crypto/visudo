@@ -9,7 +9,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
 
-/** /visudo list | menu | toggle <module> | set <module> <setting> <value> | info <module> | waypoint ... */
+/** /visudo list | menu | toggle <module> | set <module> <setting> <value> | info <module> | waypoint ... | macro ... | profile */
 final class Commands {
     private Commands() {
     }
@@ -23,6 +23,11 @@ final class Commands {
                 return 1;
             }))
             .then(WaypointCommands.node())
+            .then(MacroCommands.node())
+            .then(ClientCommandManager.literal("profile").executes(c -> {
+                for (String line : dev.visudo.client.modules.ProfilerModule.report()) reply(c.getSource(), line);
+                return 1;
+            }))
             .then(ClientCommandManager.literal("menu").executes(c -> {
                 VisudoClient.menuRequested = true;
                 return 1;

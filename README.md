@@ -13,14 +13,20 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | Render | `coordinates` | Card with XYZ, facing and Nether/Overworld conversion |
 | Render | `stats` | Card with FPS, speed, real clock and tool durability |
 | Render | `keystrokes` | W A S D and space keys that light up while pressed |
+| Render | `fps-boost` | Lowers view distance, particles and entity distance (only lowers; your values are put back when it is off or the game closes) |
 | Render | `esp` | Glow outline on players, hostile and passive mobs, items (your own copy of the entity; nothing is sent) |
 | Render | `nametags` | Name and health above every mob (client side only) |
 | Player | `auto-respawn`, `auto-eat`, `auto-tool` | Quality of life |
+| Player | `auto-armor` | Wears the best armor in your inventory (material and wear, not enchantments) |
+| Player | `auto-replenish` | Tops up a low hotbar stack from your bag |
+| Player | `inventory-sort` | Merges and sorts the bag by item name, then switches itself off |
 | World | `waypoints` | Saved places on the compass bar, death point; one file per world |
 | World | `ore-finder` | Ores around you on a card and on the compass bar (reads loaded blocks only; no x-ray drawing) |
 | World | `nuker` | Digs the blocks around you nearest first, with ordinary dig steps |
 | World | `vein-miner` | Dig one ore or trunk, the connected rest is dug too while you hold the button |
 | Misc | `watermark` | Logo badge in the corner |
+| Misc | `chat-macros` | Sends a saved chat line or command when its key is pressed |
+| Misc | `profiler` | Card with the time each module takes per tick |
 
 ## Use
 
@@ -28,6 +34,8 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 - Key binds: open a module's settings in the menu, click "Tugma", press a key. Esc, Backspace or Delete clears it. Saved in `config/visudo.json`.
 - Commands: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
 - Waypoints: `/visudo waypoint add <name> [x y z]`, `remove <name>`, `list`, `clear`. Saved in `visudo/waypoints/<world>.json`.
+- Macros: `/visudo macro add <name> <key> <text...>` (key like `G`, `F6`, `num1`, or `yoq` for none), `run <name>`, `remove <name>`, `list`. Saved in `visudo/macros.json`. Keys work with the `chat-macros` module on.
+- Profile: `/visudo profile` lists the time per tick of every switched-on module.
 
 ## Build
 `gradle build` (Gradle 9.8+, JDK 21+). The jar is in `build/libs/`. GitHub Actions builds every push, runs the unit tests and a real-client game test (singleplayer world, screenshots), and publishes the result to the `ci` branch.
