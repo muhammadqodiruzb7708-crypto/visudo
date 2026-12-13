@@ -14,7 +14,6 @@ import java.util.Properties;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import net.minecraft.client.ParticleStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,8 +67,27 @@ public final class FpsBoostModule extends Module {
         Path f = file();
         if (!Files.exists(f)) remember(o, f);
         if (o.renderDistance().get() > renderDistance.get()) o.renderDistance().set(renderDistance.get());
-        if (particles.get() && o.particles().get() != ParticleStatus.MINIMAL) o.particles().set(ParticleStatus.MINIMAL);
+        if (particles.get()) lowestParticles(o);
         if (entities.get() && o.entityDistanceScaling().get() > 0.5) o.entityDistanceScaling().set(0.5);
+    }
+
+    /** The particle option is an enum (all, decreased, minimal); the last constant is "minimal". */
+    private static void lowestParticles(Options o) {
+        var option = o.particles();
+        var now = option.get();
+        var all = now.getDeclaringClass().getEnumConstants();
+        var lowest = all[all.length - 1];
+        if (now != lowest) option.set(lowest);
+    }
+
+    private static void setParticles(Options o, String name) {
+        var option = o.particles();
+        for (var c : option.get().getDeclaringClass().getEnumConstants()) {
+            if (c.name().equals(name)) {
+                option.set(c);
+                return;
+            }
+        }
     }
 
     private static void remember(Options o, Path f) {
@@ -95,7 +113,7 @@ public final class FpsBoostModule extends Module {
         try (Reader r = Files.newBufferedReader(f, StandardCharsets.UTF_8)) {
             p.load(r);
             if (p.getProperty("renderDistance") != null) o.renderDistance().set(Integer.parseInt(p.getProperty("renderDistance")));
-            if (p.getProperty("particles") != null) o.particles().set(ParticleStatus.valueOf(p.getProperty("particles")));
+            if (p.getProperty("particles") != null) setParticles(o, p.getProperty("particles"));
             if (p.getProperty("entityDistance") != null) o.entityDistanceScaling().set(Double.parseDouble(p.getProperty("entityDistance")));
             Files.deleteIfExists(f);
         } catch (IOException | RuntimeException e) {

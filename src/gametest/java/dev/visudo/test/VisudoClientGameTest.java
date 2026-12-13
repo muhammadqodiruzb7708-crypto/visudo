@@ -13,7 +13,6 @@ import dev.visudo.core.Waypoints;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.ParticleStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -219,7 +218,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 for (String n : new String[] {"chat-macros", "fps-boost", "profiler", "stats", "coordinates"}) stillOn(n);
                 if (client.options.renderDistance().get() != 3) throw new AssertionError("fps-boost did not lower the view distance");
-                if (client.options.particles().get() != ParticleStatus.MINIMAL) throw new AssertionError("fps-boost did not lower the particles");
+                if (!client.options.particles().get().name().equals("MINIMAL")) throw new AssertionError("fps-boost did not lower the particles");
                 String report = String.join(" | ", ProfilerModule.report());
                 System.out.println("VISUDO-PROFILE " + report);
                 if (!report.contains("stats")) throw new AssertionError("profiler report has no stats row: " + report);
