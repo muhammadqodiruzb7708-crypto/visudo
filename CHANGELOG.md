@@ -2,6 +2,7 @@
 
 ## Unreleased
 - New modules: `coordinates`, `esp`, `nametags`, `waypoints` (+ `/visudo waypoint`), `ore-finder`, `nuker`, `vein-miner`, `stats`, `keystrokes`, `auto-armor`, `auto-replenish`, `inventory-sort`, `chat-macros` (+ `/visudo macro`), `profiler` (+ `/visudo profile`), `fps-boost`.
+- The engine measures the time each module takes per tick (`Module.avgTickMillis()`).
 - HUD: smooth glass cards and a compass bar; the watermark uses the same look.
 - `ChoiceSetting` (pick one word out of a list), shown in the menu.
 - Menu settings are saved when the menu closes.
