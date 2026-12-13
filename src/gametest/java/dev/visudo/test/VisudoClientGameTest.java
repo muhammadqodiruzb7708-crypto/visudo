@@ -1,12 +1,19 @@
 package dev.visudo.test;
 
 import dev.visudo.client.gui.MenuScreen;
+import dev.visudo.core.BoolSetting;
+import dev.visudo.core.DoubleSetting;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
+import dev.visudo.core.Waypoints;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.AABB;
 
 /** Starts a real client, opens a singleplayer world and checks the modules one group at a time. */
 @SuppressWarnings("UnstableApiUsage")
@@ -111,6 +118,52 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> client.setScreen(null));
             context.runOnClient(client -> {
                 for (String n : new String[] {"flight", "step", "safe-walk", "auto-eat", "auto-tool", "auto-respawn", "sprint"}) disable(n);
+            });
+
+            // group 3: world modules and the HUD. The player lands first, then a pig and a dirt block are placed next to them.
+            context.waitTicks(60);
+            int[] at = new int[3];
+            context.runOnClient(client -> {
+                at[0] = client.player.getBlockX();
+                at[1] = client.player.getBlockY();
+                at[2] = client.player.getBlockZ();
+            });
+            singleplayer.getServer().runCommand("summon minecraft:pig " + (at[0] + 4) + " " + at[1] + " " + (at[2] + 3) + " {NoAI:1b,PersistenceRequired:1b}");
+            singleplayer.getServer().runCommand("setblock " + (at[0] + 1) + " " + (at[1] + 1) + " " + at[2] + " minecraft:dirt");
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                Waypoints.shared().add("uy", at[0] + 14, at[1], at[2] + 8, "overworld");
+                ((BoolSetting) Modules.get("esp").setting("passive")).set(true);
+                ((DoubleSetting) Modules.get("nuker").setting("radius")).set(1.6);
+                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner"}) enable(n);
+            });
+            context.waitTicks(40);
+            context.takeScreenshot("06-hud");
+            context.runOnClient(client -> {
+                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner"}) stillOn(n);
+                boolean seen = false;
+                for (Entity e : client.level.getEntities(client.player, new AABB(client.player.blockPosition()).inflate(16))) {
+                    if (e.getType() != EntityType.PIG) continue;
+                    seen = true;
+                    if (!e.isCurrentlyGlowing()) throw new AssertionError("esp: the pig does not glow");
+                    if (!e.hasCustomName()) throw new AssertionError("nametags: the pig has no name tag");
+                    System.out.println("VISUDO-WORLD pig tag: " + e.getCustomName().getString());
+                }
+                if (!seen) throw new AssertionError("the test pig is not on the client");
+                enable("nuker");
+            });
+            context.waitTicks(150);
+            context.runOnClient(client -> {
+                stillOn("nuker");
+                if (!client.level.getBlockState(new BlockPos(at[0] + 1, at[1] + 1, at[2])).isAir()) throw new AssertionError("nuker did not dig the dirt block");
+                disable("nuker");
+                for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner"}) disable(n);
+                for (Entity e : client.level.getEntities(client.player, new AABB(client.player.blockPosition()).inflate(16))) {
+                    if (e.getType() != EntityType.PIG) continue;
+                    if (e.isCurrentlyGlowing()) throw new AssertionError("esp did not clean up");
+                    if (e.hasCustomName()) throw new AssertionError("nametags did not clean up");
+                }
+                Waypoints.shared().clear();
             });
         }
     }
