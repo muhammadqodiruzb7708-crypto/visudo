@@ -115,7 +115,9 @@ public final class Modules {
         for (Module m : ALL) {
             if (!m.isEnabled()) continue;
             try {
+                long t0 = System.nanoTime();
                 m.onTick();
+                m.recordTick(System.nanoTime() - t0);
             } catch (OutOfMemoryError oom) {
                 throw oom;
             } catch (Throwable t) {

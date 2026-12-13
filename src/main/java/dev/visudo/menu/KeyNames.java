@@ -56,4 +56,18 @@ public final class KeyNames {
             default: return "Tugma " + key;
         }
     }
+
+    /** The key code for a typed name such as "G", "F6" or "num 1" (spaces and case do not matter); -1 for none, -2 if unknown. */
+    public static int code(String text) {
+        if (text == null) return -2;
+        String s = text.trim().toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+        if (s.equals("none") || s.equals("yo'q") || s.equals("yoq") || s.equals("-")) return -1;
+        if (s.isEmpty()) return -2;
+        for (int i = 32; i <= 348; i++) {
+            String n = name(i).toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+            if (n.startsWith("tugma")) continue;
+            if (n.equals(s)) return i;
+        }
+        return -2;
+    }
 }

@@ -15,6 +15,7 @@ public abstract class Module {
     private final List<Setting<?>> settings = new ArrayList<>();
     private boolean enabled;
     private int key = -1;
+    private double tickNanos;
 
     protected Module(String name, String description, Category category) {
         this.name = name;
@@ -43,6 +44,16 @@ public abstract class Module {
 
     final void enabled(boolean on) {
         enabled = on;
+        if (!on) tickNanos = 0;
+    }
+
+    /** Average time one onTick takes, in milliseconds (smoothed over about 20 ticks; 0 while the module is off). */
+    public final double avgTickMillis() {
+        return tickNanos / 1e6;
+    }
+
+    final void recordTick(long nanos) {
+        tickNanos = tickNanos == 0 ? nanos : tickNanos * 0.95 + nanos * 0.05;
     }
 
     /** The GLFW key code that toggles this module, or -1 when none is set. */
