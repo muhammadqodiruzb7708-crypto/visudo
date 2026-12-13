@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased
+- New modules: `coordinates`, `esp`, `nametags`, `waypoints` (+ `/visudo waypoint`), `ore-finder`, `nuker`, `vein-miner`.
+- HUD: smooth glass cards and a compass bar; the watermark uses the same look.
+- `ChoiceSetting` (pick one word out of a list), shown in the menu.
+- Menu settings are saved when the menu closes.
+- The build stops if two asset zips contain the same file.
+
+## 0.1.0
+- Engine: modules, settings, config with atomic saves, failure breaker.
+- Menu drawn as one anti-aliased picture, adapts to every window size, keyboard and mouse.
+- Modules: sprint, fullbright, zoom, flight, step, auto-walk, safe-walk, auto-respawn, auto-eat, auto-tool, watermark.
+- Key binds per module.

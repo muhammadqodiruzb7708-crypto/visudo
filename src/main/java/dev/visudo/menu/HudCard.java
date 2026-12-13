@@ -46,4 +46,16 @@ public final class HudCard {
             cy += ROW_H;
         }
     }
+
+    /** The small "logo + name" badge (the watermark). Width and height in design units. */
+    public static double[] measureBadge(Gfx g, String text) {
+        return new double[] {Math.ceil(8 + 20 + 8 + g.width(text, 15, true) + 12), 28};
+    }
+
+    public static void drawBadge(Gfx g, double x, double y, double[] size, String text) {
+        g.gradient(x, y, size[0], size[1], 14, PANEL_TOP, PANEL_BOT);
+        g.stroke(x, y, size[0], size[1], 14, 1, RIM);
+        g.logo(x + 8, y + 4, 20);
+        g.text(text, x + 36, y + size[1] / 2 - 0.5, 15, WHITE, true);
+    }
 }

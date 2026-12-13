@@ -2,19 +2,62 @@
 
 Client mod for Minecraft 1.21.11 (Fabric). Single-player and own servers only. Author: MQAH.
 
-Written from scratch: no code from Meteor Client or Horizon.
+Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
-## Build
-`gradle build` (Gradle 9.8+, JDK 21+). The jar is in `build/libs/`. GitHub Actions builds every push and keeps the jar as an artifact.
+## Modules
 
-## Layout
-- `src/main/java/dev/visudo/core` : engine with no Minecraft code (modules, settings, config, failure handling), unit tested.
-- `src/main/java/dev/visudo/menu` : the menu with no Minecraft code (layout, input, a software `Canvas` it is drawn into), unit tested.
-- `src/client/java/dev/visudo/client` : game side (events, commands, modules, the menu screen).
-- Commands in game: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
+| Group | Module | What it does |
+| --- | --- | --- |
+| Movement | `sprint`, `flight`, `step`, `auto-walk`, `safe-walk` | Movement helpers |
+| Render | `fullbright`, `zoom` | See in the dark, zoom the view |
+| Render | `coordinates` | Card with XYZ, facing and Nether/Overworld conversion |
+| Render | `esp` | Glow outline on players, hostile and passive mobs, items (your own copy of the entity; nothing is sent) |
+| Render | `nametags` | Name and health above every mob (client side only) |
+| Player | `auto-respawn`, `auto-eat`, `auto-tool` | Quality of life |
+| World | `waypoints` | Saved places on the compass bar, death point; one file per world |
+| World | `ore-finder` | Ores around you on a card and on the compass bar (reads loaded blocks only; no x-ray drawing) |
+| World | `nuker` | Digs the blocks around you nearest first, with ordinary dig steps |
+| World | `vein-miner` | Dig one ore or trunk, the connected rest is dug too while you hold the button |
+| Misc | `watermark` | Logo badge in the corner |
+
+## Use
+
 - Menu: Right Shift, or `/visudo menu`. It adapts to every window size (strip mode on narrow windows).
 - Key binds: open a module's settings in the menu, click "Tugma", press a key. Esc, Backspace or Delete clears it. Saved in `config/visudo.json`.
-- Logo, mod icon and fonts: `visudo-assets*.zip` in the repo root are unpacked into the jar's resources by the build. The menu text is drawn with Fira Sans (SIL Open Font License, see `assets/visudo/fonts/OFL-FiraSans.txt`).
+- Commands: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
+- Waypoints: `/visudo waypoint add <name> [x y z]`, `remove <name>`, `list`, `clear`. Saved in `visudo/waypoints/<world>.json`.
 
-## How the menu is drawn
-The whole menu is composed into one pixel buffer (anti-aliased shapes, icons and text rendered at the exact device size) and shown as a single texture, 1:1 on screen. That keeps it sharp at every window size and GUI scale, and independent of how the game orders its own draw calls.
+## Build
+`gradle build` (Gradle 9.8+, JDK 21+). The jar is in `build/libs/`. GitHub Actions builds every push, runs the unit tests and a real-client game test (singleplayer world, screenshots), and publishes the result to the `ci` branch.
+
+## Layout
+- `src/main/java/dev/visudo/core`: engine with no Minecraft code (modules, settings, config, failure handling, ores, bearings, waypoints, veins), unit tested.
+- `src/main/java/dev/visudo/menu`: the menu and the HUD cards with no Minecraft code (layout, input, a software `Canvas` they are drawn into), unit tested.
+- `src/client/java/dev/visudo/client`: game side (events, commands, modules, the menu screen, HUD).
+- `src/gametest`: the real-client game test.
+- Logo, mod icon and fonts: `visudo-assets*.zip` in the repo root are unpacked into the jar's resources by the build (the build stops if two zips contain the same file). The text is drawn with Fira Sans (SIL Open Font License, see `assets/visudo/fonts/OFL-FiraSans.txt`).
+
+## How it is drawn
+The menu and the HUD cards are composed into pixel buffers (anti-aliased shapes, icons and text rendered at the exact device size) and shown as single textures, 1:1 on screen. That keeps them sharp at every window size and GUI scale, and independent of how the game orders its own draw calls.
+
+## How to add a module
+1. Write a class in `src/client/java/dev/visudo/client/modules/` that extends `dev.visudo.core.Module`:
+   ```java
+   public final class HelloModule extends Module {
+       private final IntSetting times = add(new IntSetting("times", "How many times.", 3, 1, 10));
+
+       public HelloModule() {
+           super("hello", "Says hello.", Category.MISC);
+       }
+
+       @Override
+       protected void onTick() {
+           // runs 20 times a second while the module is on
+       }
+   }
+   ```
+   Settings: `BoolSetting`, `IntSetting`, `DoubleSetting`, `ChoiceSetting`. They show up in the menu, in `/visudo set`, and in the config file by themselves.
+2. Add `add(new HelloModule());` in `ModuleList.registerAll()`.
+3. Undo everything in `onDisable()` (restore what you changed). Exceptions in hooks are caught: a module that fails three times in a short time is switched off and reported, it never crashes the game.
+4. Put logic that needs no game classes into `core` and test it in `src/test` (JUnit). Add the module to the game test in `src/gametest` if it can be checked in a real world.
+5. Text on a HUD: build it from `HudCard` or `CompassBar` (menu package) and show it from `gui/Hud`.

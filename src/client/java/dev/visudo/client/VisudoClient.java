@@ -2,7 +2,6 @@ package dev.visudo.client;
 
 import dev.visudo.client.gui.Hud;
 import dev.visudo.client.gui.MenuScreen;
-import dev.visudo.client.gui.WatermarkHud;
 import dev.visudo.client.modules.ModuleList;
 import dev.visudo.core.Config;
 import dev.visudo.core.Modules;
@@ -142,8 +141,6 @@ public class VisudoClient implements ClientModInitializer {
             dev.visudo.core.Module watermark = Modules.get("watermark");
             if (watermark != null) Modules.setEnabled(watermark, true);
         }
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
-            Identifier.fromNamespaceAndPath("visudo", "watermark"), WatermarkHud::render);
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
             Identifier.fromNamespaceAndPath("visudo", "overlays"), Hud::render);
         dev.visudo.client.modules.WaypointsModule.onListChanged = VisudoClient::saveWaypoints;

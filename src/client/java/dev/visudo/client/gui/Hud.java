@@ -22,6 +22,7 @@ public final class Hud {
     private static final HudSurface COORDS = new HudSurface("coords");
     private static final HudSurface ORES = new HudSurface("ores");
     private static final HudSurface COMPASS = new HudSurface("compass");
+    private static final HudSurface BADGE = new HudSurface("badge");
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
 
     private Hud() {
@@ -48,7 +49,8 @@ public final class Hud {
         WaypointsModule waypoints = on("waypoints", WaypointsModule.class);
         boolean showOres = ores != null && ores.showCard();
         boolean showBar = (waypoints != null && waypoints.showCompass()) || (ores != null && ores.showCompass());
-        if (coords == null && !showOres && !showBar) return;
+        boolean showBadge = on("watermark", Module.class) != null;
+        if (coords == null && !showOres && !showBar && !showBadge) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -61,11 +63,15 @@ public final class Hud {
         CanvasGfx measure = new CanvasGfx(new dev.visudo.menu.Canvas(), SmoothText.get(), null, unit);
 
         int[] stacked = new int[4];
-        Module watermark = Modules.get("watermark");
-        if (watermark != null && watermark.isEnabled()) stacked[0] = (int) Math.round(24 * gs);
 
         g.pose().pushMatrix();
         g.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
+        if (showBadge) {
+            double[] size = HudCard.measureBadge(measure, "visudo");
+            int w = (int) Math.ceil(size[0] * unit) + 1, h = (int) Math.ceil(size[1] * unit) + 1;
+            BADGE.show(g, margin, margin, w, h, unit, gfx -> HudCard.drawBadge(gfx, 0, 0, size, "visudo"));
+            stacked[0] = h + margin;
+        }
         if (coords != null) {
             card(g, COORDS, measure, unit, devW, devH, margin, stacked, coords.corner(), "Joylashuv", coords.rows(px, py, pz, yaw, dim));
         }

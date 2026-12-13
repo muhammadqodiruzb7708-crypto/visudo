@@ -70,6 +70,9 @@ def unpackAssets = tasks.register('unpackAssets') {
 					if (entry.isDirectory()) {
 						java.nio.file.Files.createDirectories(target)
 					} else {
+						if (java.nio.file.Files.exists(target)) {
+							throw new GradleException("Asset " + entry.name + " is in more than one visudo-assets*.zip (" + zipFile.name + " is the second). Keep each file in one zip.")
+						}
 						java.nio.file.Files.createDirectories(target.parent)
 						java.nio.file.Files.copy(zin, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
 					}

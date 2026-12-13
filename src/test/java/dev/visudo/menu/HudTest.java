@@ -72,4 +72,19 @@ public class HudTest {
         g.flush();
         assertNotNull(c.dirty());
     }
+
+    @Test
+    public void badgeDrawsWithTheFallbackMarkWhenThereIsNoLogoPicture() {
+        Canvas c = new Canvas();
+        c.begin(300, 100);
+        CanvasGfx g = gfx(c, 2);
+        double[] size = HudCard.measureBadge(g, "visudo");
+        assertEquals(28, size[1], 0);
+        assertTrue(size[0] > 60);
+        HudCard.drawBadge(g, 0, 0, size, "visudo");
+        g.flush();
+        int[] d = c.dirty();
+        assertNotNull(d);
+        assertTrue(d[2] <= Math.ceil(size[0] * 2) + 2 && d[3] <= Math.ceil(size[1] * 2) + 2);
+    }
 }

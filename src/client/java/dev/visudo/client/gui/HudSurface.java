@@ -50,7 +50,7 @@ final class HudSurface {
      */
     void show(GuiGraphics g, int devX, int devY, int devW, int devH, double unit, Consumer<CanvasGfx> paint) {
         canvas.begin(devW, devH);
-        CanvasGfx gfx = new CanvasGfx(canvas, SmoothText.get(), null, unit);
+        CanvasGfx gfx = new CanvasGfx(canvas, SmoothText.get(), MenuCanvas.get().logoSource, unit);
         paint.accept(gfx);
         gfx.flush();
         int[] d = canvas.dirty();
