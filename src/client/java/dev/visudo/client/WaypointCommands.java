@@ -15,7 +15,7 @@ final class WaypointCommands {
     private WaypointCommands() {
     }
 
-    private static String dim(Level level) {
+    static String dim(Level level) {
         if (level.dimension() == Level.OVERWORLD) return "overworld";
         if (level.dimension() == Level.NETHER) return "nether";
         if (level.dimension() == Level.END) return "end";

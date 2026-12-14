@@ -26,6 +26,7 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | World | `ore-finder` | Ores around you on a card and on the compass bar (reads loaded blocks only; no x-ray drawing) |
 | World | `nuker` | Digs the blocks around you nearest first, with ordinary dig steps |
 | World | `vein-miner` | Dig one ore or trunk, the connected rest is dug too while you hold the button |
+| Autopilot | `autopilot` | Plans a walking route (A*) to a point and walks it with the movement keys. Steps up one block, drops up to three, walks around walls, avoids water, lava, fire, cactus. Does not break or place blocks, open doors, swim or climb stairs and slabs |
 | Misc | `watermark` | Logo badge in the corner |
 | Misc | `chat-macros` | Sends a saved chat line or command when its key is pressed |
 | Misc | `profiler` | Card with the time each module takes per tick |
@@ -37,6 +38,7 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 - Commands: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
 - Waypoints: `/visudo waypoint add <name> [x y z]`, `remove <name>`, `list`, `clear`. Saved in `visudo/waypoints/<world>.json`.
 - Macros: `/visudo macro add <name> <key> <text...>` (key like `G`, `F6`, `num1`, or `yoq` for none), `run <name>`, `remove <name>`, `list`. Saved in `visudo/macros.json`. Keys work with the `chat-macros` module on.
+- Autopilot: `/visudo goto <x> <y> <z>`, `/visudo goto xz <x> <z>` (any height), `/visudo goto waypoint <name>`, `/visudo stop`. It switches itself off when it arrives, cannot find a way or gets stuck.
 - Profile: `/visudo profile` lists the time per tick of every switched-on module.
 
 ## Build

@@ -2,6 +2,7 @@ package dev.visudo.test;
 
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.BoolSetting;
+import dev.visudo.client.modules.AutopilotModule;
 import dev.visudo.client.modules.ChatMacrosModule;
 import dev.visudo.client.modules.FreecamModule;
 import dev.visudo.client.modules.ProfilerModule;
@@ -274,6 +275,43 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 disable("freecam");
                 if (client.getCameraEntity() != client.player) throw new AssertionError("freecam did not give the camera back");
             });
+
+            // group 6: autopilot walks to a spot behind two walls: one block high (stepped over), two blocks high (walked around)
+            int[] me = new int[3];
+            context.runOnClient(client -> {
+                disable("flight");
+                disable("auto-walk");
+                me[0] = client.player.getBlockX();
+                me[1] = client.player.getBlockY();
+                me[2] = client.player.getBlockZ();
+            });
+            var srv = singleplayer.getServer();
+            srv.runCommand("kill @e[type=minecraft:pig]");
+            srv.runCommand("setblock " + (me[0] + 1) + " " + (me[1] + 1) + " " + me[2] + " minecraft:air");
+            srv.runCommand("fill " + (me[0] + 5) + " " + me[1] + " " + (me[2] - 2) + " " + (me[0] + 5) + " " + me[1] + " " + (me[2] + 2) + " minecraft:stone");
+            srv.runCommand("fill " + (me[0] + 8) + " " + me[1] + " " + (me[2] - 3) + " " + (me[0] + 8) + " " + (me[1] + 1) + " " + (me[2] + 3) + " minecraft:stone");
+            context.waitTicks(10);
+            context.runOnClient(client -> {
+                if (!AutopilotModule.goTo(me[0] + 12, me[1], me[2])) throw new AssertionError("autopilot did not start");
+            });
+            context.waitTicks(45);
+            context.takeScreenshot("10-autopilot");
+            for (int i = 0; i < 30; i++) { // up to 600 ticks
+                boolean[] running = {true};
+                context.runOnClient(client -> running[0] = AutopilotModule.active());
+                if (!running[0]) break;
+                context.waitTicks(20);
+            }
+            context.runOnClient(client -> {
+                String out = AutopilotModule.lastOutcome();
+                double d = Math.hypot(client.player.getX() - (me[0] + 12.5), client.player.getZ() - (me[2] + 0.5));
+                System.out.println("VISUDO-AUTOPILOT outcome=" + out + " distance=" + d + " replans=" + AutopilotModule.lastReplans());
+                if (!out.equals("arrived")) throw new AssertionError("autopilot ended with: " + out);
+                if (d > 2.0) throw new AssertionError("autopilot says it arrived but the player is " + d + " blocks away");
+                if (Modules.get("autopilot").isEnabled()) throw new AssertionError("autopilot did not switch itself off");
+                if (client.options.keyUp.isDown()) throw new AssertionError("the forward key is still held after the trip");
+            });
+            context.takeScreenshot("11-autopilot-arrived");
         }
     }
 }

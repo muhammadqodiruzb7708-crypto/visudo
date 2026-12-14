@@ -40,6 +40,7 @@ public final class ModuleList {
         add(new ChatMacrosModule());
         add(new ProfilerModule());
         add(new FpsBoostModule());
+        add(new AutopilotModule());
     }
 
     private static void add(dev.visudo.core.Module m) {

@@ -1,0 +1,160 @@
+package dev.visudo.core;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+
+/**
+ * Finds a walking route over a block grid with A*. A cell (x, y, z) is where the player's feet are; the player is two
+ * cells tall. Moves: a step to one of the four neighbours on the same level, a step up by one block (needs room to
+ * jump), a drop of up to three blocks, and a diagonal step on the same level when both corners are free. Water, lava,
+ * fire and the like are never entered. Contains no game classes.
+ */
+public final class Pathfinder {
+    /** The world as the pathfinder sees it. Cells outside the loaded world should report {@code solid}. */
+    public interface Terrain {
+        /** True when the cell blocks the body (a block with collision). */
+        boolean solid(int x, int y, int z);
+
+        /** True when the cell must not be entered or stood next to at feet level: lava, water, fire, cactus... */
+        boolean avoid(int x, int y, int z);
+
+        /** True when a block can be stood on: a full solid block that is safe to touch. */
+        default boolean floor(int x, int y, int z) {
+            return solid(x, y, z) && !avoid(x, y, z);
+        }
+    }
+
+    public record Node(int x, int y, int z) {
+    }
+
+    /** {@code path} starts with the start cell. {@code complete} is false when it only gets as close as it could. */
+    public record Result(List<Node> path, boolean complete, int visited) {
+    }
+
+    public static final int MAX_DROP = 3;
+
+    private Pathfinder() {
+    }
+
+    private static boolean free(Terrain t, int x, int y, int z) {
+        return !t.solid(x, y, z) && !t.avoid(x, y, z);
+    }
+
+    /** Can the player stand here: body room, safe, and a floor below. */
+    public static boolean standable(Terrain t, int x, int y, int z) {
+        return free(t, x, y, z) && free(t, x, y + 1, z) && t.floor(x, y - 1, z);
+    }
+
+    /** Whether one step between two neighbouring cells is allowed. For tests and for checking a route. */
+    public static boolean legalMove(Terrain t, Node a, Node b) {
+        int dx = b.x() - a.x(), dz = b.z() - a.z(), dy = b.y() - a.y();
+        if (Math.abs(dx) > 1 || Math.abs(dz) > 1 || (dx == 0 && dz == 0)) return false;
+        if (!standable(t, b.x(), b.y(), b.z())) return false;
+        boolean diagonal = dx != 0 && dz != 0;
+        if (diagonal) {
+            if (dy != 0) return false;
+            return free(t, a.x() + dx, a.y(), a.z()) && free(t, a.x() + dx, a.y() + 1, a.z())
+                && free(t, a.x(), a.y(), a.z() + dz) && free(t, a.x(), a.y() + 1, a.z() + dz);
+        }
+        if (dy == 0) return true;
+        if (dy == 1) return free(t, a.x(), a.y() + 2, a.z()); // head room to jump
+        if (dy < 0 && dy >= -MAX_DROP) {
+            for (int y = a.y(); y > b.y(); y--) { // the shaft down must be open
+                if (!free(t, b.x(), y, b.z()) || !free(t, b.x(), y + 1, b.z())) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static long key(int x, int y, int z) {
+        return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | ((y + 2048) & 0xFFF);
+    }
+
+    private static final class State {
+        final Node node;
+        final int id;
+        State parent;
+        double g;
+        boolean closed;
+
+        State(Node node, int id) {
+            this.node = node;
+            this.id = id;
+        }
+    }
+
+    private static double heuristic(Node n, int gx, int gy, int gz, boolean anyY) {
+        double dx = Math.abs(n.x() - gx), dz = Math.abs(n.z() - gz);
+        double h = Math.max(dx, dz) + (Math.sqrt(2) - 1) * Math.min(dx, dz);
+        if (!anyY) h += Math.abs(n.y() - gy) * 0.5;
+        return h;
+    }
+
+    /**
+     * @param goalY the goal level, or {@link Integer#MIN_VALUE} to accept any level at (goalX, goalZ)
+     * @param maxNodes how many cells may be looked at before giving up (bounds the time spent)
+     */
+    public static Result find(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes) {
+        boolean anyY = goalY == Integer.MIN_VALUE;
+        Map<Long, State> states = new HashMap<>();
+        PriorityQueue<double[]> open = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0])); // {f, id}
+        List<State> byId = new ArrayList<>();
+        State s0 = new State(start, 0);
+        states.put(key(start.x(), start.y(), start.z()), s0);
+        byId.add(s0);
+        open.add(new double[] {heuristic(start, goalX, goalY, goalZ, anyY), 0});
+        State best = s0;
+        double bestH = heuristic(start, goalX, goalY, goalZ, anyY);
+        int visited = 0;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+        while (!open.isEmpty() && visited < maxNodes) {
+            State cur = byId.get((int) open.poll()[1]);
+            if (cur.closed) continue;
+            cur.closed = true;
+            visited++;
+            Node n = cur.node;
+            if (n.x() == goalX && n.z() == goalZ && (anyY || n.y() == goalY)) return new Result(build(cur), true, visited);
+            double h = heuristic(n, goalX, goalY, goalZ, anyY);
+            if (h < bestH) {
+                bestH = h;
+                best = cur;
+            }
+            for (int[] d : dirs) {
+                int nx = n.x() + d[0], nz = n.z() + d[1];
+                boolean diagonal = d[0] != 0 && d[1] != 0;
+                for (int dy = 1; dy >= -MAX_DROP; dy--) {
+                    if (diagonal && dy != 0) continue;
+                    Node m = new Node(nx, n.y() + dy, nz);
+                    if (!legalMove(t, n, m)) continue;
+                    double cost = (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
+                    long k = key(m.x(), m.y(), m.z());
+                    State st = states.get(k);
+                    if (st == null) {
+                        st = new State(m, byId.size());
+                        st.g = Double.MAX_VALUE;
+                        states.put(k, st);
+                        byId.add(st);
+                    }
+                    if (st.closed || cur.g + cost >= st.g) continue;
+                    st.g = cur.g + cost;
+                    st.parent = cur;
+                    open.add(new double[] {st.g + heuristic(m, goalX, goalY, goalZ, anyY), st.id});
+                    break; // for a given direction only one level is standable (the first that works)
+                }
+            }
+        }
+        return new Result(build(best), false, visited);
+    }
+
+    private static List<Node> build(State end) {
+        List<Node> path = new ArrayList<>();
+        for (State s = end; s != null; s = s.parent) path.add(s.node);
+        Collections.reverse(path);
+        return path;
+    }
+}
