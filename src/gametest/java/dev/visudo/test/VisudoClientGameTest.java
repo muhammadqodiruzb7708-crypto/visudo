@@ -4,6 +4,7 @@ import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.client.modules.AutopilotModule;
 import dev.visudo.client.modules.ChatMacrosModule;
+import dev.visudo.client.modules.CrystalAuraModule;
 import dev.visudo.client.modules.FreecamModule;
 import dev.visudo.client.modules.KillAuraModule;
 import dev.visudo.client.modules.ScaffoldModule;
@@ -408,6 +409,48 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 int walls = ((SurroundModule) Modules.get("surround")).walls();
                 if (walls != 4) throw new AssertionError("surround did not put the broken wall back (" + walls + " of 4)");
                 disable("surround");
+            });
+
+            // group 10: crystal-aura. The player stands behind an obsidian wall (the blast cannot see him), a husk stands
+            // next to an obsidian block on the other side: one crystal should be placed, broken, and kill the husk.
+            srv.runCommand("clear @a");
+            srv.runCommand("kill @e[type=minecraft:husk]");
+            srv.runCommand("give @a minecraft:end_crystal 8");
+            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.1f", me[0] - 14 + 0.5) + " " + me[1] + " " + java.lang.String.format(java.util.Locale.ROOT, "%.1f", me[2] + 0.5));
+            context.waitTicks(25);
+            context.runOnClient(client -> {
+                me[0] = client.player.getBlockX();
+                me[1] = client.player.getBlockY();
+                me[2] = client.player.getBlockZ();
+                client.player.setYRot(-90f);
+                client.player.setXRot(10f);
+            });
+            srv.runCommand("fill " + (me[0] + 1) + " " + me[1] + " " + (me[2] - 2) + " " + (me[0] + 1) + " " + (me[1] + 2) + " " + (me[2] + 2) + " minecraft:obsidian");
+            srv.runCommand("setblock " + (me[0] + 3) + " " + (me[1] - 1) + " " + me[2] + " minecraft:obsidian");
+            srv.runCommand("summon minecraft:husk " + java.lang.String.format(java.util.Locale.ROOT, "%.1f", me[0] + 4 + 0.5) + " " + me[1] + " " + java.lang.String.format(java.util.Locale.ROOT, "%.1f", me[2] + 0.5) + " {NoAI:1b,PersistenceRequired:1b}");
+            context.waitTicks(15);
+            float[] healthBefore = new float[1];
+            context.runOnClient(client -> {
+                healthBefore[0] = client.player.getHealth();
+                enable("crystal-aura");
+            });
+            context.waitTicks(40);
+            context.takeScreenshot("15-crystal-aura");
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                stillOn("crystal-aura");
+                CrystalAuraModule aura = (CrystalAuraModule) Modules.get("crystal-aura");
+                boolean alive = false;
+                for (Entity e : client.level.getEntities(client.player, client.player.getBoundingBox().inflate(10))) {
+                    if (e.getType() == EntityType.HUSK && e.isAlive()) alive = true;
+                }
+                System.out.println("VISUDO-CRYSTAL places=" + aura.places() + " breaks=" + aura.breaks() + " huskAlive=" + alive
+                    + " health " + healthBefore[0] + " -> " + client.player.getHealth());
+                if (aura.places() < 1) throw new AssertionError("crystal-aura never placed a crystal");
+                if (aura.breaks() < 1) throw new AssertionError("crystal-aura never broke a crystal");
+                if (alive) throw new AssertionError("the husk survived the crystal");
+                if (client.player.getHealth() < healthBefore[0] - 6) throw new AssertionError("crystal-aura hurt the player too much");
+                disable("crystal-aura");
             });
         }
     }

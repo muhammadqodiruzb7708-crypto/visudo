@@ -42,6 +42,7 @@ public final class ModuleList {
         add(new FpsBoostModule());
         add(new AutopilotModule());
         add(new KillAuraModule());
+        add(new CrystalAuraModule());
         add(new ScaffoldModule());
         add(new SurroundModule());
     }

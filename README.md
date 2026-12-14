@@ -11,6 +11,7 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | Movement | `sprint`, `flight`, `step`, `auto-walk`, `safe-walk` | Movement helpers |
 | Movement | `scaffold` | Lays a block under your feet as you walk (bridging); clicks on a neighbouring block like a right click, one step ahead of you |
 | Combat | `kill-aura` | Turns towards and hits creatures near you at the right moment of the attack cooldown. Reach never exceeds the game's own; needs line of sight; leaves tamed pets and armor stands alone |
+| Combat | `crystal-aura` | End crystal fighting for crystal PvP: places crystals on obsidian/bedrock and breaks them where they hurt the target most. Damage is worked out like the game does (distance, blocks in the way, difficulty, armor, toughness, protection); skips a crystal that would hurt you more than `max-self` or leave you at a heart; always takes a kill; `face-place` for low targets; offhand or hotbar. Normal reach, no turning |
 | Combat | `surround` | Puts a block (obsidian first) on each of the four sides of your feet and puts back a broken one |
 | Render | `fullbright`, `zoom` | See in the dark, zoom the view |
 | Render | `coordinates` | Card with XYZ, facing and Nether/Overworld conversion |
