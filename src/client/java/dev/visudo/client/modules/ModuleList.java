@@ -28,6 +28,7 @@ public final class ModuleList {
         add(new KeystrokesModule());
         add(new EspModule());
         add(new NametagsModule());
+        add(new TracersModule());
         add(new WaypointsModule());
         add(new OreFinderModule());
         add(new NukerModule());

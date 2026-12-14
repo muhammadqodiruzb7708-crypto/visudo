@@ -15,6 +15,7 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | Render | `keystrokes` | W A S D and space keys that light up while pressed |
 | Render | `fps-boost` | Lowers view distance, particles and entity distance (only lowers; your values are put back when it is off or the game closes) |
 | Render | `esp` | Glow outline on players, hostile and passive mobs, items (your own copy of the entity; nothing is sent) |
+| Render | `tracers` | Thin lines from the bottom of the screen to nearby creatures; a dot at the edge when one is off screen or behind you (a picture over the game, nothing is sent) |
 | Render | `nametags` | Name and health above every mob (client side only) |
 | Player | `auto-respawn`, `auto-eat`, `auto-tool` | Quality of life |
 | Player | `auto-armor` | Wears the best armor in your inventory (material and wear, not enchantments) |

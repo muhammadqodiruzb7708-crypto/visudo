@@ -5,6 +5,7 @@ import dev.visudo.client.modules.KeystrokesModule;
 import dev.visudo.client.modules.OreFinderModule;
 import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.client.modules.StatsHudModule;
+import dev.visudo.client.modules.TracersModule;
 import dev.visudo.client.modules.WaypointsModule;
 import dev.visudo.core.Corners;
 import dev.visudo.core.Module;
@@ -30,6 +31,7 @@ public final class Hud {
     private static final HudSurface STATS = new HudSurface("stats");
     private static final HudSurface KEYS = new HudSurface("keys");
     private static final HudSurface PROFILE = new HudSurface("profile");
+    private static final HudSurface TRACERS = new HudSurface("tracers");
     private static long fpsWindowStart;
     private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
@@ -62,6 +64,7 @@ public final class Hud {
         StatsHudModule stats = on("stats", StatsHudModule.class);
         KeystrokesModule keys = on("keystrokes", KeystrokesModule.class);
         ProfilerModule profiler = on("profiler", ProfilerModule.class);
+        TracersModule tracers = mc.options.getCameraType().isFirstPerson() ? on("tracers", TracersModule.class) : null;
         long nowNs = System.nanoTime();
         fpsFrames++;
         if (nowNs - fpsWindowStart >= 500_000_000L) {
@@ -69,7 +72,7 @@ public final class Hud {
             fpsFrames = 0;
             fpsWindowStart = nowNs;
         }
-        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null) return;
+        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -85,6 +88,10 @@ public final class Hud {
 
         g.pose().pushMatrix();
         g.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
+        if (tracers != null) {
+            List<TracersModule.Target> targets = tracers.targets(p, mc.level, partial, devW, devH, mc.options.fov().get());
+            if (!targets.isEmpty()) TRACERS.show(g, 0, 0, devW, devH, unit, gfx -> tracers.paint(gfx, targets, devW, devH, unit));
+        }
         if (showBadge) {
             double[] size = HudCard.measureBadge(measure, "visudo");
             int w = (int) Math.ceil(size[0] * unit) + 1, h = (int) Math.ceil(size[1] * unit) + 1;

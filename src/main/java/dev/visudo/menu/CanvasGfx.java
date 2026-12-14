@@ -97,6 +97,11 @@ public final class CanvasGfx implements Gfx {
         Shapes.ring(sink, x * unit, y * unit, w * unit, h * unit, r * unit, t * unit, argb);
     }
 
+    /** An anti-aliased line with round ends (design units; thickness in design units). */
+    public void line(double x0, double y0, double x1, double y1, double thickness, int argb) {
+        run(() -> canvas.line(x0 * unit, y0 * unit, x1 * unit, y1 * unit, thickness * unit, argb));
+    }
+
     @Override
     public void gradient(double x, double y, double w, double h, double r, int top, int bottom) {
         Shapes.gradient(sink, x * unit, y * unit, w * unit, h * unit, r * unit, top, bottom);

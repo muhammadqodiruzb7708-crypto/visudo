@@ -4,6 +4,7 @@ import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.client.modules.ChatMacrosModule;
 import dev.visudo.client.modules.ProfilerModule;
+import dev.visudo.client.modules.TracersModule;
 import dev.visudo.core.DoubleSetting;
 import dev.visudo.core.IntSetting;
 import dev.visudo.core.Macros;
@@ -225,6 +226,17 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 disable("fps-boost");
                 if (client.options.renderDistance().get() != 5) throw new AssertionError("fps-boost did not put the view distance back");
                 for (String n : new String[] {"chat-macros", "profiler", "stats", "coordinates"}) disable(n);
+                ((BoolSetting) Modules.get("tracers").setting("passive")).set(true);
+                enable("tracers");
+            });
+            context.waitTicks(20);
+            context.takeScreenshot("08-tracers");
+            context.runOnClient(client -> {
+                stillOn("tracers");
+                int n = ((TracersModule) Modules.get("tracers")).shown();
+                System.out.println("VISUDO-TRACERS lines drawn: " + n);
+                if (n < 1) throw new AssertionError("tracers drew no line to the test pig");
+                disable("tracers");
             });
         }
     }

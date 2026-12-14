@@ -137,6 +137,51 @@ public final class Canvas implements Shapes.Sink {
         }
     }
 
+    /**
+     * An anti-aliased line with round ends. {@code thickness} is in pixels, colour is straight ARGB. Only a narrow band
+     * around the line is visited, so long lines stay cheap.
+     */
+    public void line(double x0, double y0, double x1, double y1, double thickness, int argb) {
+        int ca = argb >>> 24;
+        if (ca == 0 || thickness <= 0 || Double.isNaN(x0 + y0 + x1 + y1)) return;
+        double half = thickness / 2, pad = half + 1.5;
+        int ix0 = Math.max((int) Math.floor(Math.min(x0, x1) - pad), cx0), iy0 = Math.max((int) Math.floor(Math.min(y0, y1) - pad), cy0);
+        int ix1 = Math.min((int) Math.ceil(Math.max(x0, x1) + pad), cx1), iy1 = Math.min((int) Math.ceil(Math.max(y0, y1) + pad), cy1);
+        if (ix0 >= ix1 || iy0 >= iy1) return;
+        double dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
+        boolean xMajor = Math.abs(dx) >= Math.abs(dy);
+        double slope = xMajor ? (dx == 0 ? 0 : dy / dx) : (dy == 0 ? 0 : dx / dy);
+        double band = 2 * half + 3;
+        int sr = (argb >> 16) & 255, sg = (argb >> 8) & 255, sb = argb & 255;
+        int outer0 = xMajor ? ix0 : iy0, outer1 = xMajor ? ix1 : iy1;
+        int lo = xMajor ? iy0 : ix0, hi = xMajor ? iy1 : ix1;
+        int tx0 = Integer.MAX_VALUE, ty0 = Integer.MAX_VALUE, tx1 = Integer.MIN_VALUE, ty1 = Integer.MIN_VALUE;
+        for (int o = outer0; o < outer1; o++) {
+            double centre = xMajor ? y0 + (o + 0.5 - x0) * slope : x0 + (o + 0.5 - y0) * slope;
+            int from = Math.max(lo, (int) Math.floor(centre - band)), to = Math.min(hi, (int) Math.ceil(centre + band));
+            for (int q = from; q < to; q++) {
+                int x = xMajor ? o : q, y = xMajor ? q : o;
+                double px0 = x + 0.5, py0 = y + 0.5;
+                double t = len2 == 0 ? 0 : ((px0 - x0) * dx + (py0 - y0) * dy) / len2;
+                t = t < 0 ? 0 : Math.min(t, 1);
+                double ex = x0 + t * dx - px0, ey = y0 + t * dy - py0;
+                double cov = half + 0.5 - Math.sqrt(ex * ex + ey * ey);
+                if (cov <= 0) continue;
+                int c = cov >= 1 ? 255 : (int) Math.round(cov * 255);
+                int a = ca == 255 ? c : div255(c * ca);
+                if (a == 0) continue;
+                int pi = y * w + x;
+                int ps = (a << 24) | (div255(sr * a) << 16) | (div255(sg * a) << 8) | div255(sb * a);
+                px[pi] = ps + fade(px[pi], 255 - a);
+                if (x < tx0) tx0 = x;
+                if (y < ty0) ty0 = y;
+                if (x + 1 > tx1) tx1 = x + 1;
+                if (y + 1 > ty1) ty1 = y + 1;
+            }
+        }
+        if (tx0 < tx1) touch(tx0, ty0, tx1, ty1);
+    }
+
     /** A straight-ARGB image with its top-left corner at (x, y). */
     public void image(int[] src, int sw, int sh, int x, int y) {
         if (sw <= 0 || sh <= 0) return;
