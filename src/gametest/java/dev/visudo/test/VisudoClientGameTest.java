@@ -227,8 +227,17 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (client.options.renderDistance().get() != 5) throw new AssertionError("fps-boost did not put the view distance back");
                 for (String n : new String[] {"chat-macros", "profiler", "stats", "coordinates"}) disable(n);
                 ((BoolSetting) Modules.get("tracers").setting("passive")).set(true);
-                enable("tracers");
             });
+            double[] ahead = new double[3]; // a spot 7 blocks in front of where the player looks
+            context.runOnClient(client -> {
+                double yaw = Math.toRadians(client.player.getYRot());
+                ahead[0] = client.player.getX() - Math.sin(yaw) * 7;
+                ahead[1] = client.player.getY();
+                ahead[2] = client.player.getZ() + Math.cos(yaw) * 7;
+            });
+            singleplayer.getServer().runCommand("summon minecraft:pig " + ahead[0] + " " + ahead[1] + " " + ahead[2] + " {NoAI:1b}");
+            context.waitTicks(10);
+            context.runOnClient(client -> enable("tracers"));
             context.waitTicks(20);
             context.takeScreenshot("08-tracers");
             context.runOnClient(client -> {

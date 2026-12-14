@@ -99,11 +99,14 @@ public final class TracersModule extends Module {
                 sx += dx / len * gap;
                 sy += dy / len * gap;
             }
-            int strong = tg.color(), soft = (strong & 0x00FFFFFF) | (tg.onScreen() ? 0xC0000000 : 0x70000000);
-            if (len > 1e-6) gfx.line(sx, sy, tx, ty, t, soft);
-            double rad = tg.onScreen() ? 4.0 : 3.0;
+            int strong = tg.color(), line = (strong & 0x00FFFFFF) | (tg.onScreen() ? 0xEE000000 : 0xAA000000);
+            if (len > 1e-6) {
+                gfx.line(sx, sy, tx, ty, t + 2.2, 0x66000000); // a dark edge keeps the line readable on any background
+                gfx.line(sx, sy, tx, ty, t, line);
+            }
+            double rad = tg.onScreen() ? 4.5 : 3.5;
+            gfx.round(tx - rad - 1, ty - rad - 1, rad * 2 + 2, rad * 2 + 2, rad + 1, 0x88000000);
             gfx.round(tx - rad, ty - rad, rad * 2, rad * 2, rad, strong);
-            gfx.round(tx - rad + 1.2, ty - rad + 1.2, rad * 2 - 2.4, rad * 2 - 2.4, rad - 1.2, tg.onScreen() ? 0x66000000 : 0x00000000);
         }
     }
 }
