@@ -29,6 +29,7 @@ public final class ModuleList {
         add(new EspModule());
         add(new NametagsModule());
         add(new TracersModule());
+        add(new FreecamModule());
         add(new WaypointsModule());
         add(new OreFinderModule());
         add(new NukerModule());

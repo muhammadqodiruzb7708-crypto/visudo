@@ -66,8 +66,10 @@ public final class TracersModule extends Module {
         List<Target> out = new ArrayList<>();
         shown = 0;
         double r = range.get();
-        Vec3 eye = p.getEyePosition(partial);
-        double yaw = p.getViewYRot(partial), pitch = p.getViewXRot(partial);
+        Entity cam = Minecraft.getInstance().getCameraEntity(); // the free camera, when freecam is on
+        if (cam == null) cam = p;
+        Vec3 eye = cam.getEyePosition(partial);
+        double yaw = cam.getViewYRot(partial), pitch = cam.getViewXRot(partial);
         double margin = Math.max(14, devH / 40.0);
         for (Entity e : level.getEntities(p, new AABB(p.getX() - r, p.getY() - r, p.getZ() - r, p.getX() + r, p.getY() + r, p.getZ() + r))) {
             int color = colorOf(e);

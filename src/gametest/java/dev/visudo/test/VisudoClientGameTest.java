@@ -3,6 +3,7 @@ package dev.visudo.test;
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.client.modules.ChatMacrosModule;
+import dev.visudo.client.modules.FreecamModule;
 import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.client.modules.TracersModule;
 import dev.visudo.core.DoubleSetting;
@@ -246,6 +247,32 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 System.out.println("VISUDO-TRACERS lines drawn: " + n);
                 if (n < 1) throw new AssertionError("tracers drew no line to the test pig");
                 disable("tracers");
+            });
+
+            // group 5: freecam. The camera flies away from the body while the body stays where it is.
+            double[] body = new double[3];
+            context.runOnClient(client -> {
+                body[0] = client.player.getX();
+                body[1] = client.player.getY();
+                body[2] = client.player.getZ();
+                enable("freecam");
+            });
+            context.waitTicks(5);
+            context.runOnClient(client -> {
+                stillOn("freecam");
+                if (client.getCameraEntity() == client.player) throw new AssertionError("freecam did not take the camera");
+                double yaw = Math.toRadians(client.player.getYRot());
+                ((FreecamModule) Modules.get("freecam")).nudge(Math.sin(yaw) * 4, 3, -Math.cos(yaw) * 4);
+            });
+            context.waitTicks(10);
+            context.takeScreenshot("09-freecam");
+            context.runOnClient(client -> {
+                stillOn("freecam");
+                double[] cam = ((FreecamModule) Modules.get("freecam")).position();
+                if (cam == null || Math.abs(cam[1] - (body[1] + 3)) > 0.01) throw new AssertionError("the camera is not where it was moved to");
+                if (Math.abs(client.player.getX() - body[0]) > 0.01 || Math.abs(client.player.getZ() - body[2]) > 0.01) throw new AssertionError("the body moved while freecam was on");
+                disable("freecam");
+                if (client.getCameraEntity() != client.player) throw new AssertionError("freecam did not give the camera back");
             });
         }
     }

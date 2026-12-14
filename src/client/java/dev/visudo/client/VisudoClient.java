@@ -165,6 +165,7 @@ public class VisudoClient implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> joinedWorld(client));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> leftWorld());
         Modules.onChange(VisudoClient::saveConfig);
+        ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.modules.FreecamModule::beforeTick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Modules.tick();
             pollBinds(client);
