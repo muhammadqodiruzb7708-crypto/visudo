@@ -5,6 +5,9 @@ import dev.visudo.core.BoolSetting;
 import dev.visudo.client.modules.AutopilotModule;
 import dev.visudo.client.modules.ChatMacrosModule;
 import dev.visudo.client.modules.FreecamModule;
+import dev.visudo.client.modules.KillAuraModule;
+import dev.visudo.client.modules.ScaffoldModule;
+import dev.visudo.client.modules.SurroundModule;
 import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.client.modules.TracersModule;
 import dev.visudo.core.DoubleSetting;
@@ -312,6 +315,100 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (client.options.keyUp.isDown()) throw new AssertionError("the forward key is still held after the trip");
             });
             context.takeScreenshot("11-autopilot-arrived");
+
+            // group 7: kill-aura turns towards a husk two blocks away and kills it with a diamond sword
+            srv.runCommand("clear @a");
+            srv.runCommand("give @a minecraft:diamond_sword");
+            context.runOnClient(client -> {
+                me[0] = client.player.getBlockX();
+                me[1] = client.player.getBlockY();
+                me[2] = client.player.getBlockZ();
+            });
+            srv.runCommand("summon minecraft:husk " + (me[0] - 1) + ".5 " + me[1] + " " + (me[2] + 1) + ".5 {NoAI:1b,PersistenceRequired:1b}");
+            context.waitTicks(10);
+            context.runOnClient(client -> enable("kill-aura"));
+            context.waitTicks(12);
+            context.takeScreenshot("12-kill-aura");
+            context.waitTicks(100);
+            context.runOnClient(client -> {
+                stillOn("kill-aura");
+                int hits = ((KillAuraModule) Modules.get("kill-aura")).hits();
+                boolean alive = false;
+                for (Entity e : client.level.getEntities(client.player, client.player.getBoundingBox().inflate(8))) {
+                    if (e.getType() == EntityType.HUSK && e.isAlive()) alive = true;
+                }
+                System.out.println("VISUDO-KILLAURA hits=" + hits + " huskAlive=" + alive);
+                if (hits < 1) throw new AssertionError("kill-aura never hit anything");
+                if (alive) throw new AssertionError("the husk is still alive after the fight");
+                disable("kill-aura");
+            });
+
+            // group 8: scaffold bridges a three block deep trench while the player walks east
+            srv.runCommand("clear @a");
+            srv.runCommand("give @a minecraft:cobblestone 64");
+            context.runOnClient(client -> {
+                me[0] = client.player.getBlockX();
+                me[1] = client.player.getBlockY();
+                me[2] = client.player.getBlockZ();
+            });
+            srv.runCommand("fill " + (me[0] + 2) + " " + (me[1] - 3) + " " + (me[2] - 1) + " " + (me[0] + 9) + " " + (me[1] - 1) + " " + (me[2] + 1) + " minecraft:air");
+            context.waitTicks(10);
+            double[] startX = new double[1];
+            context.runOnClient(client -> {
+                client.player.setYRot(-90f);
+                client.player.setXRot(40f);
+                startX[0] = client.player.getX();
+                enable("scaffold");
+                client.options.keyUp.setDown(true);
+            });
+            context.waitTicks(25);
+            context.takeScreenshot("13-scaffold");
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                client.options.keyUp.setDown(false);
+                stillOn("scaffold");
+                int placed = ((ScaffoldModule) Modules.get("scaffold")).placed();
+                double walked = client.player.getX() - startX[0];
+                System.out.println("VISUDO-SCAFFOLD placed=" + placed + " walked=" + walked + " y=" + client.player.getY() + " (ground " + me[1] + ")");
+                if (placed < 4) throw new AssertionError("scaffold placed only " + placed + " blocks");
+                if (walked < 5) throw new AssertionError("the player only walked " + walked + " blocks");
+                if (client.player.getY() < me[1] - 0.5) throw new AssertionError("the player fell into the trench");
+                if (!client.level.getBlockState(new BlockPos(me[0] + 5, me[1] - 1, me[2])).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)) {
+                    throw new AssertionError("there is no cobblestone in the middle of the trench");
+                }
+                disable("scaffold");
+            });
+
+            // group 9: surround walls the player in, and puts a broken wall back
+            srv.runCommand("clear @a");
+            srv.runCommand("give @a minecraft:obsidian 16");
+            srv.runCommand("tp @a " + me[0] + ".5 " + me[1] + " " + (me[2] + 9) + ".5");
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                me[0] = client.player.getBlockX();
+                me[1] = client.player.getBlockY();
+                me[2] = client.player.getBlockZ();
+                client.player.setXRot(60f);
+                enable("surround");
+            });
+            context.waitTicks(25);
+            context.takeScreenshot("14-surround");
+            context.runOnClient(client -> {
+                stillOn("surround");
+                int walls = ((SurroundModule) Modules.get("surround")).walls();
+                System.out.println("VISUDO-SURROUND walls=" + walls);
+                if (walls != 4) throw new AssertionError("surround built " + walls + " of 4 walls");
+                if (!client.level.getBlockState(new BlockPos(me[0] + 1, me[1], me[2])).is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) {
+                    throw new AssertionError("the east wall is not obsidian");
+                }
+            });
+            srv.runCommand("setblock " + (me[0] + 1) + " " + me[1] + " " + me[2] + " minecraft:air");
+            context.waitTicks(15);
+            context.runOnClient(client -> {
+                int walls = ((SurroundModule) Modules.get("surround")).walls();
+                if (walls != 4) throw new AssertionError("surround did not put the broken wall back (" + walls + " of 4)");
+                disable("surround");
+            });
         }
     }
 }

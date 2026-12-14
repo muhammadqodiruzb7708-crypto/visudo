@@ -2,6 +2,7 @@
 
 ## Unreleased
 - New modules: `coordinates`, `esp`, `nametags`, `waypoints` (+ `/visudo waypoint`), `ore-finder`, `nuker`, `vein-miner`, `stats`, `keystrokes`, `auto-armor`, `auto-replenish`, `inventory-sort`, `chat-macros` (+ `/visudo macro`), `profiler` (+ `/visudo profile`), `fps-boost`, `tracers`, `freecam`, `autopilot` (+ `/visudo goto`, `/visudo stop`).
+- New `Combat` group. Modules: `kill-aura`, `surround`, `scaffold`. Core: `Targeting`, `Weapons`, `Placement` (unit tested).
 - `Pathfinder`: block-grid A* with step-up, drops, diagonals, hazards and best-effort partial routes.
 - `Projection` (world direction to screen point) and anti-aliased `Canvas.line`.
 - HUD: smooth glass cards and a compass bar; the watermark uses the same look.

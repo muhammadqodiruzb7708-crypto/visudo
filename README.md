@@ -9,6 +9,9 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | Group | Module | What it does |
 | --- | --- | --- |
 | Movement | `sprint`, `flight`, `step`, `auto-walk`, `safe-walk` | Movement helpers |
+| Movement | `scaffold` | Lays a block under your feet as you walk (bridging); clicks on a neighbouring block like a right click, one step ahead of you |
+| Combat | `kill-aura` | Turns towards and hits creatures near you at the right moment of the attack cooldown. Reach never exceeds the game's own; needs line of sight; leaves tamed pets and armor stands alone |
+| Combat | `surround` | Puts a block (obsidian first) on each of the four sides of your feet and puts back a broken one |
 | Render | `fullbright`, `zoom` | See in the dark, zoom the view |
 | Render | `coordinates` | Card with XYZ, facing and Nether/Overworld conversion |
 | Render | `stats` | Card with FPS, speed, real clock and tool durability |
@@ -38,6 +41,7 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 - Commands: `/visudo list`, `/visudo toggle <module>`, `/visudo set <module> <setting> <value>`, `/visudo info <module>`, `/visudo menu`.
 - Waypoints: `/visudo waypoint add <name> [x y z]`, `remove <name>`, `list`, `clear`. Saved in `visudo/waypoints/<world>.json`.
 - Macros: `/visudo macro add <name> <key> <text...>` (key like `G`, `F6`, `num1`, or `yoq` for none), `run <name>`, `remove <name>`, `list`. Saved in `visudo/macros.json`. Keys work with the `chat-macros` module on.
+- Combat and building modules press the same buttons you do (attack, right click). They never extend reach and never send anything the game would not send itself.
 - Autopilot: `/visudo goto <x> <y> <z>`, `/visudo goto xz <x> <z>` (any height), `/visudo goto waypoint <name>`, `/visudo stop`. It switches itself off when it arrives, cannot find a way or gets stuck.
 - Profile: `/visudo profile` lists the time per tick of every switched-on module.
 

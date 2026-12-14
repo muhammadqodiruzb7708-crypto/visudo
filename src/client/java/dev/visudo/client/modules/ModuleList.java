@@ -41,6 +41,9 @@ public final class ModuleList {
         add(new ProfilerModule());
         add(new FpsBoostModule());
         add(new AutopilotModule());
+        add(new KillAuraModule());
+        add(new ScaffoldModule());
+        add(new SurroundModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
