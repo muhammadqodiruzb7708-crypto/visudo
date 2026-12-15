@@ -45,6 +45,7 @@ public final class ModuleList {
         add(new CrystalAuraModule());
         add(new ScaffoldModule());
         add(new SurroundModule());
+        add(new ElytraFlyModule());
     }
 
     private static void add(dev.visudo.core.Module m) {

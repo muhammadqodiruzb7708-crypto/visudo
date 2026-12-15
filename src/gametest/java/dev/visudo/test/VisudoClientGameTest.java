@@ -5,6 +5,7 @@ import dev.visudo.core.BoolSetting;
 import dev.visudo.client.modules.AutopilotModule;
 import dev.visudo.client.modules.ChatMacrosModule;
 import dev.visudo.client.modules.CrystalAuraModule;
+import dev.visudo.client.modules.ElytraFlyModule;
 import dev.visudo.client.modules.FreecamModule;
 import dev.visudo.client.modules.KillAuraModule;
 import dev.visudo.client.modules.ScaffoldModule;
@@ -452,6 +453,130 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (client.player.getHealth() < healthBefore[0] - 6) throw new AssertionError("crystal-aura hurt the player too much");
                 disable("crystal-aura");
             });
+
+            // group 11: elytra-fly. The player falls from 80 blocks up wearing an elytra: the module starts the glide, the keys
+            // steer it (forward = about 1 block per tick east), no key = hover, a wall ahead = stops in front of it,
+            // and in the plain mode a firework rocket is used by itself.
+            srv.runCommand("clear @a");
+            srv.runCommand("kill @e[type=minecraft:husk]");
+            srv.runCommand("kill @e[type=minecraft:end_crystal]");
+            srv.runCommand("item replace entity @a armor.chest with minecraft:elytra");
+            srv.runCommand("give @a minecraft:firework_rocket 8");
+            double[] at = new double[3];
+            context.runOnClient(client -> {
+                at[0] = client.player.getX();
+                at[1] = client.player.getY();
+                at[2] = client.player.getZ();
+            });
+            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", at[0], at[1] + 80, at[2]));
+            context.waitTicks(4);
+            context.runOnClient(client -> {
+                client.player.setYRot(-90f);
+                client.player.setXRot(0f);
+                enable("elytra-fly");
+            });
+            context.waitTicks(25);
+            context.runOnClient(client -> {
+                stillOn("elytra-fly");
+                System.out.println("VISUDO-ELYTRA takeoff flying=" + client.player.isFallFlying() + " y=" + client.player.getY());
+                if (!client.player.isFallFlying()) throw new AssertionError("elytra-fly did not start the glide");
+            });
+            context.takeScreenshot("16-elytra-takeoff");
+
+            double[] p0 = new double[3];
+            double[] p1 = new double[3];
+            context.runOnClient(client -> {
+                p0[0] = client.player.getX();
+                p0[1] = client.player.getY();
+                p0[2] = client.player.getZ();
+                client.options.keyUp.setDown(true);
+            });
+            context.waitTicks(40);
+            context.runOnClient(client -> {
+                p1[0] = client.player.getX();
+                p1[1] = client.player.getY();
+                p1[2] = client.player.getZ();
+                ElytraFlyModule fly = (ElytraFlyModule) Modules.get("elytra-fly");
+                System.out.println("VISUDO-ELYTRA forward dx=" + (p1[0] - p0[0]) + " dy=" + (p1[1] - p0[1]) + " dz=" + (p1[2] - p0[2])
+                    + " speed=" + fly.lastSpeed() + " steered=" + fly.steered());
+                if (!client.player.isFallFlying()) throw new AssertionError("the glide ended during the flight");
+                double dx = p1[0] - p0[0];
+                if (dx < 25 || dx > 45) throw new AssertionError("forward flight went " + dx + " blocks in 40 ticks, expected 25-45");
+                if (Math.abs(p1[1] - p0[1]) > 4) throw new AssertionError("flight was not level: dy=" + (p1[1] - p0[1]));
+                if (Math.abs(p1[2] - p0[2]) > 2) throw new AssertionError("flight drifted sideways: dz=" + (p1[2] - p0[2]));
+            });
+            context.takeScreenshot("17-elytra-fly");
+
+            double[] h0 = new double[3];
+            double[] h1 = new double[3];
+            context.runOnClient(client -> client.options.keyUp.setDown(false));
+            context.waitTicks(25);
+            context.runOnClient(client -> {
+                h0[0] = client.player.getX();
+                h0[1] = client.player.getY();
+                h0[2] = client.player.getZ();
+            });
+            context.waitTicks(10);
+            context.runOnClient(client -> {
+                h1[0] = client.player.getX();
+                h1[1] = client.player.getY();
+                h1[2] = client.player.getZ();
+                double moved = Math.sqrt(Math.pow(h1[0] - h0[0], 2) + Math.pow(h1[2] - h0[2], 2));
+                System.out.println("VISUDO-ELYTRA hover moved=" + moved + " dy=" + (h1[1] - h0[1]));
+                if (!client.player.isFallFlying()) throw new AssertionError("the glide ended while hovering");
+                if (moved > 0.5) throw new AssertionError("hover drifted " + moved + " blocks in 10 ticks");
+                if (Math.abs(h1[1] - h0[1]) > 1.0) throw new AssertionError("hover sank/rose " + (h1[1] - h0[1]) + " blocks in 10 ticks");
+            });
+
+            // a 13 x 13 obsidian wall 26 blocks ahead: the crash guard must stop the player in front of it, unhurt
+            int wx = (int) Math.floor(h1[0]) + 26, wy = (int) Math.floor(h1[1]), wz = (int) Math.floor(h1[2]);
+            srv.runCommand("fill " + wx + " " + (wy - 6) + " " + (wz - 6) + " " + wx + " " + (wy + 6) + " " + (wz + 6) + " minecraft:obsidian");
+            context.waitTicks(5);
+            float[] hp = new float[1];
+            context.runOnClient(client -> {
+                hp[0] = client.player.getHealth();
+                client.options.keyUp.setDown(true);
+            });
+            context.waitTicks(75);
+            context.runOnClient(client -> {
+                ElytraFlyModule fly = (ElytraFlyModule) Modules.get("elytra-fly");
+                double x = client.player.getX();
+                System.out.println("VISUDO-ELYTRA wall x=" + x + " wallX=" + wx + " gap=" + (wx - x) + " braked=" + fly.braked()
+                    + " health " + hp[0] + " -> " + client.player.getHealth());
+                if (!client.player.isFallFlying()) throw new AssertionError("the glide ended at the wall");
+                if (x > wx - 1.0) throw new AssertionError("the player got to " + x + " but the wall is at " + wx);
+                if (x < h1[0] + 8) throw new AssertionError("the player barely moved towards the wall: " + (x - h1[0]));
+                if (fly.braked() < 1) throw new AssertionError("crash guard never braked");
+                if (client.player.getHealth() < hp[0]) throw new AssertionError("the player was hurt at the wall");
+            });
+            context.takeScreenshot("18-elytra-wall");
+
+            // plain mode: vanilla physics, a firework rocket is used by itself when forward is held and the glide is slow
+            srv.runCommand("fill " + wx + " " + (wy - 6) + " " + (wz - 6) + " " + wx + " " + (wy + 6) + " " + (wz + 6) + " minecraft:air");
+            context.waitTicks(5);
+            double[] r0 = new double[3];
+            context.runOnClient(client -> {
+                Module m = Modules.get("elytra-fly");
+                if (!m.setting("mode").parse("Oddiy")) throw new AssertionError("mode Oddiy was refused");
+                if (!m.setting("rocket-speed").parse("2.0")) throw new AssertionError("rocket-speed 2.0 was refused");
+                r0[0] = client.player.getX();
+                r0[1] = client.player.getY();
+                r0[2] = client.player.getZ();
+            });
+            context.waitTicks(35);
+            context.runOnClient(client -> {
+                ElytraFlyModule fly = (ElytraFlyModule) Modules.get("elytra-fly");
+                double dx = client.player.getX() - r0[0];
+                System.out.println("VISUDO-ELYTRA plain rockets=" + fly.rockets() + " dx=" + dx + " speed=" + fly.lastSpeed());
+                if (fly.rockets() < 1) throw new AssertionError("plain mode never used a firework rocket");
+                if (dx < 10) throw new AssertionError("with rockets the player only went " + dx + " blocks");
+                client.options.keyUp.setDown(false);
+                disable("elytra-fly");
+            });
+            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", at[0], at[1], at[2]));
+            srv.runCommand("item replace entity @a armor.chest with minecraft:air");
+            srv.runCommand("clear @a");
+            context.waitTicks(20);
         }
     }
 }
