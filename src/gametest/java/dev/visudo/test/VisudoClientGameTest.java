@@ -7,6 +7,8 @@ import dev.visudo.client.modules.ChatMacrosModule;
 import dev.visudo.client.modules.CrystalAuraModule;
 import dev.visudo.client.modules.ElytraFlyModule;
 import dev.visudo.client.modules.FreecamModule;
+import dev.visudo.client.modules.HighwayBuilderModule;
+import dev.visudo.client.modules.NotebotModule;
 import dev.visudo.client.modules.KillAuraModule;
 import dev.visudo.client.modules.ScaffoldModule;
 import dev.visudo.client.modules.SurroundModule;
@@ -26,6 +28,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 
 /** Starts a real client, opens a singleplayer world and checks the modules one group at a time. */
@@ -577,6 +581,126 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             srv.runCommand("item replace entity @a armor.chest with minecraft:air");
             srv.runCommand("clear @a");
             context.waitTicks(20);
+
+            // group 12: highway-builder. East of the player the floor is dug away, two stone obstacles stand in the way
+            // (a block of stone and a wall) and one stone hangs at the top of the free space. The module has to dig
+            // and fill the 4 wide road with rails for 9 slices and walk along it.
+            srv.runCommand("clear @a");
+            srv.runCommand("give @a minecraft:diamond_pickaxe");
+            srv.runCommand("give @a minecraft:cobblestone 64");
+            int[] hw = new int[3];
+            context.runOnClient(client -> {
+                hw[0] = (int) Math.floor(home[0]);
+                hw[1] = (int) Math.floor(home[1]);
+                hw[2] = (int) Math.floor(home[2]) + 30;
+            });
+            srv.runCommand("tp @a " + (hw[0] + 0.5) + " " + hw[1] + " " + (hw[2] + 0.5));
+            context.waitTicks(25);
+            srv.runCommand("fill " + hw[0] + " " + hw[1] + " " + (hw[2] - 4) + " " + (hw[0] + 12) + " " + (hw[1] + 4) + " " + (hw[2] + 4) + " minecraft:air");
+            srv.runCommand("fill " + (hw[0] + 1) + " " + (hw[1] - 1) + " " + (hw[2] - 3) + " " + (hw[0] + 12) + " " + (hw[1] - 1) + " " + (hw[2] + 3) + " minecraft:air");
+            srv.runCommand("fill " + (hw[0] + 3) + " " + hw[1] + " " + hw[2] + " " + (hw[0] + 4) + " " + (hw[1] + 1) + " " + (hw[2] + 1) + " minecraft:stone");
+            srv.runCommand("fill " + (hw[0] + 6) + " " + hw[1] + " " + (hw[2] - 1) + " " + (hw[0] + 6) + " " + (hw[1] + 2) + " " + (hw[2] + 2) + " minecraft:stone");
+            srv.runCommand("setblock " + (hw[0] + 8) + " " + (hw[1] + 3) + " " + hw[2] + " minecraft:stone");
+            context.waitTicks(10);
+            context.runOnClient(client -> {
+                client.player.setYRot(-90f);
+                client.player.setXRot(0f);
+                Module m = Modules.get("highway-builder");
+                if (!m.setting("length").parse("9")) throw new AssertionError("length 9 was refused");
+                enable("highway-builder");
+            });
+            for (int i = 0; i < 90; i++) { // up to 1800 ticks
+                boolean[] over = {false};
+                context.runOnClient(client -> over[0] = !Modules.get("highway-builder").isEnabled());
+                if (over[0]) break;
+                context.waitTicks(20);
+            }
+            context.runOnClient(client -> {
+                HighwayBuilderModule hb = (HighwayBuilderModule) Modules.get("highway-builder");
+                int bad = 0;
+                for (int k = 0; k < 9; k++) {
+                    for (int j = -1; j <= 2; j++) {
+                        boolean rail = j == -1 || j == 2;
+                        int x = hw[0] + k, z = hw[2] + j;
+                        if (client.level.getBlockState(new BlockPos(x, hw[1] - 1, z)).isAir()) bad++;
+                        if (rail && client.level.getBlockState(new BlockPos(x, hw[1], z)).isAir()) bad++;
+                        for (int yy = hw[1] + (rail ? 1 : 0); yy <= hw[1] + 3; yy++) {
+                            if (!client.level.getBlockState(new BlockPos(x, yy, z)).isAir()) bad++;
+                        }
+                    }
+                }
+                System.out.println("VISUDO-HIGHWAY finished=" + hb.finished() + " mismatches=" + bad + " placed=" + hb.placed() + " dug=" + hb.dug()
+                    + " playerX=" + client.player.getX() + " startX=" + hw[0]);
+                if (!hb.finished()) throw new AssertionError("highway-builder did not finish the road");
+                if (bad != 0) throw new AssertionError("the road has " + bad + " cells that are not as planned");
+                if (client.player.getX() < hw[0] + 7.5) throw new AssertionError("the builder did not walk along the road: x=" + client.player.getX());
+                if (client.options.keyUp.isDown()) throw new AssertionError("the forward key is still held after the road was done");
+                client.player.setYRot(90f);
+                client.player.setXRot(15f);
+            });
+            context.takeScreenshot("19-highway");
+
+            // group 13: notebot. Five note blocks (three harp, a bass drum on stone, a bass on planks) around the player,
+            // a six note song written to the songs folder: the blocks must end up tuned and every note must be hit.
+            srv.runCommand("clear @a");
+            int[] nb = new int[3];
+            context.runOnClient(client -> {
+                nb[0] = hw[0];
+                nb[1] = hw[1];
+                nb[2] = hw[2] + 25;
+            });
+            srv.runCommand("tp @a " + (nb[0] + 0.5) + " " + nb[1] + " " + (nb[2] + 0.5));
+            context.waitTicks(25);
+            srv.runCommand("fill " + (nb[0] - 1) + " " + nb[1] + " " + (nb[2] - 3) + " " + (nb[0] + 5) + " " + (nb[1] + 3) + " " + (nb[2] + 3) + " minecraft:air");
+            srv.runCommand("setblock " + (nb[0] + 2) + " " + (nb[1] - 1) + " " + (nb[2] - 1) + " minecraft:stone");
+            srv.runCommand("setblock " + (nb[0] + 3) + " " + (nb[1] - 1) + " " + (nb[2] + 1) + " minecraft:oak_planks");
+            srv.runCommand("setblock " + (nb[0] + 1) + " " + nb[1] + " " + (nb[2] + 1) + " minecraft:note_block[instrument=harp,note=0]");
+            srv.runCommand("setblock " + (nb[0] + 2) + " " + nb[1] + " " + (nb[2] + 1) + " minecraft:note_block[instrument=harp,note=0]");
+            srv.runCommand("setblock " + (nb[0] + 1) + " " + nb[1] + " " + (nb[2] - 1) + " minecraft:note_block[instrument=harp,note=0]");
+            srv.runCommand("setblock " + (nb[0] + 2) + " " + nb[1] + " " + (nb[2] - 1) + " minecraft:note_block[instrument=basedrum,note=0]");
+            srv.runCommand("setblock " + (nb[0] + 3) + " " + nb[1] + " " + (nb[2] + 1) + " minecraft:note_block[instrument=bass,note=0]");
+            context.waitTicks(10);
+            context.runOnClient(client -> {
+                try {
+                    java.nio.file.Files.createDirectories(NotebotModule.songsDir());
+                    dev.visudo.core.NbsSong song = new dev.visudo.core.NbsSong("test", "visudo", 20.0, java.util.List.of(
+                        new dev.visudo.core.NbsSong.Note(0, 0, 45), new dev.visudo.core.NbsSong.Note(2, 0, 49),
+                        new dev.visudo.core.NbsSong.Note(4, 0, 52), new dev.visudo.core.NbsSong.Note(4, 2, 39),
+                        new dev.visudo.core.NbsSong.Note(6, 1, 36), new dev.visudo.core.NbsSong.Note(8, 0, 45)), 16);
+                    java.nio.file.Files.write(NotebotModule.songsDir().resolve("test.nbs"), song.encode());
+                } catch (java.io.IOException e) {
+                    throw new AssertionError("could not write the test song: " + e);
+                }
+                if (!NotebotModule.songs().contains("test")) throw new AssertionError("the test song is not listed");
+                if (!NotebotModule.play("test")) throw new AssertionError("notebot did not start");
+            });
+            for (int i = 0; i < 40; i++) { // up to 800 ticks
+                boolean[] over = {false};
+                context.runOnClient(client -> over[0] = !Modules.get("notebot").isEnabled());
+                if (over[0]) break;
+                context.waitTicks(20);
+            }
+            context.runOnClient(client -> {
+                NotebotModule bot = (NotebotModule) Modules.get("notebot");
+                java.util.List<Integer> harp = new java.util.ArrayList<>();
+                int drum = -1, bass = -1;
+                int[][] spots = {{1, 1}, {2, 1}, {1, -1}};
+                for (int[] sp : spots) {
+                    BlockState st = client.level.getBlockState(new BlockPos(nb[0] + sp[0], nb[1], nb[2] + sp[1]));
+                    harp.add(st.getValue(BlockStateProperties.NOTE));
+                }
+                drum = client.level.getBlockState(new BlockPos(nb[0] + 2, nb[1], nb[2] - 1)).getValue(BlockStateProperties.NOTE);
+                bass = client.level.getBlockState(new BlockPos(nb[0] + 3, nb[1], nb[2] + 1)).getValue(BlockStateProperties.NOTE);
+                java.util.Collections.sort(harp);
+                System.out.println("VISUDO-NOTEBOT finished=" + bot.finished() + " played=" + bot.played() + " clicks=" + bot.clicks()
+                    + " harp=" + harp + " drum=" + drum + " bass=" + bass);
+                if (!bot.finished()) throw new AssertionError("notebot did not play the song to its end");
+                if (!harp.equals(java.util.List.of(12, 16, 19))) throw new AssertionError("harp blocks are tuned to " + harp + ", expected [12, 16, 19]");
+                if (drum != 6) throw new AssertionError("the bass drum block is tuned to " + drum + ", expected 6");
+                if (bass != 3) throw new AssertionError("the bass block is tuned to " + bass + ", expected 3");
+                if (bot.played() != 6) throw new AssertionError("notebot hit " + bot.played() + " times, expected 6");
+            });
+            context.waitTicks(5);
         }
     }
 }
