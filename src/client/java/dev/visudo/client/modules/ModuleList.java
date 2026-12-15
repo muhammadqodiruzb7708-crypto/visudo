@@ -46,6 +46,8 @@ public final class ModuleList {
         add(new ScaffoldModule());
         add(new SurroundModule());
         add(new ElytraFlyModule());
+        add(new HighwayBuilderModule());
+        add(new NotebotModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
