@@ -462,13 +462,13 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             srv.runCommand("kill @e[type=minecraft:end_crystal]");
             srv.runCommand("item replace entity @a armor.chest with minecraft:elytra");
             srv.runCommand("give @a minecraft:firework_rocket 8");
-            double[] at = new double[3];
+            double[] home = new double[3];
             context.runOnClient(client -> {
-                at[0] = client.player.getX();
-                at[1] = client.player.getY();
-                at[2] = client.player.getZ();
+                home[0] = client.player.getX();
+                home[1] = client.player.getY();
+                home[2] = client.player.getZ();
             });
-            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", at[0], at[1] + 80, at[2]));
+            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", home[0], home[1] + 80, home[2]));
             context.waitTicks(4);
             context.runOnClient(client -> {
                 client.player.setYRot(-90f);
@@ -573,7 +573,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 client.options.keyUp.setDown(false);
                 disable("elytra-fly");
             });
-            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", at[0], at[1], at[2]));
+            srv.runCommand("tp @a " + java.lang.String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f", home[0], home[1], home[2]));
             srv.runCommand("item replace entity @a armor.chest with minecraft:air");
             srv.runCommand("clear @a");
             context.waitTicks(20);
