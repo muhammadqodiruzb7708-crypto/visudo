@@ -653,10 +653,13 @@ public final class ArmyHub {
         List<JobSpec> fix = new ArrayList<>();
         List<String> mineIds = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
+        // Cells that a build job of the same mission fills again are not "left over" after the clearing job.
+        List<JobSpec> builds = new ArrayList<>();
+        for (Scheduler.Job j : m.jobs()) if (j.spec.kind() == Kind.BUILD) builds.add(j.spec);
         for (Scheduler.Job j : m.jobs()) {
             JobSpec s = j.spec;
             if (j.status() != Scheduler.Status.DONE || !s.kind().usesBox() || !seen.add(s.id())) continue;
-            if (s.kind() == Kind.MINE && remainingMine(lv, s)) {
+            if (s.kind() == Kind.MINE && remainingMine(lv, s, builds)) {
                 String id = "fix-" + s.id();
                 mineIds.add(id);
                 fix.add(JobSpec.mine(id, "Tuzatish: " + s.title(), s.box(), s.shape(), 1, List.of()));
@@ -671,9 +674,13 @@ public final class ArmyHub {
         return fix;
     }
 
-    private static boolean remainingMine(ServerLevel lv, JobSpec s) {
+    private static boolean remainingMine(ServerLevel lv, JobSpec s, List<JobSpec> builds) {
         int[] cells = Cells.list(s.box(), s.box(), s.shape(), true);
+        cells:
         for (int i = 0; i < cells.length; i += 3) {
+            for (JobSpec b : builds) {
+                if (b.box().contains(cells[i], cells[i + 1], cells[i + 2]) && b.shape().contains(b.box(), cells[i], cells[i + 1], cells[i + 2])) continue cells;
+            }
             BlockPos p = new BlockPos(cells[i], cells[i + 1], cells[i + 2]);
             if (lv.isOutsideBuildHeight(p.getY()) || !lv.hasChunkAt(p)) continue;
             BlockState st = lv.getBlockState(p);

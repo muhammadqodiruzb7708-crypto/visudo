@@ -34,6 +34,7 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 | World | `nuker` | Digs the blocks around you nearest first, with ordinary dig steps |
 | World | `vein-miner` | Dig one ore or trunk, the connected rest is dug too while you hold the button |
 | Autopilot | `autopilot` | Plans a walking route (A*) to a point and walks it with the movement keys. Steps up one block, drops up to three, walks around walls, avoids water, lava, fire, cactus. Does not break or place blocks, open doors, swim or climb stairs and slabs |
+| Autopilot | `army` | A controllable bot army (soldiers, archers, workers) in the style of an RTS: select units, give orders, start building and mining missions. Controlled from the game (a stick wand and `/visudo army ...`) and from a web page on your own computer. Single player only, see [Army](#army) |
 | Misc | `watermark` | Logo badge in the corner |
 | Misc | `chat-macros` | Sends a saved chat line or command when its key is pressed |
 | Misc | `profiler` | Card with the time each module takes per tick |
@@ -49,11 +50,34 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
 - Autopilot: `/visudo goto <x> <y> <z>`, `/visudo goto xz <x> <z>` (any height), `/visudo goto waypoint <name>`, `/visudo stop`. It switches itself off when it arrives, cannot find a way or gets stuck.
 - Profile: `/visudo profile` lists the time per tick of every switched-on module.
 
+## Army
+
+Units are ordinary mobs of the integrated server (soldier = husk with a sword, archer = skeleton with a bow, worker = zombie villager) that only obey you: they never attack you, do not burn and are named `Askar 1`, `O'qchi 2`, `Ishchi 3`. Turn the module on (`/visudo toggle army`, or any `/visudo army ...` command does it) and the game prints and copies a link like `http://127.0.0.1:8765/#t=...`. It works in single player only (the units live on the integrated server); on Peaceful the game would remove hostile mobs, so spawning is refused there.
+
+**From the game**
+- `/visudo army spawn <soldier|archer|worker> [count]`, `list`, `select all|none|soldier|archer|worker|<id...>`, `disband [all]`.
+- Orders: `move <x> [y] <z>` (`~` is your own position), `attackmove ...`, `guard <x> <z> [radius]`, `patrol <x1> <z1> <x2> <z2> ...`, `follow`, `stop`.
+- Missions for workers: `mission clear <x1 y1 z1 x2 y2 z2> [workers]`, `mission build <box> <block> [solid|hollow|walls|floor|roof] [workers]`, `mission house <box> [wall] [floor] [roof]`; for fighters: `mission assault <x y z> [soldiers] [archers]`, `mission guard <x y z> [radius] [seconds]`. `cancel <mission>` stops one.
+- Wand (a stick; setting `wand`: stick, blaze_rod, bone, feather or off), right click: on the ground = move, Shift = attack-move, on an enemy = attack, on your own unit = select, in the air = select all, Shift in the air = clear the selection.
+
+**From the web page** (a drawing of the world around you, 128x128 blocks): click or drag a box to select, right click = move or attack, `A` attack-move, `M` move, `G` guard, `P` patrol (Enter finishes), `F` follow, `S` stop, `1 2 3` select by role, `C` centre on you, wheel = zoom, space or middle button = pan; on a phone: tap to select, tap the ground to move, two fingers to zoom. The "Missiya" tab draws a work area on the map and starts building, clearing or house missions; the "Jurnal" tab lists what happened.
+
+**Missions and workers.** A mission is a list of jobs with dependencies (clear first, then build) run by a scheduler that is a Java port of the Agent Hub orchestrator (jobs wait for their dependencies, a unit that fails is replaced by another, a reviewer checks the finished work and adds repair jobs). A worker walks next to the block, swings, and after the time the block would take by hand it breaks; mined blocks go to your inventory. Building takes blocks from your inventory (setting `supply`: `inventory` or `unlimited`; creative mode is free). Bedrock, block entities (chests, spawners) and a few other blocks are never touched; work areas are limited to 20000 blocks and 160 blocks from you (`visudo/army.json`, `limits`).
+
+**Safety of the web page.** The server listens on 127.0.0.1 only, every `/api` call needs the random key from the link (a wrong key is refused and slows down), and a request whose Host or Origin is not the server's own is refused, so another web page in your browser cannot drive the army. Setting `lan` opens it to the local network (the key is still needed, but the Host check cannot be done); leave it off unless you need a second device.
+
+**AI (optional).** `army ai <text>` or the AI box on the page asks a language model for a plan (a list of jobs in a fixed JSON form). The plan is shown to you and nothing happens until you confirm it. Agents are set in `visudo/army.json` (a sample is written on first start); any endpoint that speaks the OpenAI chat format works, a local one (Ollama) or a hosted one; the key is read from an environment variable you name in `keyEnv`, never stored in the file. Nothing is sent anywhere unless you configure an agent.
+
+**Limits (honest list).** Tested in the CI game test (software rendering, singleplayer world): spawning, walking, a fight with a standing mob, the web API (with key, without key, foreign Host, a command), a 3x3 stone platform built by two workers from the inventory exactly once, a dirt patch dug with the drops in the inventory, disbanding and closing the web server. Not tested in game: real fights against many or moving mobs, archers, the wand, patrol/guard/follow on rough ground, house and assault missions, LAN mode, AI with a real model, other dimensions, and workers inside covered or cramped places. Dedicated servers are not supported. A unit that cannot find a way gives up after a few tries and its job goes to another unit.
+
+The army scheduler comes from the author's earlier Agent Hub project; the parts for running command line tools and driving browsers were left out on purpose.
+
 ## Build
 `gradle build` (Gradle 9.8+, JDK 21+). The jar is in `build/libs/`. GitHub Actions builds every push, runs the unit tests and a real-client game test (singleplayer world, screenshots), and publishes the result to the `ci` branch.
 
 ## Layout
 - `src/main/java/dev/visudo/core`: engine with no Minecraft code (modules, settings, config, failure handling, ores, bearings, waypoints, veins), unit tested.
+- `src/main/java/dev/visudo/army` and `.../web`: the army without Minecraft code (units, orders, the job scheduler, command and plan parsing, the AI planner, the local web server), unit tested; its web page is in `src/main/resources/assets/visudo/web`.
 - `src/main/java/dev/visudo/menu`: the menu and the HUD cards with no Minecraft code (layout, input, a software `Canvas` they are drawn into), unit tested.
 - `src/client/java/dev/visudo/client`: game side (events, commands, modules, the menu screen, HUD).
 - `src/gametest`: the real-client game test.
