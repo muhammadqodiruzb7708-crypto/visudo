@@ -34,7 +34,11 @@ final class Worker {
     static final class Task {
         final Scheduler.Job job;
         final boolean mine;
-        final int[] cells;
+        int[] cells;
+        final int total0;
+        /** Cells that could not be worked on right now (somebody stood in them, no way there): tried again after the rest. */
+        int[] later = new int[0];
+        int pass;
         final Block block;
         final Item item;
         int idx, done, skipped;
@@ -48,12 +52,35 @@ final class Worker {
             this.job = job;
             this.mine = mine;
             this.cells = cells;
+            this.total0 = cells.length / 3;
             this.block = block;
             this.item = block == null ? null : block.asItem();
         }
 
         int total() {
+            return total0;
+        }
+
+        int count() {
             return cells.length / 3;
+        }
+
+        void retryLater() {
+            if (pass >= 2) {
+                Worker.skip(this);
+                return;
+            }
+            int[] n = java.util.Arrays.copyOf(later, later.length + 3);
+            n[later.length] = cells[idx * 3];
+            n[later.length + 1] = cells[idx * 3 + 1];
+            n[later.length + 2] = cells[idx * 3 + 2];
+            later = n;
+            idx++;
+            need = 0;
+            progress = 0;
+            blockedTicks = 0;
+            approachTicks = 0;
+            stand = null;
         }
     }
 
@@ -81,10 +108,16 @@ final class Worker {
     static void tick(Unit u, Mob m, ServerLevel lv, ServerPlayer owner, long now) {
         Task t = u.work;
         if (t == null) return;
-        int n = t.total();
         int budget = 64;
         while (budget-- > 0) {
-            if (t.idx >= n) {
+            if (t.idx >= t.count()) {
+                if (t.later.length > 0) {
+                    t.cells = t.later;
+                    t.later = new int[0];
+                    t.idx = 0;
+                    t.pass++;
+                    continue;
+                }
                 finish(u, t);
                 return;
             }
@@ -124,16 +157,16 @@ final class Worker {
     private static void work(Unit u, Task t, Mob m, ServerLevel lv, ServerPlayer owner, BlockPos pos, BlockState st, boolean liquid, long now) {
         if (!inReach(m, pos)) {
             if (t.stand == null) {
-                t.stand = findStand(lv, m, pos);
+                t.stand = findStand(lv, m, pos, t.job.spec.box());
                 t.approachTicks = 0;
                 if (t.stand == null) {
-                    skip(t);
+                    t.retryLater();
                     return;
                 }
             }
             if (++t.approachTicks > 240) {
                 t.stand = null;
-                skip(t);
+                t.retryLater();
                 return;
             }
             u.label = t.mine ? "Qazishga bormoqda" : "Qurishga bormoqda";
@@ -143,7 +176,7 @@ final class Worker {
                 if (++u.stuckEvents >= 3) {
                     u.stuckEvents = 0;
                     t.stand = null;
-                    skip(t);
+                    t.retryLater();
                 }
             }
             return;
@@ -172,7 +205,7 @@ final class Worker {
         }
         u.label = OrderKind.BUILD.title;
         if (blocked(lv, pos)) {
-            if (++t.blockedTicks > 80) skip(t);
+            if (++t.blockedTicks > 60) t.retryLater();
             return;
         }
         t.blockedTicks = 0;
@@ -277,6 +310,11 @@ final class Worker {
         return !(inColumn && overlaps);
     }
 
+    private static boolean touches(dev.visudo.army.Box b, BlockPos f) {
+        if (f.getX() < b.x1() || f.getX() > b.x2() || f.getZ() < b.z1() || f.getZ() > b.z2()) return false;
+        return f.getY() + 1 >= b.y1() && f.getY() - 1 <= b.y2();
+    }
+
     static boolean standable(ServerLevel lv, BlockPos f) {
         BlockState feet = lv.getBlockState(f);
         BlockState head = lv.getBlockState(f.above());
@@ -286,7 +324,13 @@ final class Worker {
     }
 
     /** The nearest free spot from where the cell can be reached, outside the cell's own column; null when there is none. */
-    static BlockPos findStand(ServerLevel lv, Mob m, BlockPos cell) {
+    static BlockPos findStand(ServerLevel lv, Mob m, BlockPos cell, dev.visudo.army.Box work) {
+        BlockPos best = pickStand(lv, m, cell, work);
+        return best != null ? best : pickStand(lv, m, cell, null);
+    }
+
+    /** With a box, spots that touch the box (the unit would stand in blocks to be placed or on blocks to be mined) are left out. */
+    private static BlockPos pickStand(ServerLevel lv, Mob m, BlockPos cell, dev.visudo.army.Box avoid) {
         BlockPos best = null;
         double bd = Double.MAX_VALUE;
         for (int dy = -2; dy <= 1; dy++) {
@@ -297,6 +341,7 @@ final class Worker {
                     double ex = dx, ey = dy + 1.6 - 0.5, ez = dz;
                     if (ex * ex + ey * ey + ez * ez > 3.6 * 3.6) continue;
                     if (!lv.hasChunkAt(f) || !standable(lv, f)) continue;
+                    if (avoid != null && touches(avoid, f)) continue;
                     double d = m.distanceToSqr(f.getX() + 0.5, f.getY(), f.getZ() + 0.5);
                     if (d < bd) {
                         bd = d;

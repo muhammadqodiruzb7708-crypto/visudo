@@ -1102,8 +1102,11 @@ public final class ArmyHub {
             List<String> out = new ArrayList<>();
             for (Unit u : units.values()) {
                 Mob m = u.mob;
+                Worker.Task w = u.work;
+                String work = w == null ? "-" : (w.mine ? "mine" : "build") + ":" + w.idx + "/" + w.total() + " done=" + w.done + " skipped=" + w.skipped
+                    + " approach=" + w.approachTicks + " blocked=" + w.blockedTicks + " progress=" + w.progress + " stand=" + (w.stand == null ? "-" : w.stand.toShortString().replace(",", " "));
                 out.add(u.id + "," + u.role.key + "," + (m == null ? "-" : String.format(Locale.ROOT, "%.1f,%.1f,%.1f", m.getX(), m.getY(), m.getZ()))
-                    + "," + u.order.key + "," + (m != null && m.isAlive()));
+                    + "," + u.order.key + "," + (m != null && m.isAlive()) + "," + u.label + "," + work);
             }
             return out;
         }
