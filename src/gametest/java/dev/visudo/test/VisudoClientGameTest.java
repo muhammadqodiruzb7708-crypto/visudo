@@ -1,5 +1,6 @@
 package dev.visudo.test;
 
+import dev.visudo.client.army.ArmyHub;
 import dev.visudo.client.gui.MenuScreen;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.client.modules.AutopilotModule;
@@ -43,6 +44,68 @@ public class VisudoClientGameTest implements FabricClientGameTest {
 
     private static void disable(String name) {
         Modules.setEnabled(Modules.get(name), false);
+    }
+
+    // ---- helpers of the army group ----
+
+    private static com.google.gson.JsonObject armyJson(String s) {
+        return com.google.gson.JsonParser.parseString(s).getAsJsonObject();
+    }
+
+    /** The units as rows: id, role, x, y, z, order, alive (a unit without a body has fewer columns and is skipped). */
+    private static java.util.List<String[]> armyRows() {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        for (String line : ArmyHub.debugUnits()) {
+            String[] f = line.split(",");
+            if (f.length >= 7) out.add(f);
+        }
+        return out;
+    }
+
+    private static int armyNear(String role, double x, double z, double tol) {
+        int n = 0;
+        for (String[] f : armyRows()) {
+            if (!f[1].equals(role) || !f[6].equals("true")) continue;
+            double dx = Double.parseDouble(f[2]) - x, dz = Double.parseDouble(f[4]) - z;
+            if (Math.sqrt(dx * dx + dz * dz) <= tol) n++;
+        }
+        return n;
+    }
+
+    private static int armyCount(String role) {
+        int n = 0;
+        for (String[] f : armyRows()) if ((role == null || f[1].equals(role)) && f[6].equals("true")) n++;
+        return n;
+    }
+
+    /** One HTTP call to the web console; returns the body and puts the status code into status[0]. */
+    private static String armyHttp(String method, String url, String key, String body, int[] status) throws java.io.IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) java.net.URI.create(url).toURL().openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(4000);
+        c.setReadTimeout(8000);
+        if (key != null) c.setRequestProperty("X-Token", key);
+        if (body != null) {
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            try (java.io.OutputStream os = c.getOutputStream()) {
+                os.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        status[0] = c.getResponseCode();
+        java.io.InputStream in = status[0] >= 400 ? c.getErrorStream() : c.getInputStream();
+        return in == null ? "" : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** A request with a Host header that is not this server's: the status line of the answer. */
+    private static String armyForeignHost(int port, String key) throws java.io.IOException {
+        try (java.net.Socket s = new java.net.Socket("127.0.0.1", port)) {
+            s.setSoTimeout(8000);
+            String req = "GET /api/state HTTP/1.1\r\nHost: evil.example\r\nX-Token: " + key + "\r\nConnection: close\r\n\r\n";
+            s.getOutputStream().write(req.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), java.nio.charset.StandardCharsets.US_ASCII));
+            return r.readLine();
+        }
     }
 
     private static void stillOn(String name) {
@@ -699,6 +762,214 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (drum != 6) throw new AssertionError("the bass drum block is tuned to " + drum + ", expected 6");
                 if (bass != 3) throw new AssertionError("the bass block is tuned to " + bass + ", expected 3");
                 if (bot.played() != 6) throw new AssertionError("notebot hit " + bot.played() + " times, expected 6");
+            });
+
+            // group 14: army. The units are real mobs of the integrated server. Two soldiers, an archer and two workers are
+            // spawned, walk to a spot, kill a spider that stands still, two workers build a 3x3 stone platform from the
+            // player's inventory and dig a dirt patch (the drops go to the player). The same is reachable from the web console.
+            srv.runCommand("clear @a");
+            srv.runCommand("kill @e[type=!minecraft:player]");
+            srv.runCommand("give @a minecraft:stone 64");
+            int[] ar = new int[3];
+            context.runOnClient(client -> {
+                ar[0] = nb[0];
+                ar[1] = nb[1];
+                ar[2] = nb[2] + 30;
+            });
+            srv.runCommand("tp @a " + (ar[0] + 0.5) + " " + ar[1] + " " + (ar[2] + 0.5));
+            context.waitTicks(25);
+            srv.runCommand("fill " + (ar[0] - 12) + " " + ar[1] + " " + (ar[2] - 12) + " " + (ar[0] + 20) + " " + (ar[1] + 5) + " " + (ar[2] + 12) + " minecraft:air");
+            context.waitTicks(10);
+            context.runOnClient(client -> enable("army"));
+            context.waitTicks(20);
+            int[] arPort = new int[1];
+            String[] arKey = new String[1];
+            context.runOnClient(client -> {
+                stillOn("army");
+                if (!ArmyHub.isRunning()) throw new AssertionError("the army hub did not start");
+                arPort[0] = ArmyHub.webPort();
+                arKey[0] = ArmyHub.webToken();
+                if (arPort[0] <= 0 || arKey[0] == null) throw new AssertionError("the web console did not start");
+                ArmyHub.submit(armyJson("{\"type\":\"spawn\",\"role\":\"soldier\",\"count\":2}"));
+                ArmyHub.submit(armyJson("{\"type\":\"spawn\",\"role\":\"archer\",\"count\":1}"));
+                ArmyHub.submit(armyJson("{\"type\":\"spawn\",\"role\":\"worker\",\"count\":2}"));
+            });
+            context.waitTicks(40);
+            context.runOnClient(client -> {
+                System.out.println("VISUDO-ARMY spawned soldiers=" + armyCount("soldier") + " archers=" + armyCount("archer") + " workers=" + armyCount("worker")
+                    + " port=" + arPort[0]);
+                if (armyCount("soldier") != 2 || armyCount("archer") != 1 || armyCount("worker") != 2) {
+                    throw new AssertionError("the army was not spawned: " + ArmyHub.debugUnits());
+                }
+            });
+            context.takeScreenshot("20-army-spawned");
+
+            // soldiers walk 14 blocks east
+            double arGoalX = ar[0] + 14.5, arGoalZ = ar[2] + 0.5;
+            context.runOnClient(client -> ArmyHub.submit(armyJson("{\"type\":\"order\",\"kind\":\"move\",\"units\":\"role:soldier\",\"at\":[" + arGoalX + "," + arGoalZ + "]}")));
+            int arMoveTicks = 0;
+            for (int i = 0; i < 25; i++) { // up to 500 ticks
+                boolean[] there = {false};
+                context.runOnClient(client -> there[0] = armyNear("soldier", arGoalX, arGoalZ, 4.0) == 2);
+                if (there[0]) break;
+                context.waitTicks(20);
+                arMoveTicks += 20;
+            }
+            int arMoveTicksDone = arMoveTicks;
+            context.runOnClient(client -> {
+                System.out.println("VISUDO-ARMY move ticks~" + arMoveTicksDone + " near=" + armyNear("soldier", arGoalX, arGoalZ, 4.0) + " units=" + ArmyHub.debugUnits());
+                if (armyNear("soldier", arGoalX, arGoalZ, 4.0) != 2) throw new AssertionError("the soldiers did not reach the spot: " + ArmyHub.debugUnits());
+            });
+
+            // a spider that cannot move stands ten blocks away: attack-move makes the soldiers go and kill it
+            double arSpiderX = ar[0] + 14.5, arSpiderZ = ar[2] + 10.5;
+            srv.runCommand("summon minecraft:spider " + java.lang.String.format(java.util.Locale.ROOT, "%.1f", arSpiderX) + " " + ar[1] + " "
+                + java.lang.String.format(java.util.Locale.ROOT, "%.1f", arSpiderZ) + " {NoAI:1b,PersistenceRequired:1b}");
+            context.waitTicks(10);
+            context.runOnClient(client -> ArmyHub.submit(armyJson("{\"type\":\"order\",\"kind\":\"attack_move\",\"units\":\"role:soldier\",\"at\":[" + arSpiderX + "," + arSpiderZ + "]}")));
+            boolean[] arSpiderAlive = {true};
+            for (int i = 0; i < 30; i++) { // up to 600 ticks
+                context.runOnClient(client -> {
+                    boolean alive = false;
+                    AABB box = new AABB(arSpiderX - 3, ar[1] - 2, arSpiderZ - 3, arSpiderX + 3, ar[1] + 4, arSpiderZ + 3);
+                    for (Entity e : client.level.getEntities(client.player, box)) {
+                        if (e.getType() == EntityType.SPIDER && e.isAlive()) alive = true;
+                    }
+                    arSpiderAlive[0] = alive;
+                });
+                if (!arSpiderAlive[0]) break;
+                context.waitTicks(20);
+            }
+            context.runOnClient(client -> {
+                System.out.println("VISUDO-ARMY fight spiderAlive=" + arSpiderAlive[0] + " units=" + ArmyHub.debugUnits());
+                if (arSpiderAlive[0]) throw new AssertionError("the soldiers did not kill the spider");
+                if (armyCount("soldier") != 2) throw new AssertionError("a soldier died in the fight against a motionless spider");
+            });
+
+            // the web console: state with the key, refused without it, refused with a foreign Host, a command through POST
+            int[] arCode = new int[1];
+            String arState = "";
+            String arNoKey = "";
+            String arPost = "";
+            String arHostLine = "";
+            String arPage = "";
+            try {
+                String base = "http://127.0.0.1:" + arPort[0];
+                arState = armyHttp("GET", base + "/api/state", arKey[0], null, arCode);
+                int codeState = arCode[0];
+                armyHttp("GET", base + "/api/state", null, null, arCode);
+                int codeNoKey = arCode[0];
+                arPage = armyHttp("GET", base + "/", null, null, arCode);
+                int codePage = arCode[0];
+                arHostLine = armyForeignHost(arPort[0], arKey[0]);
+                arPost = armyHttp("POST", base + "/api/command", arKey[0], "{\"type\":\"select\",\"mode\":\"set\",\"units\":\"role:worker\"}", arCode);
+                int codePost = arCode[0];
+                System.out.println("VISUDO-ARMY web state=" + codeState + " noKey=" + codeNoKey + " page=" + codePage + " foreignHost=[" + arHostLine + "] post=" + codePost);
+                if (codeState != 200) throw new AssertionError("GET /api/state with the key answered " + codeState);
+                if (codeNoKey != 401) throw new AssertionError("GET /api/state without the key answered " + codeNoKey + ", expected 401");
+                if (codePage != 200 || !arPage.contains("<html")) throw new AssertionError("the page was not served: " + codePage);
+                if (arHostLine == null || !arHostLine.contains("403")) throw new AssertionError("a foreign Host header was not refused: " + arHostLine);
+                if (codePost != 200 || !arPost.contains("\"ok\":true")) throw new AssertionError("POST /api/command answered " + codePost + " " + arPost);
+            } catch (java.io.IOException e) {
+                throw new AssertionError("web console is not reachable: " + e);
+            }
+            com.google.gson.JsonObject arJson = armyJson(arState);
+            int arListed = arJson.getAsJsonArray("units").size();
+            System.out.println("VISUDO-ARMY web units=" + arListed + " owner=" + arJson.has("owner"));
+            if (arListed != 5) throw new AssertionError("the web state lists " + arListed + " units, expected 5");
+            if (!arJson.has("owner")) throw new AssertionError("the web state has no owner");
+
+            // build: two workers put a 3x3 stone platform at the player's feet level, 4 blocks east and 6 north
+            int arBx = ar[0] + 4, arBz = ar[2] - 6;
+            context.runOnClient(client -> ArmyHub.submit(armyJson("{\"type\":\"mission\",\"preset\":\"build\",\"box\":[" + arBx + "," + ar[1] + "," + arBz + ","
+                + (arBx + 2) + "," + ar[1] + "," + (arBz + 2) + "],\"block\":\"stone\",\"shape\":\"solid\",\"workers\":2,\"clear\":true}")));
+            int[] arPlaced = new int[1];
+            for (int i = 0; i < 40; i++) { // up to 800 ticks
+                context.runOnClient(client -> {
+                    int n = 0;
+                    for (int dx = 0; dx < 3; dx++) for (int dz = 0; dz < 3; dz++) {
+                        if (client.level.getBlockState(new BlockPos(arBx + dx, ar[1], arBz + dz)).is(net.minecraft.world.level.block.Blocks.STONE)) n++;
+                    }
+                    arPlaced[0] = n;
+                });
+                if (arPlaced[0] == 9) break;
+                context.waitTicks(20);
+            }
+            context.takeScreenshot("21-army-build");
+            context.runOnClient(client -> {
+                System.out.println("VISUDO-ARMY build placed=" + arPlaced[0] + " units=" + ArmyHub.debugUnits());
+                if (arPlaced[0] != 9) throw new AssertionError("the workers built " + arPlaced[0] + " of 9 blocks");
+            });
+
+            // mine: a 2x2 dirt patch is dug away, the drops land in the player's inventory
+            int arMx = ar[0] + 4, arMz = ar[2] + 6;
+            srv.runCommand("fill " + arMx + " " + ar[1] + " " + arMz + " " + (arMx + 1) + " " + ar[1] + " " + (arMz + 1) + " minecraft:dirt");
+            context.waitTicks(10);
+            context.runOnClient(client -> ArmyHub.submit(armyJson("{\"type\":\"mission\",\"preset\":\"clear\",\"box\":[" + arMx + "," + ar[1] + "," + arMz + ","
+                + (arMx + 1) + "," + ar[1] + "," + (arMz + 1) + "],\"workers\":2}")));
+            int[] arLeft = new int[1];
+            for (int i = 0; i < 40; i++) { // up to 800 ticks
+                context.runOnClient(client -> {
+                    int n = 0;
+                    for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) {
+                        if (!client.level.getBlockState(new BlockPos(arMx + dx, ar[1], arMz + dz)).isAir()) n++;
+                    }
+                    arLeft[0] = n;
+                });
+                if (arLeft[0] == 0) break;
+                context.waitTicks(20);
+            }
+            context.waitTicks(20);
+            int[] arDirt = new int[1];
+            context.runOnClient(client -> {
+                int n = 0;
+                for (int s = 0; s < client.player.getInventory().getContainerSize(); s++) {
+                    var st = client.player.getInventory().getItem(s);
+                    if (st.is(net.minecraft.world.item.Items.DIRT)) n += st.getCount();
+                }
+                arDirt[0] = n;
+                System.out.println("VISUDO-ARMY mine left=" + arLeft[0] + " dirtInInventory=" + n + " units=" + ArmyHub.debugUnits());
+                if (arLeft[0] != 0) throw new AssertionError("the workers left " + arLeft[0] + " of 4 dirt blocks");
+            });
+            if (arDirt[0] < 1) throw new AssertionError("the dug dirt did not reach the player's inventory");
+
+            // both missions must be reported as finished by the scheduler
+            String arEnd = "";
+            for (int i = 0; i < 10; i++) {
+                try {
+                    arEnd = armyHttp("GET", "http://127.0.0.1:" + arPort[0] + "/api/state", arKey[0], null, arCode);
+                } catch (java.io.IOException e) {
+                    throw new AssertionError("web console is not reachable: " + e);
+                }
+                int running = 0, done = 0;
+                for (com.google.gson.JsonElement m : armyJson(arEnd).getAsJsonArray("missions")) {
+                    String status = m.getAsJsonObject().get("status").getAsString();
+                    if (status.equals("running")) running++;
+                    if (status.equals("done")) done++;
+                }
+                if (running == 0) {
+                    System.out.println("VISUDO-ARMY missions done=" + done);
+                    if (done != 2) throw new AssertionError("expected two finished missions, got " + done + ": " + arEnd);
+                    break;
+                }
+                if (i == 9) throw new AssertionError("a mission is still running: " + arEnd);
+                context.waitTicks(20);
+            }
+            context.takeScreenshot("22-army");
+
+            // disbanding removes the mobs, turning the module off closes the web console
+            context.runOnClient(client -> ArmyHub.submit(armyJson("{\"type\":\"disband\",\"units\":\"all\"}")));
+            context.waitTicks(40);
+            context.runOnClient(client -> {
+                System.out.println("VISUDO-ARMY disband units=" + ArmyHub.unitCount());
+                if (ArmyHub.unitCount() != 0) throw new AssertionError("units remain after disband: " + ArmyHub.debugUnits());
+                disable("army");
+            });
+            context.waitTicks(20);
+            context.runOnClient(client -> {
+                System.out.println("VISUDO-ARMY off running=" + ArmyHub.isRunning() + " port=" + ArmyHub.webPort());
+                if (ArmyHub.isRunning()) throw new AssertionError("the army hub is still running after the module was turned off");
+                if (ArmyHub.webPort() != -1) throw new AssertionError("the web console is still open after the module was turned off");
             });
             context.waitTicks(5);
         }
