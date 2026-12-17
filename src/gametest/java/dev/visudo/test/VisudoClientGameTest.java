@@ -52,12 +52,12 @@ public class VisudoClientGameTest implements FabricClientGameTest {
         return com.google.gson.JsonParser.parseString(s).getAsJsonObject();
     }
 
-    /** The units as rows: id, role, x, y, z, order, alive (a unit without a body has fewer columns and is skipped). */
+    /** The units as rows: id, role, x, y, z, order, alive, label, work (a unit without a body has fewer columns and is skipped). */
     private static java.util.List<String[]> armyRows() {
         java.util.List<String[]> out = new java.util.ArrayList<>();
         for (String line : ArmyHub.debugUnits()) {
             String[] f = line.split(",");
-            if (f.length >= 7) out.add(f);
+            if (f.length >= 9) out.add(f);
         }
         return out;
     }
@@ -893,7 +893,18 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                     arPlaced[0] = n;
                 });
                 if (arPlaced[0] == 9) break;
+                if (i % 5 == 4) {
+                    int placedNow = arPlaced[0];
+                    context.runOnClient(client -> System.out.println("VISUDO-ARMY build-progress placed=" + placedNow + " units=" + ArmyHub.debugUnits()));
+                }
                 context.waitTicks(20);
+            }
+            try {
+                String missionsNow = armyHttp("GET", "http://127.0.0.1:" + arPort[0] + "/api/state", arKey[0], null, arCode);
+                System.out.println("VISUDO-ARMY build-missions " + armyJson(missionsNow).getAsJsonArray("missions"));
+                System.out.println("VISUDO-ARMY build-log " + armyJson(missionsNow).getAsJsonArray("log"));
+            } catch (java.io.IOException e) {
+                throw new AssertionError("web console is not reachable: " + e);
             }
             context.takeScreenshot("21-army-build");
             context.runOnClient(client -> {
