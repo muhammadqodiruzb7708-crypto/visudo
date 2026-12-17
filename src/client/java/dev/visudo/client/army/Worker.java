@@ -171,6 +171,12 @@ final class Worker {
             }
             u.label = t.mine ? "Qazishga bormoqda" : "Qurishga bormoqda";
             Pilot.navTo(u, m, lv, t.stand.getX() + 0.5, t.stand.getY(), t.stand.getZ() + 0.5, now);
+            // A path ends about a block short of its goal: the last steps are walked straight, by the move control.
+            double sx = t.stand.getX() + 0.5, sz = t.stand.getZ() + 0.5;
+            double hd = Math.hypot(sx - m.getX(), sz - m.getZ());
+            if (m.getNavigation().isDone() && hd > 0.3 && hd < 3.0 && Math.abs(m.getY() - t.stand.getY()) < 1.5) {
+                m.getMoveControl().setWantedPosition(sx, t.stand.getY(), sz, 1.0);
+            }
             if (u.stuck.check(now, m.getX(), m.getZ())) {
                 u.lastNav = -100;
                 if (++u.stuckEvents >= 3) {
@@ -339,7 +345,7 @@ final class Worker {
                     if (dx == 0 && dz == 0) continue;
                     BlockPos f = cell.offset(dx, dy, dz);
                     double ex = dx, ey = dy + 1.6 - 0.5, ez = dz;
-                    if (ex * ex + ey * ey + ez * ez > 3.6 * 3.6) continue;
+                    if (ex * ex + ey * ey + ez * ez > 3.2 * 3.2) continue;
                     if (!lv.hasChunkAt(f) || !standable(lv, f)) continue;
                     if (avoid != null && touches(avoid, f)) continue;
                     double d = m.distanceToSqr(f.getX() + 0.5, f.getY(), f.getZ() + 0.5);
