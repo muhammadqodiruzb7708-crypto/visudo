@@ -932,17 +932,24 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             }
             context.waitTicks(20);
             int[] arDirt = new int[1];
+            int[] arStone = new int[2];
             context.runOnClient(client -> {
-                int n = 0;
+                int n = 0, stone = 0, cobble = 0;
                 for (int s = 0; s < client.player.getInventory().getContainerSize(); s++) {
                     var st = client.player.getInventory().getItem(s);
                     if (st.is(net.minecraft.world.item.Items.DIRT)) n += st.getCount();
+                    if (st.is(net.minecraft.world.item.Items.STONE)) stone += st.getCount();
+                    if (st.is(net.minecraft.world.item.Items.COBBLESTONE)) cobble += st.getCount();
                 }
                 arDirt[0] = n;
-                System.out.println("VISUDO-ARMY mine left=" + arLeft[0] + " dirtInInventory=" + n + " units=" + ArmyHub.debugUnits());
+                arStone[0] = stone;
+                arStone[1] = cobble;
+                System.out.println("VISUDO-ARMY mine left=" + arLeft[0] + " dirtInInventory=" + n + " stone=" + stone + " cobblestone=" + cobble + " units=" + ArmyHub.debugUnits());
                 if (arLeft[0] != 0) throw new AssertionError("the workers left " + arLeft[0] + " of 4 dirt blocks");
             });
             if (arDirt[0] < 1) throw new AssertionError("the dug dirt did not reach the player's inventory");
+            // the platform is built once: nine stones used, nothing dug up again (the reviewer must not "clear" what was just built)
+            if (arStone[0] != 55 || arStone[1] != 0) throw new AssertionError("the platform was not built exactly once: stone=" + arStone[0] + " cobblestone=" + arStone[1]);
 
             // both missions must be reported as finished by the scheduler
             String arEnd = "";
