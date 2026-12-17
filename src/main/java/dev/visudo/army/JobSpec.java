@@ -1,0 +1,38 @@
+package dev.visudo.army;
+
+import java.util.List;
+
+/**
+ * One step of a plan, before it is split between units. {@code parts} cuts a box job into slabs (one per worker) or
+ * repeats a movement job for that many units. {@code deps} are ids of other specs of the same plan; a job waits until
+ * every part of every spec it depends on is done.
+ */
+public record JobSpec(String id, String title, Kind kind, Role role, Box box, Shape shape, String block,
+                      double x, double y, double z, double radius, int seconds, int parts, List<String> deps) {
+    public JobSpec {
+        deps = deps == null ? List.of() : List.copyOf(deps);
+        if (parts < 1) parts = 1;
+        if (shape == null) shape = Shape.SOLID;
+        if (title == null) title = "";
+    }
+
+    public static JobSpec mine(String id, String title, Box box, Shape shape, int parts, List<String> deps) {
+        return new JobSpec(id, title, Kind.MINE, Role.WORKER, box, shape, null, 0, 0, 0, 0, 0, parts, deps);
+    }
+
+    public static JobSpec build(String id, String title, Box box, Shape shape, String block, int parts, List<String> deps) {
+        return new JobSpec(id, title, Kind.BUILD, Role.WORKER, box, shape, block, 0, 0, 0, 0, 0, parts, deps);
+    }
+
+    public static JobSpec go(String id, String title, Kind kind, Role role, double x, double y, double z, int parts, List<String> deps) {
+        return new JobSpec(id, title, kind, role, null, Shape.SOLID, null, x, y, z, 0, 0, parts, deps);
+    }
+
+    public static JobSpec guard(String id, String title, Role role, double x, double y, double z, double radius, int seconds, int parts, List<String> deps) {
+        return new JobSpec(id, title, Kind.GUARD, role, null, Shape.SOLID, null, x, y, z, radius, seconds, parts, deps);
+    }
+
+    public JobSpec withId(String newId, List<String> newDeps) {
+        return new JobSpec(newId, title, kind, role, box, shape, block, x, y, z, radius, seconds, parts, newDeps);
+    }
+}
