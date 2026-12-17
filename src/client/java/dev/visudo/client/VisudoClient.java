@@ -163,7 +163,14 @@ public class VisudoClient implements ClientModInitializer {
             Identifier.fromNamespaceAndPath("visudo", "overlays"), Hud::render);
         dev.visudo.client.modules.WaypointsModule.onListChanged = VisudoClient::saveWaypoints;
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> joinedWorld(client));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> leftWorld());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            leftWorld();
+            dev.visudo.core.Module army = Modules.get("army");
+            if (army != null) Modules.setEnabled(army, false);
+            dev.visudo.client.army.ArmyHub.stop();
+        });
+        dev.visudo.client.army.ArmyHub.install();
+        ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.army.Wand::tick);
         Modules.onChange(VisudoClient::saveConfig);
         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.modules.FreecamModule::beforeTick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -178,6 +185,7 @@ public class VisudoClient implements ClientModInitializer {
             } catch (RuntimeException e) {
                 Game.LOG.warn("Could not restore the video options", e);
             }
+            dev.visudo.client.army.ArmyHub.stop();
             saveConfig();
             saveWaypoints();
         });
