@@ -48,15 +48,16 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -99,6 +100,9 @@ public final class ArmyHub {
     private static Path registryFile;
     private static boolean dirty;
     private static long tick;
+    /** How many bots may still join the game this tick (joining many at once would stall the server). */
+    private static int joinsLeft;
+    private static boolean purgePending;
     private static long lastMapTick = -1000;
     private static int errors;
     private static final Deque<JsonObject> log = new ArrayDeque<>();
@@ -184,6 +188,7 @@ public final class ArmyHub {
             stateJson = EMPTY_STATE;
             proposal = null;
             loadRegistry();
+            purgePending = true;
             running = true;
         }
         if (ArmyModule.webOn()) startWeb(true);
@@ -246,7 +251,14 @@ public final class ArmyHub {
                 JsonObject j = e.getAsJsonObject();
                 Role r = Role.parse(j.get("role").getAsString());
                 if (r == null) continue;
-                Unit u = new Unit(j.get("id").getAsString(), UUID.fromString(j.get("uuid").getAsString()), r, j.get("name").getAsString());
+                String id = j.get("id").getAsString();
+                String name = Bot.nameOf(r, id);
+                Unit u = new Unit(id, UUIDUtil.createOfflinePlayerUUID(name), r, name);
+                if (j.has("x") && j.has("y") && j.has("z")) {
+                    u.lastX = j.get("x").getAsDouble();
+                    u.lastY = j.get("y").getAsDouble();
+                    u.lastZ = j.get("z").getAsDouble();
+                }
                 units.put(u.id, u);
             }
         } catch (IOException | RuntimeException e) {
@@ -266,6 +278,9 @@ public final class ArmyHub {
             j.addProperty("uuid", u.uuid.toString());
             j.addProperty("role", u.role.key);
             j.addProperty("name", u.name);
+            j.addProperty("x", u.lastX);
+            j.addProperty("y", u.lastY);
+            j.addProperty("z", u.lastZ);
             arr.add(j);
         }
         o.add("units", arr);
@@ -423,10 +438,16 @@ public final class ArmyHub {
                 if (pendingCleanup && !running) {
                     pendingCleanup = false;
                     for (Unit u : units.values()) {
-                        if (u.mob != null && !u.mob.isRemoved()) {
-                            u.mob.setTarget(null);
-                            u.mob.getNavigation().stop();
-                            if (u.glow) u.mob.setGlowingTag(false);
+                        Bot b = u.bot;
+                        u.bot = null;
+                        if (b == null) continue;
+                        try {
+                            b.setTarget(null);
+                            b.getNavigation().stop();
+                            if (u.glow) b.setGlowingTag(false);
+                            b.leave();
+                        } catch (RuntimeException ex) {
+                            LOG.warn("Could not take {} out of the game", u.name, ex);
                         }
                     }
                 }
@@ -450,6 +471,11 @@ public final class ArmyHub {
 
     private static void tickInner(MinecraftServer srv) {
         tick = srv.getTickCount();
+        joinsLeft = 2;
+        if (purgePending) {
+            purgePending = false;
+            purgeLegacy(srv);
+        }
         ServerPlayer owner = srv.getPlayerList().getPlayer(ownerUuid);
         if (owner == null || !(owner.level() instanceof ServerLevel lv)) return;
         ownerX = owner.getX();
@@ -471,7 +497,7 @@ public final class ArmyHub {
                 if (u.missingTicks < 0) gone.add(u.id);
                 continue;
             }
-            Mob m = u.mob;
+            Bot m = u.bot;
             if (m.isDeadOrDying()) continue;
             m.setRemainingFireTicks(0);
             u.lastX = m.getX();
@@ -490,9 +516,9 @@ public final class ArmyHub {
 
         List<Scheduler.UnitView> views = new ArrayList<>();
         for (Unit u : units.values()) {
-            if (u.mob == null || u.mob.isDeadOrDying()) continue;
+            if (u.bot == null || u.bot.isDeadOrDying()) continue;
             boolean free = u.jobId == 0 && u.order == OrderKind.IDLE && u.engaged == null;
-            views.add(new Scheduler.UnitView(u.id, u.role, u.mob.getX(), u.mob.getY(), u.mob.getZ(), free));
+            views.add(new Scheduler.UnitView(u.id, u.role, u.bot.getX(), u.bot.getY(), u.bot.getZ(), free));
         }
         Scheduler.TickResult r = scheduler.tick(tick, views);
         for (Scheduler.Assignment a : r.assignments()) {
@@ -520,53 +546,64 @@ public final class ArmyHub {
         if (dirty && tick % 100 == 0) saveRegistry();
     }
 
-    /** Makes sure {@code u.mob} points at the live entity. Returns false when the unit is not available this tick. */
+    /** Makes sure {@code u.bot} is a player that is in the game. Returns false when the unit is not available this tick. */
     private static boolean link(MinecraftServer srv, Unit u, ServerLevel lv) {
-        Mob m = u.mob;
+        Bot m = u.bot;
         if (m != null && m.isRemoved()) {
-            Entity.RemovalReason why = m.getRemovalReason();
-            u.mob = null;
-            if (why == Entity.RemovalReason.KILLED || why == Entity.RemovalReason.DISCARDED) {
-                say(u.name + " halok bo'ldi");
-                logEvent("lost", 0, u.name + " halok bo'ldi");
-                u.missingTicks = -1;
-                return false;
-            }
+            u.bot = null; // it left the game for some other reason: join again below
             unlinkJob(u);
             m = null;
         }
-        if (m != null) return true;
-        if (u.missingTicks < 0) return false;
-        if (tick - u.lastLookup < 20) return false;
-        u.lastLookup = tick;
-        Entity e = find(srv, u.uuid);
-        if (e instanceof Mob mm && !mm.isRemoved()) {
-            u.mob = mm;
-            u.missingTicks = 0;
-            u.glow = false;
-            Units.configure(mm, u.role, u.name);
-            u.idleHere();
+        if (m != null) {
+            if (m.isDeadOrDying() && ++u.deadTicks >= 40) {
+                say(u.name + " halok bo'ldi");
+                logEvent("lost", 0, u.name + " halok bo'ldi");
+                unlinkJob(u);
+                try {
+                    m.leave();
+                } catch (RuntimeException ex) {
+                    LOG.warn("Could not remove the dead bot {}", u.name, ex);
+                }
+                u.bot = null;
+                u.missingTicks = -1;
+                return false;
+            }
             return true;
         }
-        if (u.lastLevel != null && u.lastLevel.hasChunkAt(BlockPos.containing(u.lastX, u.lastY, u.lastZ))) {
-            u.missingTicks += 20;
-            if (u.missingTicks > 200) {
-                say(u.name + " yo'qoldi");
-                logEvent("lost", 0, u.name + " yo'qoldi");
+        if (u.missingTicks < 0) return false;
+        if (tick - u.lastLookup < 20 || joinsLeft <= 0) return false;
+        u.lastLookup = tick;
+        joinsLeft--;
+        ServerPlayer same = srv.getPlayerList().getPlayerByName(u.name);
+        try {
+            if (same instanceof Bot b && !b.isRemoved()) {
+                u.bot = b;
+            } else if (same != null) {
+                say(u.name + " nomi band (shu nomli o'yinchi bor), birlik olib tashlandi");
                 u.missingTicks = -1;
+                return false;
+            } else {
+                boolean known = u.lastX != 0 || u.lastY != 0 || u.lastZ != 0;
+                u.bot = known ? Bot.join(srv, lv, u.name, u.role, u.lastX, u.lastY, u.lastZ, 0.0f) : Bot.join(srv, lv, u.name, u.role, Double.NaN, 0, 0, 0.0f);
             }
-        } else {
-            u.missingTicks = 0;
+        } catch (RuntimeException ex) {
+            LOG.warn("Bot {} could not join", u.name, ex);
+            say(u.name + " o'yinga qo'shila olmadi");
+            u.missingTicks = -1;
+            return false;
         }
-        return false;
+        u.missingTicks = 0;
+        u.deadTicks = 0;
+        u.glow = false;
+        u.idleHere();
+        return true;
     }
 
-    private static Entity find(MinecraftServer srv, UUID id) {
+    /** Removes what the earlier (mob-based) version left behind: tagged mobs standing around without a master. */
+    private static void purgeLegacy(MinecraftServer srv) {
         for (ServerLevel l : srv.getAllLevels()) {
-            Entity e = l.getEntity(id);
-            if (e != null) return e;
+            for (Mob m : l.getEntities(EntityTypeTest.forClass(Mob.class), x -> x.getTags().contains(Units.LEGACY_TAG))) m.discard();
         }
-        return null;
     }
 
     private static void unlinkJob(Unit u) {
@@ -609,8 +646,8 @@ public final class ArmyHub {
 
     private static void startJob(Unit u, Scheduler.Job job) {
         Kind k = job.spec.kind();
-        ServerLevel lv = u.lastLevel != null ? u.lastLevel : (u.mob != null && u.mob.level() instanceof ServerLevel sl ? sl : null);
-        if (lv == null || u.mob == null) {
+        ServerLevel lv = u.lastLevel != null ? u.lastLevel : (u.bot != null && u.bot.level() instanceof ServerLevel sl ? sl : null);
+        if (lv == null || u.bot == null) {
             scheduler.report(job.id, Scheduler.Result.RELEASED, "", tick);
             return;
         }
@@ -724,7 +761,7 @@ public final class ArmyHub {
                 }
             }
         }
-        if (needMob) out.removeIf(u -> u.mob == null || u.mob.isDeadOrDying());
+        if (needMob) out.removeIf(u -> u.bot == null || u.bot.isDeadOrDying());
         return out;
     }
 
@@ -740,15 +777,12 @@ public final class ArmyHub {
     }
 
     private static void spawn(Cmd.Spawn s, ServerPlayer owner, ServerLevel lv) {
-        if (lv.getDifficulty() == Difficulty.PEACEFUL) {
-            say("Tinch (Peaceful) rejimda jangovar mobllar yo'qolib ketadi. Qiyinchilikni Easy yoki undan yuqoriga qo'ying.");
-            return;
-        }
         int can = Math.min(s.count(), ArmyModule.maxUnits() - units.size());
         if (can <= 0) {
             say("Birliklar chegarasiga yetdingiz (" + ArmyModule.maxUnits() + ")");
             return;
         }
+        MinecraftServer srv = lv.getServer();
         Vec3 look = owner.getLookAngle();
         double cx = owner.getX() + look.x * 4, cz = owner.getZ() + look.z * 4;
         List<double[]> slots = Formation.spread(cx, cz, can, 1.6);
@@ -756,13 +790,20 @@ public final class ArmyHub {
         int made = 0;
         for (double[] p : slots) {
             String id = Integer.toString(nextId);
-            String name = s.role().title + " " + id;
-            double y = Units.groundY(lv, p[0], p[1], owner.getY());
-            Mob mob = Units.create(lv, s.role(), p[0], y, p[1], name);
-            if (mob == null) continue;
+            String name = Bot.nameOf(s.role(), id);
             nextId++;
-            Unit u = new Unit(id, mob.getUUID(), s.role(), name);
-            u.mob = mob;
+            if (srv.getPlayerList().getPlayerByName(name) != null) continue;
+            double y = Units.groundY(lv, p[0], p[1], owner.getY());
+            Bot bot;
+            try {
+                bot = Bot.join(srv, lv, name, s.role(), p[0], y, p[1], owner.getYRot());
+            } catch (RuntimeException ex) {
+                LOG.warn("Bot {} could not join", name, ex);
+                say(name + " o'yinga qo'shila olmadi");
+                continue;
+            }
+            Unit u = new Unit(id, bot.getUUID(), s.role(), name);
+            u.bot = bot;
             u.lastLevel = lv;
             u.lastX = p[0];
             u.lastY = y;
@@ -829,7 +870,7 @@ public final class ArmyHub {
                     u.setOrder(OrderKind.PATROL);
                     u.patrol = new ArrayList<>();
                     for (double[] p : g.points()) {
-                        double y = p[3] == 1 ? p[1] : Units.groundY(u.lastLevel, p[0], p[2], u.mob.getY());
+                        double y = p[3] == 1 ? p[1] : Units.groundY(u.lastLevel, p[0], p[2], u.bot.getY());
                         u.patrol.add(new double[] {p[0], y, p[2]});
                     }
                     u.patrolIdx = 0;
@@ -837,7 +878,7 @@ public final class ArmyHub {
             }
             default -> {
                 double[][] pos = new double[us.size()][];
-                for (int i = 0; i < pos.length; i++) pos[i] = new double[] {us.get(i).mob.getX(), us.get(i).mob.getZ()};
+                for (int i = 0; i < pos.length; i++) pos[i] = new double[] {us.get(i).bot.getX(), us.get(i).bot.getZ()};
                 List<double[]> slots = k == OrderKind.GUARD ? List.of() : Formation.spread(g.x(), g.z(), us.size(), 1.7);
                 int[] as = k == OrderKind.GUARD ? null : Formation.assign(pos, slots);
                 for (int i = 0; i < us.size(); i++) {
@@ -850,7 +891,7 @@ public final class ArmyHub {
                     u.setOrder(k);
                     u.tx = sx;
                     u.tz = sz;
-                    u.ty = g.hasY() ? g.y() : Units.groundY(u.lastLevel, sx, sz, u.mob.getY());
+                    u.ty = g.hasY() ? g.y() : Units.groundY(u.lastLevel, sx, sz, u.bot.getY());
                     if (k == OrderKind.GUARD) u.radius = g.radius();
                     u.label = k.title;
                 }
@@ -900,7 +941,14 @@ public final class ArmyHub {
         int n = 0;
         for (Unit u : new ArrayList<>(resolve(d.sel(), false))) {
             releaseJob(u);
-            if (u.mob != null) u.mob.discard();
+            if (u.bot != null) {
+                try {
+                    u.bot.leave();
+                } catch (RuntimeException ex) {
+                    LOG.warn("Could not remove {}", u.name, ex);
+                }
+                u.bot = null;
+            }
             units.remove(u.id);
             selected.remove(u.id);
             n++;
@@ -1001,7 +1049,7 @@ public final class ArmyHub {
             j.addProperty("id", u.id);
             j.addProperty("name", u.name);
             j.addProperty("role", u.role.key);
-            Mob m = u.mob;
+            Bot m = u.bot;
             double x = m != null ? m.getX() : u.lastX, y = m != null ? m.getY() : u.lastY, z = m != null ? m.getZ() : u.lastZ;
             j.addProperty("x", Snapshots.r1(x));
             j.addProperty("y", Snapshots.r1(y));
@@ -1108,12 +1156,12 @@ public final class ArmyHub {
         synchronized (LOCK) {
             List<String> out = new ArrayList<>();
             for (Unit u : units.values()) {
-                Mob m = u.mob;
+                Bot m = u.bot;
                 Worker.Task w = u.work;
                 String work = w == null ? "-" : (w.mine ? "mine" : "build") + ":" + w.idx + "/" + w.total() + " done=" + w.done + " skipped=" + w.skipped
                     + " approach=" + w.approachTicks + " blocked=" + w.blockedTicks + " progress=" + w.progress + " stand=" + (w.stand == null ? "-" : w.stand.toShortString().replace(",", " "));
                 out.add(u.id + "," + u.role.key + "," + (m == null ? "-" : String.format(Locale.ROOT, "%.1f,%.1f,%.1f", m.getX(), m.getY(), m.getZ()))
-                    + "," + u.order.key + "," + (m != null && m.isAlive()) + "," + u.label + "," + work);
+                    + "," + u.order.key + "," + (m != null && m.isAlive()) + "," + u.label + "," + work + "," + (m == null ? "-" : m.getGameProfile().name()));
             }
             return out;
         }

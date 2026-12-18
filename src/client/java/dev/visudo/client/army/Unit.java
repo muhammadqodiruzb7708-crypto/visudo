@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Mob;
 
 /** One unit of the army: its saved identity plus what it is doing now. Only the server thread touches it. */
 final class Unit {
@@ -16,8 +15,9 @@ final class Unit {
     final UUID uuid;
     final Role role;
     final String name;
-    /** The game entity; null while it sits in a chunk that is not loaded. */
-    Mob mob;
+    /** The player entity; null while the bot is not in the game (not joined yet, or just rejoining). */
+    Bot bot;
+    int deadTicks;
     int missingTicks;
     long lastLookup;
     double lastX, lastY, lastZ;
@@ -70,18 +70,18 @@ final class Unit {
         lastNav = -100;
         if (k != OrderKind.MINE && k != OrderKind.BUILD) work = null;
         if (mob != null) {
-            mob.setTarget(null);
-            mob.getNavigation().stop();
+            bot.setTarget(null);
+            bot.getNavigation().stop();
         }
     }
 
     /** Stands still where it is, as its new home. */
     void idleHere() {
         setOrder(OrderKind.IDLE);
-        if (mob != null) {
-            homeX = mob.getX();
-            homeY = mob.getY();
-            homeZ = mob.getZ();
+        if (bot != null) {
+            homeX = bot.getX();
+            homeY = bot.getY();
+            homeZ = bot.getZ();
             hasHome = true;
         }
         label = OrderKind.IDLE.title;
