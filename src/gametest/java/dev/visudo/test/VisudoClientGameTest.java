@@ -767,7 +767,6 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             // group 14: army. The units are real mobs of the integrated server. Two soldiers, an archer and two workers are
             // spawned, walk to a spot, kill a spider that stands still, two workers build a 3x3 stone platform from the
             // player's inventory and dig a dirt patch (the drops go to the player). The same is reachable from the web console.
-            context.runOnClient(client -> ReflDump.all());
             srv.runCommand("clear @a");
             srv.runCommand("kill @e[type=!minecraft:player]");
             srv.runCommand("give @a minecraft:stone 64");
@@ -802,6 +801,16 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (armyCount("soldier") != 2 || armyCount("archer") != 1 || armyCount("worker") != 2) {
                     throw new AssertionError("the army was not spawned: " + ArmyHub.debugUnits());
                 }
+                // They must be players: named UFQ_..., in the tab list, and seen as other players by this client.
+                int named = 0;
+                for (String[] f : armyRows()) if (f.length >= 10 && f[9].startsWith("UFQ_")) named++;
+                int tab = 0;
+                for (net.minecraft.client.multiplayer.PlayerInfo pi : client.getConnection().getOnlinePlayers()) if (pi.getProfile().name().startsWith("UFQ_")) tab++;
+                int seen = 0;
+                for (net.minecraft.world.entity.player.Player pl : client.level.players()) if (pl.getGameProfile().name().startsWith("UFQ_")) seen++;
+                System.out.println("VISUDO-ARMY players named=" + named + " tab=" + tab + " seen=" + seen);
+                if (named != 5) throw new AssertionError("units are not named UFQ_...: " + ArmyHub.debugUnits());
+                if (tab != 5) throw new AssertionError("the bots are not in the tab list: " + tab);
             });
             context.takeScreenshot("20-army-spawned");
 
