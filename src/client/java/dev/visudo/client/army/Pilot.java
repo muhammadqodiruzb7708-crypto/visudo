@@ -8,8 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -20,7 +18,7 @@ final class Pilot {
     private Pilot() {
     }
 
-    static void tick(Unit u, Mob m, ServerLevel lv, ServerPlayer owner, long now) {
+    static void tick(Unit u, Bot m, ServerLevel lv, ServerPlayer owner, long now) {
         switch (u.order) {
             case IDLE -> idle(u, m, lv, now);
             case MOVE -> move(u, m, lv, now);
@@ -37,7 +35,7 @@ final class Pilot {
 
     // ---- shared helpers ----
 
-    static boolean arrived(Mob m, double x, double y, double z, double tol) {
+    static boolean arrived(Bot m, double x, double y, double z, double tol) {
         return Math.hypot(m.getX() - x, m.getZ() - z) <= tol && Math.abs(m.getY() - y) <= 3.5;
     }
 
@@ -48,8 +46,8 @@ final class Pilot {
     }
 
     /** Asks for a path now and then. Far targets are reached in hops of 24 blocks (a path search has a limited range). */
-    static void navTo(Unit u, Mob m, ServerLevel lv, double x, double y, double z, long now) {
-        PathNavigation nav = m.getNavigation();
+    static void navTo(Unit u, Bot m, ServerLevel lv, double x, double y, double z, long now) {
+        Nav nav = m.getNavigation();
         if (now - u.lastNav < 5) return;
         if (!nav.isDone() && now - u.lastNav < 20) return;
         u.lastNav = now;
@@ -65,7 +63,7 @@ final class Pilot {
     }
 
     /** Counts times the unit made no progress; after three it gives up (and its job fails so another unit can try). */
-    private static boolean gaveUp(Unit u, Mob m, long now) {
+    private static boolean gaveUp(Unit u, Bot m, long now) {
         if (!u.stuck.check(now, m.getX(), m.getZ())) return false;
         u.stuckEvents++;
         u.lastNav = -100;
@@ -81,7 +79,7 @@ final class Pilot {
         u.idleHere();
     }
 
-    private static LivingEntity engagedEntity(Unit u, Mob m, ServerLevel lv, double maxDist) {
+    private static LivingEntity engagedEntity(Unit u, Bot m, ServerLevel lv, double maxDist) {
         if (u.engaged == null) return null;
         Entity e = lv.getEntity(u.engaged);
         if (e instanceof LivingEntity le && le.isAlive() && le.distanceToSqr(m) <= maxDist * maxDist) return le;
@@ -91,14 +89,14 @@ final class Pilot {
         return null;
     }
 
-    private static void engage(Unit u, Mob m, LivingEntity e) {
+    private static void engage(Unit u, Bot m, LivingEntity e) {
         u.engaged = e.getUUID();
         m.setTarget(e);
         u.stuck.reset();
     }
 
     /** Looks for something to fight every few ticks; also fights back against whatever just hurt the unit. */
-    private static LivingEntity scan(Unit u, Mob m, ServerLevel lv, double cx, double cy, double cz, double r, long now) {
+    private static LivingEntity scan(Unit u, Bot m, ServerLevel lv, double cx, double cy, double cz, double r, long now) {
         if (!u.role.fights() || now < u.noEngageUntil || now - u.lastScan < 8) return null;
         u.lastScan = now;
         LivingEntity hb = m.getLastHurtByMob();
@@ -106,11 +104,11 @@ final class Pilot {
         return Units.nearestEnemy(lv, u, m, cx, cy, cz, r);
     }
 
-    private static void keepTarget(Mob m, LivingEntity e) {
+    private static void keepTarget(Bot m, LivingEntity e) {
         if (m.getTarget() != e) m.setTarget(e);
     }
 
-    private static void goHome(Unit u, Mob m, ServerLevel lv, long now, double tol) {
+    private static void goHome(Unit u, Bot m, ServerLevel lv, long now, double tol) {
         if (!u.hasHome) return;
         if (arrived(m, u.homeX, u.homeY, u.homeZ, tol)) {
             if (!m.getNavigation().isDone()) m.getNavigation().stop();
@@ -121,7 +119,7 @@ final class Pilot {
 
     // ---- orders ----
 
-    private static void idle(Unit u, Mob m, ServerLevel lv, long now) {
+    private static void idle(Unit u, Bot m, ServerLevel lv, long now) {
         if (!u.hasHome) {
             u.homeX = m.getX();
             u.homeY = m.getY();
@@ -151,7 +149,7 @@ final class Pilot {
         u.label = OrderKind.IDLE.title;
     }
 
-    private static void move(Unit u, Mob m, ServerLevel lv, long now) {
+    private static void move(Unit u, Bot m, ServerLevel lv, long now) {
         u.label = OrderKind.MOVE.title;
         if (arrived(m, u.tx, u.ty, u.tz, ARRIVE)) {
             finishLeg(u, now);
@@ -161,7 +159,7 @@ final class Pilot {
         gaveUp(u, m, now);
     }
 
-    private static void attackMove(Unit u, Mob m, ServerLevel lv, long now) {
+    private static void attackMove(Unit u, Bot m, ServerLevel lv, long now) {
         LivingEntity e = engagedEntity(u, m, lv, u.role.aggro * 2.5);
         if (e == null) {
             e = scan(u, m, lv, m.getX(), m.getY(), m.getZ(), u.role.aggro, now);
@@ -181,7 +179,7 @@ final class Pilot {
         gaveUp(u, m, now);
     }
 
-    private static void attack(Unit u, Mob m, ServerLevel lv, long now) {
+    private static void attack(Unit u, Bot m, ServerLevel lv, long now) {
         UUID id = u.attackTarget;
         Entity t = id == null ? null : lv.getEntity(id);
         if (!(t instanceof LivingEntity le) || !le.isAlive()) {
@@ -194,7 +192,7 @@ final class Pilot {
         if (le.distanceToSqr(m) > 20 * 20) navTo(u, m, lv, le.getX(), le.getY(), le.getZ(), now);
     }
 
-    private static void guard(Unit u, Mob m, ServerLevel lv, long now) {
+    private static void guard(Unit u, Bot m, ServerLevel lv, long now) {
         u.homeX = u.tx;
         u.homeY = u.ty;
         u.homeZ = u.tz;
@@ -226,7 +224,7 @@ final class Pilot {
         }
     }
 
-    private static void follow(Unit u, Mob m, ServerLevel lv, ServerPlayer owner, long now) {
+    private static void follow(Unit u, Bot m, ServerLevel lv, ServerPlayer owner, long now) {
         if (owner == null) return;
         if (u.role.fights()) {
             LivingEntity e = engagedEntity(u, m, lv, 30);
@@ -249,7 +247,7 @@ final class Pilot {
         double d = Math.hypot(m.getX() - owner.getX(), m.getZ() - owner.getZ());
         if (d > 64) {
             m.getNavigation().stop();
-            m.setPos(owner.getX(), owner.getY(), owner.getZ());
+            m.warp(lv, owner.getX(), owner.getY(), owner.getZ());
             return;
         }
         double a = u.number() * 2.399963;
@@ -258,7 +256,7 @@ final class Pilot {
         else if (d < 3.5 && !m.getNavigation().isDone()) m.getNavigation().stop();
     }
 
-    private static void patrol(Unit u, Mob m, ServerLevel lv, long now) {
+    private static void patrol(Unit u, Bot m, ServerLevel lv, long now) {
         if (u.patrol.size() < 2) {
             u.idleHere();
             return;
