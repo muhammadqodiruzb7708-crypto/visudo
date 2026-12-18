@@ -69,7 +69,7 @@ final class Unit {
         stuck.reset();
         lastNav = -100;
         if (k != OrderKind.MINE && k != OrderKind.BUILD) work = null;
-        if (mob != null) {
+        if (bot != null) {
             bot.setTarget(null);
             bot.getNavigation().stop();
         }

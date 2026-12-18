@@ -1,6 +1,5 @@
 accessWidener v2 named
 # ESP and nametags set flags on the client's own copy of an entity (glow outline); the setter is protected in the game.
 accessible method net/minecraft/world/entity/Entity setSharedFlag (IZ)V
-# The army removes the vanilla goals of its own mobs (they would attack the player), so the goal lists must be reachable.
-accessible field net/minecraft/world/entity/Mob goalSelector Lnet/minecraft/world/entity/ai/goal/GoalSelector;
-accessible field net/minecraft/world/entity/Mob targetSelector Lnet/minecraft/world/entity/ai/goal/GoalSelector;
+# An army bot is a player without a network connection: its fake connection needs a channel that reports "open".
+accessible field net/minecraft/network/Connection channel Lio/netty/channel/Channel;
