@@ -12,7 +12,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -105,7 +104,7 @@ final class Worker {
         return new Task(job, mine, cells, block);
     }
 
-    static void tick(Unit u, Mob m, ServerLevel lv, ServerPlayer owner, long now) {
+    static void tick(Unit u, Bot m, ServerLevel lv, ServerPlayer owner, long now) {
         Task t = u.work;
         if (t == null) return;
         int budget = 64;
@@ -154,7 +153,7 @@ final class Worker {
         report(t, now);
     }
 
-    private static void work(Unit u, Task t, Mob m, ServerLevel lv, ServerPlayer owner, BlockPos pos, BlockState st, boolean liquid, long now) {
+    private static void work(Unit u, Task t, Bot m, ServerLevel lv, ServerPlayer owner, BlockPos pos, BlockState st, boolean liquid, long now) {
         if (!inReach(m, pos)) {
             if (t.stand == null) {
                 t.stand = findStand(lv, m, pos, t.job.spec.box());
@@ -238,7 +237,7 @@ final class Worker {
         t.idx++;
     }
 
-    private static void harvest(Mob m, ServerLevel lv, ServerPlayer owner, BlockPos pos, BlockState st, boolean liquid) {
+    private static void harvest(Bot m, ServerLevel lv, ServerPlayer owner, BlockPos pos, BlockState st, boolean liquid) {
         if (liquid) {
             lv.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             return;
@@ -307,7 +306,7 @@ final class Worker {
     }
 
     /** True when the block is in arm's reach and the worker is not standing in (or on) its cell. */
-    static boolean inReach(Mob m, BlockPos p) {
+    static boolean inReach(Bot m, BlockPos p) {
         double cx = p.getX() + 0.5, cy = p.getY() + 0.5, cz = p.getZ() + 0.5;
         double dx = m.getX() - cx, dy = m.getEyeY() - cy, dz = m.getZ() - cz;
         if (dx * dx + dy * dy + dz * dz > 4.2 * 4.2) return false;
@@ -330,13 +329,13 @@ final class Worker {
     }
 
     /** The nearest free spot from where the cell can be reached, outside the cell's own column; null when there is none. */
-    static BlockPos findStand(ServerLevel lv, Mob m, BlockPos cell, dev.visudo.army.Box work) {
+    static BlockPos findStand(ServerLevel lv, Bot m, BlockPos cell, dev.visudo.army.Box work) {
         BlockPos best = pickStand(lv, m, cell, work);
         return best != null ? best : pickStand(lv, m, cell, null);
     }
 
     /** With a box, spots that touch the box (the unit would stand in blocks to be placed or on blocks to be mined) are left out. */
-    private static BlockPos pickStand(ServerLevel lv, Mob m, BlockPos cell, dev.visudo.army.Box avoid) {
+    private static BlockPos pickStand(ServerLevel lv, Bot m, BlockPos cell, dev.visudo.army.Box avoid) {
         BlockPos best = null;
         double bd = Double.MAX_VALUE;
         for (int dy = -2; dy <= 1; dy++) {
