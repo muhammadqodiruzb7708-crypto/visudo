@@ -764,7 +764,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (bot.played() != 6) throw new AssertionError("notebot hit " + bot.played() + " times, expected 6");
             });
 
-            // group 14: army. The units are real mobs of the integrated server. Two soldiers, an archer and two workers are
+            // group 14: army. The units are real (server-side) players. Two soldiers, an archer and two workers are
             // spawned, walk to a spot, kill a spider that stands still, two workers build a 3x3 stone platform from the
             // player's inventory and dig a dirt patch (the drops go to the player). The same is reachable from the web console.
             srv.runCommand("clear @a");
@@ -1000,6 +1000,9 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (ArmyHub.webPort() != -1) throw new AssertionError("the web console is still open after the module was turned off");
             });
             context.waitTicks(5);
+
+            // group 15: what group 14 does not reach (bow, walking mob, follow/guard/patrol, death, off/on, house, assault, wand)
+            ArmyGroup2.run(context, s -> srv.runCommand(s), ar[0], ar[1], ar[2]);
         }
     }
 }
