@@ -291,21 +291,32 @@ final class ArmyGroup2 {
         expect(count(null) == 4, "a unit died in the fight: " + ArmyHub.debugUnits());
     }
 
-    /** The owner walks away (is teleported 18 blocks east): everybody must catch up. */
+    /** The units are sent 16 blocks west, the owner is teleported 20 blocks east of the middle: everybody must come all the way over. */
     private void follow() {
-        tp(ax + 18.5, az + 0.5);
+        double wx = ax - 9.5, wz = az + 0.5;
+        submit("{\"type\":\"order\",\"kind\":\"move\",\"units\":\"all\",\"at\":[" + wx + "," + wz + "]}");
+        int t0 = until(900, () -> near(null, wx, wz, 6.0) == 4);
+        expect(t0 >= 0, "the units did not gather in the west first: " + ArmyHub.debugUnits());
+        tp(ax + 19.5, az + 0.5);
+        context.waitTicks(15); // the client must see the teleport before anything is measured
+        double far0 = client(c -> farthest(c));
         submit("{\"type\":\"order\",\"kind\":\"follow\",\"units\":\"all\"}");
-        int t = until(900, () -> {
-            Minecraft c = Minecraft.getInstance();
-            int n = 0;
-            for (String[] f : rows()) {
-                if (!f[6].equals("true")) continue;
-                if (Math.hypot(Double.parseDouble(f[2]) - c.player.getX(), Double.parseDouble(f[4]) - c.player.getZ()) <= 9) n++;
-            }
-            return n == 4;
-        });
-        log("follow ticks=" + t + " units=" + ArmyHub.debugUnits());
+        int t = until(1500, () -> farthest(Minecraft.getInstance()) <= 7.0);
+        double far1 = client(c -> farthest(c));
+        log("follow gatherTicks=" + t0 + " farthestBefore=" + fmt(far0) + " followTicks=" + t + " farthestAfter=" + fmt(far1));
+        expect(far0 > 20, "the test did not start with the units far away: " + fmt(far0));
         expect(t >= 0, "the units did not follow the owner: " + ArmyHub.debugUnits());
+        expect(count(null) == 4, "a unit was lost on the way: " + ArmyHub.debugUnits());
+    }
+
+    /** The greatest distance between the owner (client side) and a living unit. */
+    private static double farthest(Minecraft c) {
+        double worst = 0;
+        for (String[] f : rows()) {
+            if (!f[6].equals("true")) continue;
+            worst = Math.max(worst, Math.hypot(Double.parseDouble(f[2]) - c.player.getX(), Double.parseDouble(f[4]) - c.player.getZ()));
+        }
+        return worst;
     }
 
     /** Soldiers hold a post; a husk that stands inside the radius must die, and they are back at the post afterwards. */
