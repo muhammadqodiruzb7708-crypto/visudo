@@ -499,6 +499,7 @@ public final class ArmyHub {
         if (owner == null || !(owner.level() instanceof ServerLevel lv)) return;
         ownerX = owner.getX();
         ownerZ = owner.getZ();
+        boolean ownerSleeping = owner.isSleeping();
 
         Cmd c;
         while ((c = queue.poll()) != null) {
@@ -519,6 +520,15 @@ public final class ArmyHub {
             Bot m = u.bot;
             if (m.isDeadOrDying()) continue;
             m.setRemainingFireTicks(0);
+            // Units lie down when the owner sleeps: the game skips the night only when every player sleeps.
+            if (ownerSleeping != m.isSleeping()) {
+                try {
+                    if (ownerSleeping) m.startSleeping(m.blockPosition());
+                    else m.stopSleepInBed(false, true);
+                } catch (RuntimeException ex) {
+                    LOG.warn("Could not change the sleep of {}", u.name, ex);
+                }
+            }
             u.lastX = m.getX();
             u.lastY = m.getY();
             u.lastZ = m.getZ();
