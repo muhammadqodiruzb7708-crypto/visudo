@@ -1,0 +1,300 @@
+[12:43:49] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[12:43:49] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@12eec55c
+[12:43:49] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@12eec55c
+[12:43:49] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-TEXT font loaded
+[12:43:49] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: null
+[12:43:50] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 16 reached during a single frame. New capacity will be 32.
+[12:43:51] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 32 reached during a single frame. New capacity will be 64.
+[12:43:51] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[12:43:51] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 64 reached during a single frame. New capacity will be 128.
+[12:43:59] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-TEXT smooth font loaded: true
+[12:43:59] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-MENU frames=12 compose=14.23 ms present=5.48 ms picture=1278x706
+[12:44:04] [Server thread/INFO] (Minecraft) Summoned new Pig
+[12:44:04] [Server thread/INFO] (Minecraft) Changed the block at -9, -59, 14
+[12:44:08] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-WORLD pig tag: Pig  10/10
+[12:44:09] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 7196ms or 143 ticks behind
+[12:44:16] [Server thread/INFO] (Minecraft) Removed 1 item(s) from player Player0
+[12:44:16] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Suit Up]
+[12:44:16] [Server thread/INFO] (Minecraft) Gave 1 [Iron Chestplate] to Player0
+[12:44:16] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Oak Planks]
+[12:44:16] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Oak Planks]
+[12:44:16] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Suit Up]
+[12:44:16] [Render thread/INFO] (Minecraft) Loaded 21 advancements
+[12:44:19] [Server thread/INFO] (Minecraft) Removed 68 item(s) from player Player0
+[12:44:19] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Stone]
+[12:44:19] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Apple]
+[12:44:19] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Stone]
+[12:44:19] [Render thread/INFO] (Minecraft) Loaded 35 advancements
+[12:44:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Inventar tartiblandi.
+[12:44:21] [Server thread/INFO] (Minecraft) Changing view distance to 3, from 5
+[12:44:21] [Server thread/INFO] (Minecraft) [Not Secure] <Player0> salom, bu visudo sinovi
+[12:44:21] [Render thread/INFO] (Minecraft) [CHAT] <Player0> salom, bu visudo sinovi
+[12:44:23] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PROFILE chat-macros: 0.009 ms | fps-boost: 0.007 ms | stats: 0.003 ms | watermark: 0.001 ms | coordinates: 0.000 ms | jami: 0.020 ms (bir tik = 50 ms)
+[12:44:23] [Server thread/INFO] (Minecraft) Summoned new Pig
+[12:44:23] [Server thread/INFO] (Minecraft) Changing view distance to 5, from 3
+[12:44:25] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-TRACERS lines drawn: 2
+[12:44:26] [Server thread/INFO] (Minecraft) Killed 2 entities
+[12:44:26] [Server thread/INFO] (Minecraft) Could not set the block
+[12:44:26] [Server thread/INFO] (Minecraft) Successfully filled 5 block(s)
+[12:44:26] [Server thread/INFO] (Minecraft) Successfully filled 14 block(s)
+[12:44:26] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Yo'l topildi: 13 qadam.
+[12:44:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Yetib keldim.
+[12:44:30] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-AUTOPILOT outcome=arrived distance=0.5448461886132244 replans=1
+[12:44:30] [Server thread/INFO] (Minecraft) Removed 33 item(s) from player Player0
+[12:44:30] [Server thread/INFO] (Minecraft) Gave 1 [Diamond Sword] to Player0
+[12:44:30] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:44:32] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Monster Hunter]
+[12:44:32] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Monster Hunter]
+[12:44:32] [Render thread/INFO] (Minecraft) Loaded 77 advancements
+[12:44:36] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-KILLAURA hits=3 huskAlive=false
+[12:44:36] [Server thread/INFO] (Minecraft) Removed 1 item(s) from player Player0
+[12:44:36] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Stone Age]
+[12:44:36] [Server thread/INFO] (Minecraft) Gave 64 [Cobblestone] to Player0
+[12:44:36] [Server thread/INFO] (Minecraft) Successfully filled 72 block(s)
+[12:44:36] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Stone Age]
+[12:44:36] [Render thread/INFO] (Minecraft) Loaded 92 advancements
+[12:44:39] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-SCAFFOLD placed=8 walked=9.669915645664677 y=-60.0 (ground -60)
+[12:44:39] [Server thread/INFO] (Minecraft) Removed 56 item(s) from player Player0
+[12:44:39] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Ice Bucket Challenge]
+[12:44:39] [Server thread/INFO] (Minecraft) Gave 16 [Obsidian] to Player0
+[12:44:39] [Server thread/INFO] (Minecraft) Teleported Player0 to 2.500000, -60.000000, 23.500000
+[12:44:39] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Ice Bucket Challenge]
+[12:44:39] [Render thread/INFO] (Minecraft) Loaded 99 advancements
+[12:44:42] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURROUND walls=4
+[12:44:42] [Server thread/INFO] (Minecraft) Changed the block at 3, -60, 23
+[12:44:42] [Server thread/INFO] (Minecraft) Removed 11 item(s) from player Player0
+[12:44:42] [Server thread/INFO] (Minecraft) No entity was found
+[12:44:42] [Server thread/INFO] (Minecraft) Gave 8 [End Crystal] to Player0
+[12:44:42] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 23.500000
+[12:44:44] [Server thread/INFO] (Minecraft) Successfully filled 15 block(s)
+[12:44:44] [Server thread/INFO] (Minecraft) Changed the block at -9, -61, 23
+[12:44:44] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:44:47] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 16 reached during a single frame. New capacity will be 32.
+[12:44:48] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-CRYSTAL places=1 breaks=2 huskAlive=false health 16.333334 -> 15.333334
+[12:44:48] [Server thread/INFO] (Minecraft) Removed 7 item(s) from player Player0
+[12:44:48] [Server thread/INFO] (Minecraft) No entity was found
+[12:44:48] [Server thread/INFO] (Minecraft) No entity was found
+[12:44:48] [Server thread/INFO] (Minecraft) Player0 has reached the goal [Sky's the Limit]
+[12:44:48] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Elytra]
+[12:44:48] [Server thread/INFO] (Minecraft) Gave 8 [Firework Rocket] to Player0
+[12:44:48] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, 20.000000, 23.500000
+[12:44:48] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has reached the goal [Sky's the Limit]
+[12:44:48] [Render thread/INFO] (Minecraft) Loaded 104 advancements
+[12:44:49] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ELYTRA takeoff flying=true y=19.112986152163415
+[12:44:51] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ELYTRA forward dx=36.150000397943224 dy=-8.08810796115722E-10 dz=0.0 speed=1.0000000096170358 steered=65
+[12:44:51] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2000ms or 40 ticks behind
+[12:44:53] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ELYTRA hover moved=3.552713678800501E-14 dy=-1.7763568394002505E-13
+[12:44:53] [Server thread/INFO] (Minecraft) Successfully filled 169 block(s)
+[12:44:57] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ELYTRA wall x=52.77605113380912 wallX=55 gap=2.223948866190881 braked=54 health 15.333334 -> 15.333334
+[12:44:57] [Server thread/INFO] (Minecraft) Successfully filled 169 block(s)
+[12:44:59] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ELYTRA plain rockets=2 dx=54.06765166265864 speed=1.6816547153417578
+[12:44:59] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 23.500000
+[12:44:59] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Air]
+[12:44:59] [Server thread/INFO] (Minecraft) Removed 6 item(s) from player Player0
+[12:45:00] [Server thread/INFO] (Minecraft) No items were found on player Player0
+[12:45:00] [Server thread/INFO] (Minecraft) Gave 1 [Diamond Pickaxe] to Player0
+[12:45:00] [Server thread/INFO] (Minecraft) Gave 64 [Cobblestone] to Player0
+[12:45:00] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 53.500000
+[12:45:02] [Server thread/INFO] (Minecraft) No blocks were filled
+[12:45:02] [Server thread/INFO] (Minecraft) Successfully filled 84 block(s)
+[12:45:02] [Server thread/INFO] (Minecraft) Successfully filled 8 block(s)
+[12:45:02] [Server thread/INFO] (Minecraft) Successfully filled 12 block(s)
+[12:45:02] [Server thread/INFO] (Minecraft) Changed the block at -4, -57, 53
+[12:45:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Yo'l tayyor: 48 blok qo'yildi, 19 blok qazildi.
+[12:45:18] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-HIGHWAY finished=true mismatches=0 placed=48 dug=19 playerX=-3.606717979685348 startX=-12
+[12:45:18] [Server thread/INFO] (Minecraft) Removed 31 item(s) from player Player0
+[12:45:18] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 78.500000
+[12:45:19] [Server thread/INFO] (Minecraft) No blocks were filled
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -10, -61, 77
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -9, -61, 79
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -11, -60, 79
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -10, -60, 79
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -11, -60, 77
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -10, -60, 77
+[12:45:19] [Server thread/INFO] (Minecraft) Changed the block at -9, -60, 79
+[12:45:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] "test": 5 ta nota blok topildi, 5 xil nota kerak. Sozlanyapti...
+[12:45:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Sozlandi, ijro boshlandi.
+[12:45:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Qo'shiq tugadi (6 nota).
+[12:45:25] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-NOTEBOT finished=true played=6 clicks=56 harp=[12, 16, 19] drum=6 bass=3
+[12:45:25] [Server thread/INFO] (Minecraft) No items were found on player Player0
+[12:45:25] [Server thread/INFO] (Minecraft) Killed 8 entities
+[12:45:25] [Server thread/INFO] (Minecraft) Gave 64 [Stone] to Player0
+[12:45:25] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 108.500000
+[12:45:26] [Server thread/INFO] (Minecraft) No blocks were filled
+[12:45:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Veb panel: http://127.0.0.1:8765/#t=AiRHuwcKtTQTfX0w98kWZebG (nusxalandi, brauzerga qo'ying)
+[12:45:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Armiya yoqildi. Birlik yaratish: /visudo army spawn soldier 3 yoki veb panel orqali.
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Soldier_1[local] logged in with entity id 99 at (0.0, 0.0, 0.0)
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Soldier_1 joined the game
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Soldier_2[local] logged in with entity id 100 at (0.0, 0.0, 0.0)
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Soldier_2 joined the game
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Archer_3[local] logged in with entity id 101 at (0.0, 0.0, 0.0)
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Archer_3 joined the game
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Worker_4[local] logged in with entity id 102 at (0.0, 0.0, 0.0)
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Worker_4 joined the game
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Worker_5[local] logged in with entity id 103 at (0.0, 0.0, 0.0)
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Worker_5 joined the game
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Soldier_1 has made the advancement [Suit Up]
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Soldier_2 has made the advancement [Suit Up]
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Worker_4 has made the advancement [Isn't It Iron Pick]
+[12:45:28] [Server thread/INFO] (Minecraft) UFQ_Worker_5 has made the advancement [Isn't It Iron Pick]
+[12:45:31] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY spawned soldiers=2 archers=1 workers=2 port=8765
+[12:45:31] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY players named=5 tab=5 seen=5
+[12:45:32] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2028ms or 40 ticks behind
+[12:45:36] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY move ticks~60 near=2 units=[1,soldier,0.4,-60.0,108.5,move,true,Yurmoqda,-,UFQ_Soldier_1, 2,soldier,0.9,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Soldier_2, 3,archer,-16.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Archer_3, 4,worker,-15.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Worker_4, 5,worker,-14.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Worker_5]
+[12:45:36] [Server thread/INFO] (Minecraft) Summoned new Spider
+[12:45:40] [Server thread/INFO] (Minecraft) UFQ_Soldier_2 has made the advancement [Monster Hunter]
+[12:45:41] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY fight spiderAlive=false units=[1,soldier,3.7,-60.0,116.9,idle,true,Kutmoqda,-,UFQ_Soldier_1, 2,soldier,2.7,-60.0,117.2,idle,true,Kutmoqda,-,UFQ_Soldier_2, 3,archer,-16.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Archer_3, 4,worker,-15.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Worker_4, 5,worker,-14.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Worker_5]
+[12:45:41] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY web state=200 noKey=401 page=200 foreignHost=[HTTP/1.1 403 Forbidden] post=200
+[12:45:41] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY web units=5 owner=true
+[12:45:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Missiya #1: Qurilish: stone (4 ta ish)
+[12:45:44] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Qurilish: stone: tayyor
+[12:45:45] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY build-missions [{"id":1,"title":"Qurilish: stone","status":"done","rounds":0,"jobs":[{"id":"clear#1","n":1,"title":"Joyni tozalash","kind":"mine","role":"worker","status":"done","unit":"","attempts":1,"done":6,"total":6,"note":"","deps":[],"box":[-8,-60,102,-7,-60,104]},{"id":"clear#2","n":2,"title":"Joyni tozalash","kind":"mine","role":"worker","status":"done","unit":"","attempts":1,"done":3,"total":3,"note":"","deps":[],"box":[-6,-60,102,-6,-60,104]},{"id":"build#1","n":3,"title":"Qurish: stone","kind":"build","role":"worker","status":"done","unit":"","attempts":1,"done":6,"total":6,"note":"","deps":["clear#1","clear#2"],"box":[-8,-60,102,-7,-60,104]},{"id":"build#2","n":4,"title":"Qurish: stone","kind":"build","role":"worker","status":"done","unit":"","attempts":1,"done":3,"total":3,"note":"","deps":["clear#1","clear#2"],"box":[-6,-60,102,-6,-60,104]}],"done":4,"count":4,"progress":100}]
+[12:45:45] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY build-log [{"seq":1,"tick":1828,"type":"spawn","mission":0,"text":"2 ta askar yaratildi"},{"seq":2,"tick":1828,"type":"spawn","mission":0,"text":"1 ta o'qchi yaratildi"},{"seq":3,"tick":1828,"type":"spawn","mission":0,"text":"2 ta ishchi yaratildi"},{"seq":4,"tick":2019,"type":"planned","mission":1,"text":"Qurilish: stone: 4 ta ish"},{"seq":5,"tick":2019,"type":"start","mission":1,"text":"clear#1: 5 boshladi"},{"seq":6,"tick":2019,"type":"start","mission":1,"text":"clear#2: 4 boshladi"},{"seq":7,"tick":2020,"type":"done","mission":1,"text":"clear#2: tayyor"},{"seq":8,"tick":2020,"type":"done","mission":1,"text":"clear#1: tayyor"},{"seq":9,"tick":2020,"type":"start","mission":1,"text":"build#1: 5 boshladi"},{"seq":10,"tick":2020,"type":"start","mission":1,"text":"build#2: 4 boshladi"},{"seq":11,"tick":2070,"type":"done","mission":1,"text":"build#2: tayyor"},{"seq":12,"tick":2073,"type":"done","mission":1,"text":"build#1: tayyor"},{"seq":13,"tick":2073,"type":"final","mission":1,"text":"Qurilish: stone: tayyor"}]
+[12:45:45] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY build placed=9 units=[1,soldier,3.7,-60.0,116.9,idle,true,Kutmoqda,-,UFQ_Soldier_1, 2,soldier,2.7,-60.0,117.2,idle,true,Kutmoqda,-,UFQ_Soldier_2, 3,archer,-16.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Archer_3, 4,worker,-9.2,-60.0,103.1,idle,true,Kutmoqda,-,UFQ_Worker_4, 5,worker,-9.3,-60.0,105.0,idle,true,Kutmoqda,-,UFQ_Worker_5]
+[12:45:45] [Server thread/INFO] (Minecraft) Successfully filled 4 block(s)
+[12:45:45] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Missiya #2: Tozalash (2 ta ish)
+[12:45:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Tozalash: tayyor
+[12:45:49] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY mine left=0 dirtInInventory=4 stone=55 cobblestone=0 units=[1,soldier,3.7,-60.0,116.9,idle,true,Kutmoqda,-,UFQ_Soldier_1, 2,soldier,2.7,-60.0,117.2,idle,true,Kutmoqda,-,UFQ_Soldier_2, 3,archer,-16.1,-60.0,108.5,idle,true,Kutmoqda,-,UFQ_Archer_3, 4,worker,-7.0,-60.0,111.9,idle,true,Kutmoqda,-,UFQ_Worker_4, 5,worker,-7.9,-60.0,111.9,idle,true,Kutmoqda,-,UFQ_Worker_5]
+[12:45:49] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY missions done=2
+[12:45:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] 5 ta birlik tarqatildi
+[12:45:50] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2818ms or 56 ticks behind
+[12:45:51] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY disband units=0
+[12:45:52] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY off running=false port=-1
+[12:45:53] [Server thread/INFO] (Minecraft) No entity was found
+[12:45:53] [Server thread/INFO] (Minecraft) The difficulty did not change; it is already set to normal
+[12:45:53] [Server thread/INFO] (Minecraft) Removed 59 item(s) from player Player0
+[12:45:53] [Server thread/INFO] (Minecraft) Gave 128 [Stone] to Player0
+[12:45:53] [Server thread/INFO] (Minecraft) Gave 64 [Cobblestone] to Player0
+[12:45:53] [Server thread/INFO] (Minecraft) Gave 64 [Oak Planks] to Player0
+[12:45:53] [Server thread/INFO] (Minecraft) Applied effect Resistance to Player0
+[12:45:53] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 108.500000
+[12:45:53] [Server thread/INFO] (Minecraft) Successfully filled 9 block(s)
+[12:45:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Veb panel: http://127.0.0.1:8765/#t=JxdaBWnX-7JkUNgoszGJ2rAA (nusxalandi, brauzerga qo'ying)
+[12:45:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Armiya yoqildi. Birlik yaratish: /visudo army spawn soldier 3 yoki veb panel orqali.
+[12:45:55] [Server thread/INFO] (Minecraft) UFQ_Archer_6[local] logged in with entity id 125 at (0.0, 0.0, 0.0)
+[12:45:55] [Server thread/INFO] (Minecraft) UFQ_Archer_6 joined the game
+[12:45:55] [Server thread/INFO] (Minecraft) UFQ_Archer_7[local] logged in with entity id 126 at (0.0, 0.0, 0.0)
+[12:45:55] [Server thread/INFO] (Minecraft) UFQ_Archer_7 joined the game
+[12:45:57] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:46:00] [Server thread/INFO] (Minecraft) UFQ_Archer_7 has made the advancement [Take Aim]
+[12:46:09] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 4414ms or 88 ticks behind
+[12:46:27] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2431ms or 48 ticks behind
+[12:46:30] [Server thread/INFO] (Minecraft) UFQ_Archer_7 has made the advancement [Monster Hunter]
+[12:46:31] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 32 reached during a single frame. New capacity will be 64.
+[12:46:31] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 archer huskBefore=1 killedAfterTicks=530 archersAlive=2
+[12:46:31] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 archer OK
+[12:46:31] [Server thread/INFO] (Minecraft) No entity was found
+[12:46:31] [Server thread/INFO] (Minecraft) UFQ_Soldier_8[local] logged in with entity id 215 at (0.0, 0.0, 0.0)
+[12:46:31] [Server thread/INFO] (Minecraft) UFQ_Soldier_8 joined the game
+[12:46:31] [Server thread/INFO] (Minecraft) UFQ_Soldier_9[local] logged in with entity id 216 at (0.0, 0.0, 0.0)
+[12:46:31] [Server thread/INFO] (Minecraft) UFQ_Soldier_9 joined the game
+[12:46:31] [Server thread/INFO] (Minecraft) UFQ_Soldier_8 has made the advancement [Suit Up]
+[12:46:31] [Server thread/INFO] (Minecraft) UFQ_Soldier_9 has made the advancement [Suit Up]
+[12:46:34] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:46:39] [Server thread/INFO] (Minecraft) UFQ_Archer_6 has made the advancement [Take Aim]
+[12:46:42] [Server thread/INFO] (Minecraft) UFQ_Archer_6 has made the advancement [Monster Hunter]
+[12:46:43] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 walkingMob huskBefore=1 killedAfterTicks=130 alive=4
+[12:46:43] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 walkingMob OK
+[12:46:43] [Server thread/INFO] (Minecraft) Killed 4 entities
+[12:46:46] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 4286ms or 85 ticks behind
+[12:46:46] [Server thread/INFO] (Minecraft) Teleported Player0 to 7.500000, -60.000000, 108.500000
+[12:46:52] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 follow gatherTicks=60 farthestBefore=27.3 followTicks=90 farthestAfter=5.6
+[12:46:52] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 follow OK
+[12:46:52] [Server thread/INFO] (Minecraft) No entity was found
+[12:46:52] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:46:58] [Server thread/INFO] (Minecraft) UFQ_Soldier_8 has made the advancement [Monster Hunter]
+[12:46:58] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 guard huskBefore=1 killedAfter=80 backAtPostAfter=0
+[12:46:58] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 guard OK
+[12:46:58] [Server thread/INFO] (Minecraft) Killed 2 entities
+[12:47:04] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 3009ms or 60 ticks behind
+[12:47:04] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 patrol ticks=110 masks={8=3, 9=3}
+[12:47:04] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 patrol OK
+[12:47:04] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:04] [Server thread/INFO] (Minecraft) UFQ_Archer_7 was killed
+[12:47:04] [Server thread/INFO] (Minecraft) Killed UFQ_Archer_7
+[12:47:04] [Render thread/INFO] (Minecraft) [System] [CHAT] UFQ_Archer_7 was killed
+[12:47:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] UFQ_Archer_7 halok bo'ldi
+[12:47:10] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 death victim=UFQ_Archer_7 units 4->3 tab 4->3 ticks=40
+[12:47:10] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 death OK
+[12:47:10] [Server thread/INFO] (Minecraft) Killed 6 entities
+[12:47:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Veb panel: http://127.0.0.1:8765/#t=Pmnd03QtVRApX2Zf4_2vPWGl (nusxalandi, brauzerga qo'ying)
+[12:47:12] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Armiya yoqildi. Birlik yaratish: /visudo army spawn soldier 3 yoki veb panel orqali.
+[12:47:12] [Server thread/INFO] (Minecraft) UFQ_Archer_6[local] logged in with entity id 261 at (0.0, 0.0, 0.0)
+[12:47:12] [Server thread/INFO] (Minecraft) UFQ_Archer_6 joined the game
+[12:47:12] [Server thread/INFO] (Minecraft) UFQ_Soldier_8[local] logged in with entity id 262 at (0.0, 0.0, 0.0)
+[12:47:12] [Server thread/INFO] (Minecraft) UFQ_Soldier_8 joined the game
+[12:47:12] [Server thread/INFO] (Minecraft) UFQ_Soldier_9[local] logged in with entity id 263 at (0.0, 0.0, 0.0)
+[12:47:12] [Server thread/INFO] (Minecraft) UFQ_Soldier_9 joined the game
+[12:47:13] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 offOn units=3 tabWhileOff=0 running=false rejoinTicks=10 worstShift=0.0 soldiers=2 archers=1 web=8765
+[12:47:13] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 offOn OK
+[12:47:13] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:13] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 108.500000
+[12:47:13] [Server thread/INFO] (Minecraft) UFQ_Worker_10[local] logged in with entity id 267 at (0.0, 0.0, 0.0)
+[12:47:13] [Server thread/INFO] (Minecraft) UFQ_Worker_10 joined the game
+[12:47:13] [Server thread/INFO] (Minecraft) UFQ_Worker_11[local] logged in with entity id 268 at (0.0, 0.0, 0.0)
+[12:47:13] [Server thread/INFO] (Minecraft) UFQ_Worker_11 joined the game
+[12:47:13] [Server thread/INFO] (Minecraft) UFQ_Worker_10 has made the advancement [Isn't It Iron Pick]
+[12:47:13] [Server thread/INFO] (Minecraft) UFQ_Worker_11 has made the advancement [Isn't It Iron Pick]
+[12:47:15] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Missiya #1: Uy qurish (8 ta ish)
+[12:47:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Uy qurish: tayyor
+[12:47:21] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2552ms or 51 ticks behind
+[12:47:22] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 house ticks=110 floor=9/9 walls=8/8 roof=9/9 mission=done
+[12:47:22] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 house OK
+[12:47:22] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:23] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:47:23] [Server thread/INFO] (Minecraft) Summoned new Husk
+[12:47:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Missiya #2: Hujum (3 ta ish)
+[12:47:29] [Server thread/INFO] (Minecraft) UFQ_Soldier_9 has made the advancement [Monster Hunter]
+[12:47:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Hujum: tayyor
+[12:47:34] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 assault huskBefore=2 killedAfter=110 arrivedAfter=20 mission=done alive=5
+[12:47:34] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 assault OK
+[12:47:34] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Missiya #3: Qo'riqlash posti (2 ta ish)
+[12:47:40] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 3238ms or 64 ticks behind
+[12:47:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] Qo'riqlash posti: tayyor
+[12:47:42] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 guardPost ticks=120 mission=done units=[6,archer,-0.5,-60.0,105.3,idle,true,Kutmoqda,-,UFQ_Archer_6, 8,soldier,-2.5,-60.0,110.7,idle,true,Kutmoqda,-,UFQ_Soldier_8, 9,soldier,-0.1,-60.0,111.2,idle,true,Kutmoqda,-,UFQ_Soldier_9, 10,worker,-17.8,-60.0,103.3,idle,true,Kutmoqda,-,UFQ_Worker_10, 11,worker,-16.8,-60.0,105.2,idle,true,Kutmoqda,-,UFQ_Worker_11]
+[12:47:42] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 guardPost OK
+[12:47:42] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:42] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 108.500000
+[12:47:42] [Server thread/INFO] (Minecraft) Gave 1 [Stick] to Player0
+[12:47:42] [Render thread/INFO] (Minecraft) Loaded 112 advancements
+[12:47:49] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 wand slot=4 screenFree=true units=5 selected clear=0 air=5 unitClick=4 airAgain=5 walkTicks=40 near=5
+[12:47:49] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 wand OK
+[12:47:49] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:49] [Server thread/INFO] (Minecraft) Set the time to 13000
+[12:47:49] [Server thread/INFO] (Minecraft) Gamerule advance_time is now set to: true
+[12:47:49] [Server thread/INFO] (Minecraft) Gamerule players_sleeping_percentage is currently set to: 100
+[12:47:49] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:49] [Server thread/INFO] (Minecraft) Changed the block at -10, -60, 108
+[12:47:49] [Server thread/INFO] (Minecraft) Changed the block at -9, -60, 108
+[12:47:49] [Server thread/INFO] (Minecraft) Teleported Player0 to -11.500000, -60.000000, 108.500000
+[12:47:51] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Sweet Dreams]
+[12:47:51] [Render thread/INFO] (Minecraft) [System] [CHAT] Respawn point set
+[12:47:51] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Sweet Dreams]
+[12:47:51] [Render thread/INFO] (Minecraft) Loaded 112 advancements
+[12:47:58] [Server thread/INFO] (Minecraft) Set the time to 1000
+[12:47:58] [Server thread/INFO] (Minecraft) Gamerule advance_time is now set to: false
+[12:47:58] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 sleep units=5 ownerInBed=true awakeAfterTicks=80
+[12:47:58] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 sleep OK
+[12:47:58] [Server thread/INFO] (Minecraft) No entity was found
+[12:47:58] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 SUMMARY archer=ok | walkingMob=ok | follow=ok | guard=ok | patrol=ok | death=ok | offOn=ok | house=ok | assault=ok | guardPost=ok | wand=ok | sleep=ok
+[12:47:58] [Render thread/INFO] (Minecraft) [System] [CHAT] [visudo] 5 ta birlik tarqatildi
+[12:47:59] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 3886ms or 77 ticks behind
+[12:48:01] [Server thread/INFO] (Minecraft) Removed every effect from Player0
+[12:48:01] [Server thread/INFO] (Minecraft) Player0 lost connection: Disconnected
+[12:48:01] [Server thread/INFO] (Minecraft) Player0 left the game
+[12:48:01] [Server thread/INFO] (Minecraft) Stopping singleplayer server as player logged out
+[12:48:01] [Server thread/INFO] (Minecraft) Stopping server
+[12:48:01] [Server thread/INFO] (Minecraft) Saving players
+[12:48:01] [Server thread/INFO] (Minecraft) Saving worlds
+[12:48:01] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[12:48:01] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[12:48:01] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[12:48:01] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (New World): All chunks are saved
+[12:48:01] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[12:48:01] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[12:48:01] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[12:48:02] [Render thread/ERROR] (Minecraft) ########## GL ERROR ##########
+[12:48:02] [Render thread/ERROR] (Minecraft) @ Render
+[12:48:02] [Render thread/ERROR] (Minecraft) 65547: X11: Standard cursor shape unavailable
+[12:48:02] [Render thread/INFO] (Minecraft) Stopping!
