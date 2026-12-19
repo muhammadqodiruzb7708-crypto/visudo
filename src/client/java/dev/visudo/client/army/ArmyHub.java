@@ -526,6 +526,10 @@ public final class ArmyHub {
                 // the game counts sleepers only when told to (the owner's own bed did it before the units lay down)
                 if (m.level() instanceof ServerLevel sl) sl.updateSleepingPlayerList();
             }
+            u.lastX = m.getX();
+            u.lastY = m.getY();
+            u.lastZ = m.getZ();
+            u.lastLevel = m.level() instanceof ServerLevel sl ? sl : lv;
             boolean want = selected.contains(u.id);
             if (want != u.glow) {
                 m.setGlowingTag(want);
