@@ -500,6 +500,7 @@ public final class ArmyHub {
         ownerX = owner.getX();
         ownerZ = owner.getZ();
         boolean ownerSleeping = owner.isSleeping();
+        boolean ownerDeep = ownerSleeping && owner.isSleepingLongEnough();
         if (ownerSleeping && tick % 100 == 0) {
             StringBuilder sb = new StringBuilder("sleep: owner long=" + owner.isSleepingLongEnough() + " players=" + lv.players().size() + " units(sleeping/long):");
             for (Unit u : units.values()) if (u.bot != null) sb.append(' ').append(u.bot.isSleeping()).append('/').append(u.bot.isSleepingLongEnough());
@@ -526,10 +527,11 @@ public final class ArmyHub {
             if (m.isDeadOrDying()) continue;
             m.setRemainingFireTicks(0);
             // Units count as asleep while the owner sleeps: the game skips the night only when every player sleeps.
-            if (m.mirrorsSleep() != ownerSleeping) {
-                m.mirrorSleep(ownerSleeping);
+            if (m.mirrorsSleep() != ownerSleeping || m.mirrorsDeep() != (ownerSleeping && ownerDeep)) {
+                boolean changed = m.mirrorsSleep() != ownerSleeping;
+                m.mirrorSleep(ownerSleeping, ownerDeep);
                 // the game counts sleepers only when told to (the owner's own bed did it before the units lay down)
-                if (m.level() instanceof ServerLevel sl) sl.updateSleepingPlayerList();
+                if (changed && m.level() instanceof ServerLevel sl) sl.updateSleepingPlayerList();
             }
             u.lastX = m.getX();
             u.lastY = m.getY();

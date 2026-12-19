@@ -38,6 +38,7 @@ final class Bot extends ServerPlayer {
     private final Looker looker = new Looker();
 
     private boolean mirrorSleep;
+    private boolean mirrorDeep;
     private LivingEntity target;
     private double wantX, wantY, wantZ;
     private int wantTicks;
@@ -92,13 +93,24 @@ final class Bot extends ServerPlayer {
         return mirrorSleep;
     }
 
-    void mirrorSleep(boolean on) {
-        mirrorSleep = on;
+    boolean mirrorsDeep() {
+        return mirrorDeep;
+    }
+
+    /** The unit sleeps (deeply, once the owner's sleep counted as long enough) exactly while its owner does. */
+    void mirrorSleep(boolean asleep, boolean deep) {
+        mirrorSleep = asleep;
+        mirrorDeep = asleep && deep;
     }
 
     @Override
     public boolean isSleeping() {
         return mirrorSleep || super.isSleeping();
+    }
+
+    @Override
+    public boolean isSleepingLongEnough() {
+        return mirrorSleep ? mirrorDeep : super.isSleepingLongEnough();
     }
 
     /** Units never hurt each other: an arrow that hits a friend in the line of fire does nothing. */
