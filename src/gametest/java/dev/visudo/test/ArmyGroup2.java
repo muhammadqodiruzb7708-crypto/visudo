@@ -206,6 +206,17 @@ final class ArmyGroup2 {
         return state().getAsJsonArray("selected").size();
     }
 
+    /** Turns the owner's view (client side) towards a point. */
+    private void lookAt(double x, double y, double z) {
+        context.runOnClient(c -> {
+            Vec3 eye = c.player.getEyePosition();
+            double dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
+            c.player.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
+            c.player.setXRot((float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz))));
+        });
+        context.waitTicks(3);
+    }
+
     private void rightClick() {
         context.getInput().pressMouse(1);
         context.waitTicks(10);
@@ -239,6 +250,7 @@ final class ArmyGroup2 {
         phase("assault", this::assault);
         phase("guardPost", this::guardPost);
         phase("wand", this::wand);
+        phase("sleep", this::sleep);
 
         String summary = String.join(" | ", results);
         System.out.println("VISUDO-ARMY2 SUMMARY " + summary);
@@ -565,5 +577,26 @@ final class ArmyGroup2 {
         expect(s2 == units - 1, "the click on a unit left " + s2 + " selected, expected " + (units - 1));
         expect(s3 == units, "the second air click selected " + s3 + " of " + units);
         expect(t >= 0, "the ground click did not send the units: " + ArmyHub.debugUnits());
+    }
+    /** The owner goes to bed at night: the units must not stop the game from skipping the night. */
+    private void sleep() {
+        int bx = ax + 2;
+        cmd.accept("time set 13000");
+        cmd.accept("kill @e[type=!minecraft:player]");
+        cmd.accept("setblock " + bx + " " + ay + " " + az + " minecraft:red_bed[facing=east,part=foot]");
+        cmd.accept("setblock " + (bx + 1) + " " + ay + " " + az + " minecraft:red_bed[facing=east,part=head]");
+        tp(ax + 0.5, az + 0.5);
+        context.runOnClient(c -> c.player.getInventory().setSelectedSlot(8)); // an empty hand: the wand must not take the click
+        context.waitTicks(15);
+        int units = count(null);
+        lookAt(bx + 0.5, ay + 0.5, az + 0.5);
+        rightClick();
+        context.waitTicks(20);
+        boolean inBed = client(c -> c.player.isSleeping());
+        int t = until(900, () -> !Minecraft.getInstance().player.isSleeping());
+        cmd.accept("time set day");
+        log("sleep units=" + units + " ownerInBed=" + inBed + " awakeAfterTicks=" + t);
+        expect(inBed, "the owner did not get into the bed");
+        expect(t >= 0, "the night was not skipped: the owner is still in bed after 900 ticks");
     }
 }

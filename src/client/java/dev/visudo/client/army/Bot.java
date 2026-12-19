@@ -189,7 +189,7 @@ final class Bot extends ServerPlayer {
         xxa = 0.0f;
         zza = 0.0f;
         setJumping(false);
-        if (isDeadOrDying()) return;
+        if (isDeadOrDying() || isSleeping()) return;
         if (tickCount % 100 == 1) supply();
         if (target != null && (!target.isAlive() || target.level() != lv)) target = null;
         if (target != null) {
