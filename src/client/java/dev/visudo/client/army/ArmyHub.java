@@ -161,6 +161,25 @@ public final class ArmyHub {
         return running;
     }
 
+    /**
+     * Hides the "joined the game" and advancement messages of the units from the owner's chat (they would fill it up).
+     * Deaths and everything else stay. Only messages whose first argument is a unit's name are touched.
+     */
+    public static boolean allowChat(net.minecraft.network.chat.Component message, boolean overlay) {
+        if (overlay || !running || !ArmyModule.quiet()) return true;
+        if (message.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc) {
+            String k = tc.getKey();
+            if (k.startsWith("multiplayer.player.joined") || k.equals("multiplayer.player.left") || k.startsWith("chat.type.advancement.")) {
+                Object[] a = tc.getArgs();
+                if (a.length > 0) {
+                    String who = a[0] instanceof net.minecraft.network.chat.Component c ? c.getString() : String.valueOf(a[0]);
+                    if (who.startsWith("UFQ_")) return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Starts the army for the world the player is in. Returns an error message, or null when it started. */
     public static String start(Minecraft mc) {
         MinecraftServer s = mc.getSingleplayerServer();
@@ -549,13 +568,9 @@ public final class ArmyHub {
     /** Makes sure {@code u.bot} is a player that is in the game. Returns false when the unit is not available this tick. */
     private static boolean link(MinecraftServer srv, Unit u, ServerLevel lv) {
         Bot m = u.bot;
-        if (m != null && m.isRemoved()) {
-            u.bot = null; // it left the game for some other reason: join again below
-            unlinkJob(u);
-            m = null;
-        }
-        if (m != null) {
-            if (m.isDeadOrDying() && ++u.deadTicks >= 40) {
+        // A dead player is "removed" as an entity after a second but is still in the player list: check death first.
+        if (m != null && m.isDeadOrDying()) {
+            if (++u.deadTicks >= 40) {
                 say(u.name + " halok bo'ldi");
                 logEvent("lost", 0, u.name + " halok bo'ldi");
                 unlinkJob(u);
@@ -570,11 +585,25 @@ public final class ArmyHub {
             }
             return true;
         }
+        if (m != null && m.isRemoved()) {
+            u.bot = null; // it left the game for some other reason: join again below
+            unlinkJob(u);
+            m = null;
+        }
+        if (m != null) return true;
         if (u.missingTicks < 0) return false;
         if (tick - u.lastLookup < 20 || joinsLeft <= 0) return false;
         u.lastLookup = tick;
         joinsLeft--;
         ServerPlayer same = srv.getPlayerList().getPlayerByName(u.name);
+        if (same instanceof Bot ghost && ghost.isRemoved()) {
+            try {
+                ghost.leave(); // a left-over of a bot that is gone as an entity but still listed
+            } catch (RuntimeException ex) {
+                LOG.warn("Could not remove the left-over bot {}", u.name, ex);
+            }
+            same = srv.getPlayerList().getPlayerByName(u.name);
+        }
         try {
             if (same instanceof Bot b && !b.isRemoved()) {
                 u.bot = b;

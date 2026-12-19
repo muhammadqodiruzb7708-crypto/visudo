@@ -171,6 +171,7 @@ public class VisudoClient implements ClientModInitializer {
         });
         dev.visudo.client.army.ArmyHub.install();
         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.army.Wand::tick);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register(dev.visudo.client.army.ArmyHub::allowChat);
         Modules.onChange(VisudoClient::saveConfig);
         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.modules.FreecamModule::beforeTick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
