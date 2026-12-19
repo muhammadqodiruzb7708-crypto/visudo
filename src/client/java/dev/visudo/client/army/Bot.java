@@ -78,7 +78,19 @@ final class Bot extends ServerPlayer {
     /** Leaves the game (saving the bot like any player). */
     void leave() {
         stopUsingIfNeeded();
-        if (level() instanceof ServerLevel lv && !isRemoved()) lv.getServer().getPlayerList().remove(this);
+        // A bot that died is "removed" as an entity after a second but stays in the player list until somebody takes it
+        // out, so ask the list, not isRemoved().
+        if (level() instanceof ServerLevel lv) {
+            net.minecraft.server.players.PlayerList list = lv.getServer().getPlayerList();
+            if (list.getPlayers().contains(this)) list.remove(this);
+        }
+    }
+
+    /** Units never hurt each other: an arrow that hits a friend in the line of fire does nothing. */
+    @Override
+    public boolean hurtServer(ServerLevel level, net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (source.getEntity() instanceof Bot) return false;
+        return super.hurtServer(level, source, amount);
     }
 
     private void kit() {

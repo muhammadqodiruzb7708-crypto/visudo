@@ -314,10 +314,13 @@ final class ArmyGroup2 {
         // the archers go far away so only the soldiers can be the ones who fight here
         submit("{\"type\":\"order\",\"kind\":\"move\",\"units\":\"role:archer\",\"at\":[" + (ax - 10.5) + "," + (az + 0.5) + "]}");
         summon("husk", gx + 4, gz, true);
+        context.waitTicks(5);
+        int before = client(c -> alive(EntityType.HUSK, gx + 4, gz, 6));
         submit("{\"type\":\"order\",\"kind\":\"guard\",\"units\":\"role:soldier\",\"at\":[" + gx + "," + gz + "],\"radius\":8}");
         int t = until(1100, () -> alive(EntityType.HUSK, gx + 4, gz, 6) == 0);
         int t2 = until(400, () -> near("soldier", gx, gz, 5.5) == 2);
-        log("guard killedAfter=" + t + " backAtPostAfter=" + t2 + " units=" + ArmyHub.debugUnits());
+        log("guard huskBefore=" + before + " killedAfter=" + t + " backAtPostAfter=" + t2);
+        expect(before == 1, "the husk was not there to begin with");
         expect(t >= 0, "the guards did not kill the husk in their post");
         expect(t2 >= 0, "the guards are not at their post: " + ArmyHub.debugUnits());
     }

@@ -21,6 +21,7 @@ public final class ArmyModule extends Module {
     private final IntSetting port = add(new IntSetting("port", "Veb panel porti (band bo'lsa keyingisi olinadi).", 8765, 1024, 65000));
     private final BoolSetting lan = add(new BoolSetting("lan", "Panelni tarmoqdagi boshqa qurilmalarga (telefon) ham ochadi. Kalit baribir kerak.", false));
     private final ChoiceSetting wand = add(new ChoiceSetting("wand", "Buyruq tayoqchasi: qo'lda tutib o'ng tugma bilan boshqarasiz.", "stick", "stick", "blaze_rod", "bone", "feather", "off"));
+    private final BoolSetting quiet = add(new BoolSetting("quiet", "Birliklarning o'yinga kirish va yutuq xabarlarini chatdan yashiradi.", true));
     private final IntSetting maxUnits = add(new IntSetting("max-units", "Eng ko'p birlik soni.", 24, 1, 64));
     private final ChoiceSetting supply = add(new ChoiceSetting("supply", "Qurilish materiali: inventardan olinadi yoki cheksiz.", "inventory", "inventory", "unlimited"));
 
@@ -50,6 +51,10 @@ public final class ArmyModule extends Module {
 
     public static String wandName() {
         return instance == null ? "stick" : instance.wand.get();
+    }
+
+    public static boolean quiet() {
+        return instance == null || instance.quiet.get();
     }
 
     public static int maxUnits() {
