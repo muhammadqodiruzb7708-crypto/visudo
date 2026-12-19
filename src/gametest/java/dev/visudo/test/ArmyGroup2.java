@@ -582,10 +582,8 @@ final class ArmyGroup2 {
     private void sleep() {
         int bx = ax + 2;
         cmd.accept("time set 13000");
-        cmd.accept("gamerule playersSleepingPercentage");
+        cmd.accept("gamerule advance_time true"); // the test world has time frozen; the night skip needs it running
         cmd.accept("gamerule players_sleeping_percentage");
-        cmd.accept("gamerule doDaylightCycle");
-        cmd.accept("gamerule advance_time");
         cmd.accept("kill @e[type=!minecraft:player]");
         cmd.accept("setblock " + bx + " " + ay + " " + az + " minecraft:red_bed[facing=east,part=foot]");
         cmd.accept("setblock " + (bx + 1) + " " + ay + " " + az + " minecraft:red_bed[facing=east,part=head]");
@@ -599,6 +597,7 @@ final class ArmyGroup2 {
         boolean inBed = client(c -> c.player.isSleeping());
         int t = until(500, () -> !Minecraft.getInstance().player.isSleeping());
         cmd.accept("time set day");
+        cmd.accept("gamerule advance_time false");
         log("sleep units=" + units + " ownerInBed=" + inBed + " awakeAfterTicks=" + t);
         expect(inBed, "the owner did not get into the bed");
         expect(t >= 0, "the night was not skipped: the owner is still in bed after 500 ticks");
