@@ -523,8 +523,13 @@ public final class ArmyHub {
             // Units lie down when the owner sleeps: the game skips the night only when every player sleeps.
             if (ownerSleeping != m.isSleeping()) {
                 try {
-                    if (ownerSleeping) m.startSleeping(m.blockPosition());
-                    else m.stopSleepInBed(false, true);
+                    if (ownerSleeping) {
+                        m.startSleeping(m.blockPosition());
+                        // the game counts sleepers only when told to (the owner's own bed did it before the units lay down)
+                        if (m.level() instanceof ServerLevel sl) sl.updateSleepingPlayerList();
+                    } else {
+                        m.stopSleepInBed(false, true);
+                    }
                 } catch (RuntimeException ex) {
                     LOG.warn("Could not change the sleep of {}", u.name, ex);
                 }
