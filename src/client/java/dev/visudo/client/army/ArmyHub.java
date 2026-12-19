@@ -501,11 +501,6 @@ public final class ArmyHub {
         ownerZ = owner.getZ();
         boolean ownerSleeping = owner.isSleeping();
         boolean ownerDeep = ownerSleeping && owner.isSleepingLongEnough();
-        if (ownerSleeping && tick % 100 == 0) {
-            StringBuilder sb = new StringBuilder("sleep: owner long=" + owner.isSleepingLongEnough() + " players=" + lv.players().size() + " units(sleeping/long):");
-            for (Unit u : units.values()) if (u.bot != null) sb.append(' ').append(u.bot.isSleeping()).append('/').append(u.bot.isSleepingLongEnough());
-            LOG.info(sb.toString());
-        }
 
         Cmd c;
         while ((c = queue.poll()) != null) {
