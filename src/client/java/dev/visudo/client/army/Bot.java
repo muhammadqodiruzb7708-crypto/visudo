@@ -37,6 +37,7 @@ final class Bot extends ServerPlayer {
     private final Mover mover = new Mover();
     private final Looker looker = new Looker();
 
+    private boolean mirrorSleep;
     private LivingEntity target;
     private double wantX, wantY, wantZ;
     private int wantTicks;
@@ -84,6 +85,20 @@ final class Bot extends ServerPlayer {
             net.minecraft.server.players.PlayerList list = lv.getServer().getPlayerList();
             if (list.getPlayers().contains(this)) list.remove(this);
         }
+    }
+
+    /** True while the unit counts as asleep because its owner sleeps (it has no bed of its own). */
+    boolean mirrorsSleep() {
+        return mirrorSleep;
+    }
+
+    void mirrorSleep(boolean on) {
+        mirrorSleep = on;
+    }
+
+    @Override
+    public boolean isSleeping() {
+        return mirrorSleep || super.isSleeping();
     }
 
     /** Units never hurt each other: an arrow that hits a friend in the line of fire does nothing. */

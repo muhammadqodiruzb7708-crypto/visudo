@@ -520,24 +520,12 @@ public final class ArmyHub {
             Bot m = u.bot;
             if (m.isDeadOrDying()) continue;
             m.setRemainingFireTicks(0);
-            // Units lie down when the owner sleeps: the game skips the night only when every player sleeps.
-            if (ownerSleeping != m.isSleeping()) {
-                try {
-                    if (ownerSleeping) {
-                        m.startSleeping(m.blockPosition());
-                        // the game counts sleepers only when told to (the owner's own bed did it before the units lay down)
-                        if (m.level() instanceof ServerLevel sl) sl.updateSleepingPlayerList();
-                    } else {
-                        m.stopSleepInBed(false, true);
-                    }
-                } catch (RuntimeException ex) {
-                    LOG.warn("Could not change the sleep of {}", u.name, ex);
-                }
+            // Units count as asleep while the owner sleeps: the game skips the night only when every player sleeps.
+            if (m.mirrorsSleep() != ownerSleeping) {
+                m.mirrorSleep(ownerSleeping);
+                // the game counts sleepers only when told to (the owner's own bed did it before the units lay down)
+                if (m.level() instanceof ServerLevel sl) sl.updateSleepingPlayerList();
             }
-            u.lastX = m.getX();
-            u.lastY = m.getY();
-            u.lastZ = m.getZ();
-            u.lastLevel = m.level() instanceof ServerLevel sl ? sl : lv;
             boolean want = selected.contains(u.id);
             if (want != u.glow) {
                 m.setGlowingTag(want);
