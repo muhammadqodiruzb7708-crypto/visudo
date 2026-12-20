@@ -27,6 +27,11 @@ public final class ArmyApi implements MiniHttp.Handler {
         /** The map as JSON text, or null when the caller already has version {@code known} (or there is no map yet). */
         String map(int known);
 
+        /** Like {@link #map(int)}, for a page that also tells how many block names it knows and which world epoch it has. */
+        default String map(int known, int pal, int epoch) {
+            return map(known);
+        }
+
         /** Runs a command. Returns a short message; throws IllegalArgumentException with a user message when refused. */
         String submit(JsonObject command);
     }
@@ -80,6 +85,14 @@ public final class ArmyApi implements MiniHttp.Handler {
         return failures.size() > 20;
     }
 
+    private static int intParam(MiniHttp.Request r, String name, int fallback) {
+        try {
+            return Integer.parseInt(r.query().getOrDefault(name, Integer.toString(fallback)));
+        } catch (NumberFormatException ignored) {
+            return fallback; // treated as "nothing known yet"
+        }
+    }
+
     private static String type(String path) {
         if (path.endsWith(".html")) return "text/html; charset=utf-8";
         if (path.endsWith(".css")) return "text/css; charset=utf-8";
@@ -117,13 +130,8 @@ public final class ArmyApi implements MiniHttp.Handler {
                     return secure(MiniHttp.Response.json(200, backend.state()));
                 case "/api/map": {
                     if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
-                    int known = -1;
-                    try {
-                        known = Integer.parseInt(r.query().getOrDefault("v", "-1"));
-                    } catch (NumberFormatException ignored) {
-                        // treated as "nothing known yet"
-                    }
-                    String map = backend.map(known);
+                    int known = intParam(r, "v", -1), pal = Math.max(0, intParam(r, "p", 0)), epoch = intParam(r, "e", 0);
+                    String map = backend.map(known, pal, epoch);
                     return map == null ? secure(MiniHttp.Response.empty(204)) : secure(MiniHttp.Response.json(200, map));
                 }
                 case "/api/command": {

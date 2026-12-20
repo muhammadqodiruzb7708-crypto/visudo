@@ -28,7 +28,11 @@ public sealed interface Cmd {
         }
     }
 
-    record Spawn(Role role, int count) implements Cmd {
+    /** New units. With {@code survive} they start with empty hands and play the survival ladder towards {@code goal}. */
+    record Spawn(Role role, int count, boolean survive, Survival.Goal goal) implements Cmd {
+        public Spawn(Role role, int count) {
+            this(role, count, false, Survival.Goal.AUTO);
+        }
     }
 
     /** An order for units. {@code hasY} is false when the height is unknown (the game then takes the ground level). */
@@ -62,7 +66,8 @@ public sealed interface Cmd {
             case "spawn": {
                 Role r = Role.parse(str(o, "role"));
                 if (r == null) throw new IllegalArgumentException("noma'lum rol");
-                return new Spawn(r, clamp(num(o, "count", 1), 1, 16));
+                boolean survive = o.has("survive") && o.get("survive").isJsonPrimitive() && o.get("survive").getAsBoolean();
+                return new Spawn(r, clamp(num(o, "count", 1), 1, 16), survive, Survival.Goal.parse(str(o, "goal")));
             }
             case "order": {
                 OrderKind k = OrderKind.parse(str(o, "kind"));
@@ -72,7 +77,7 @@ public sealed interface Cmd {
                 boolean needsPoint = k == OrderKind.MOVE || k == OrderKind.ATTACK_MOVE || k == OrderKind.GUARD;
                 if (needsPoint && at == null) throw new IllegalArgumentException("nuqta kerak: \"at\": [x, z] yoki [x, y, z]");
                 if (at != null && !lim.near(at[0], at[2])) throw new IllegalArgumentException("nuqta juda uzoqda");
-                String target = str(o, "target");
+                String target = k == OrderKind.SURVIVE ? Survival.Goal.parse(str(o, "goal")).key : str(o, "target");
                 if (k == OrderKind.ATTACK && (target == null || target.isBlank())) throw new IllegalArgumentException("nishon kerak");
                 List<double[]> pts = new ArrayList<>();
                 if (k == OrderKind.PATROL) {

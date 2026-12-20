@@ -6,7 +6,8 @@ import java.util.Locale;
 public enum OrderKind {
     IDLE("idle", "Kutmoqda"), MOVE("move", "Yurmoqda"), ATTACK_MOVE("attack_move", "Hujum bilan yurmoqda"),
     ATTACK("attack", "Hujum qilmoqda"), GUARD("guard", "Qo'riqlamoqda"), FOLLOW("follow", "Ergashmoqda"),
-    PATROL("patrol", "Patrul"), MINE("mine", "Qazimoqda"), BUILD("build", "Qurmoqda");
+    PATROL("patrol", "Patrul"), MINE("mine", "Qazimoqda"), BUILD("build", "Qurmoqda"),
+    SURVIVE("survive", "Survival");
 
     public final String key;
     public final String title;

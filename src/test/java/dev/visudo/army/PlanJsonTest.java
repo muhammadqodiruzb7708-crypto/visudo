@@ -143,6 +143,23 @@ public class PlanJsonTest {
     }
 
     @Test
+    public void survivalCommandsParse() {
+        Cmd.Spawn s = (Cmd.Spawn) Cmd.parse(json("{\"type\":\"spawn\",\"role\":\"worker\",\"count\":3,\"survive\":true,\"goal\":\"iron\"}"), LIM);
+        assertTrue(s.survive());
+        assertEquals(Survival.Goal.IRON, s.goal());
+        assertEquals(3, s.count());
+        Cmd.Spawn plain = (Cmd.Spawn) Cmd.parse(json("{\"type\":\"spawn\",\"role\":\"soldier\",\"count\":2}"), LIM);
+        assertFalse(plain.survive());
+
+        Cmd.Give g = (Cmd.Give) Cmd.parse(json("{\"type\":\"order\",\"kind\":\"survive\",\"units\":[\"3\"],\"goal\":\"wood\"}"), LIM);
+        assertEquals(OrderKind.SURVIVE, g.kind());
+        assertEquals("wood", g.target());
+        assertFalse(g.hasPoint());
+        Cmd.Give auto = (Cmd.Give) Cmd.parse(json("{\"type\":\"order\",\"kind\":\"survive\",\"units\":\"all\"}"), LIM);
+        assertEquals("auto", auto.target());
+    }
+
+    @Test
     public void commandsParseFromJson() {
         Cmd c = Cmd.parse(json("{\"type\":\"spawn\",\"role\":\"archer\",\"count\":99}"), LIM);
         assertEquals(new Cmd.Spawn(Role.ARCHER, 16), c);
