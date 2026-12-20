@@ -14,6 +14,8 @@ import dev.visudo.client.modules.KillAuraModule;
 import dev.visudo.client.modules.ScaffoldModule;
 import dev.visudo.client.modules.SurroundModule;
 import dev.visudo.client.modules.ProfilerModule;
+import dev.visudo.client.modules.EspModule;
+import dev.visudo.client.modules.NametagsModule;
 import dev.visudo.client.modules.TracersModule;
 import dev.visudo.core.DoubleSetting;
 import dev.visudo.core.IntSetting;
@@ -210,6 +212,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
             });
             singleplayer.getServer().runCommand("summon minecraft:pig " + (at[0] + 4) + " " + at[1] + " " + (at[2] + 3) + " {NoAI:1b,PersistenceRequired:1b}");
             singleplayer.getServer().runCommand("setblock " + (at[0] + 1) + " " + (at[1] + 1) + " " + at[2] + " minecraft:dirt");
+            singleplayer.getServer().runCommand("setblock " + (at[0] - 9) + " " + (at[1] + 2) + " " + (at[2] - 9) + " minecraft:diamond_ore");
             context.waitTicks(20);
             context.runOnClient(client -> {
                 Waypoints.shared().add("uy", at[0] + 14, at[1], at[2] + 8, "overworld");
@@ -218,19 +221,23 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 ((BoolSetting) Modules.get("stats").setting("clock")).set(true);
                 for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner", "stats", "keystrokes"}) enable(n);
             });
+            singleplayer.getServer().runCommand("tp @a " + (at[0] + 0.5) + " " + at[1] + " " + (at[2] + 0.5) + " facing " + (at[0] + 4) + " " + at[1] + " " + (at[2] + 3));
             context.waitTicks(40);
             context.takeScreenshot("06-hud");
             context.runOnClient(client -> {
                 for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner", "stats", "keystrokes"}) stillOn(n);
                 boolean seen = false;
                 for (Entity e : client.level.getEntities(client.player, new AABB(client.player.blockPosition()).inflate(16))) {
-                    if (e.getType() != EntityType.PIG) continue;
-                    seen = true;
-                    if (!e.isCurrentlyGlowing()) throw new AssertionError("esp: the pig does not glow");
-                    if (!e.hasCustomName()) throw new AssertionError("nametags: the pig has no name tag");
-                    System.out.println("VISUDO-WORLD pig tag: " + e.getCustomName().getString());
+                    if (e.getType() == EntityType.PIG) seen = true;
                 }
                 if (!seen) throw new AssertionError("the test pig is not on the client");
+                int frames = ((EspModule) Modules.get("esp")).shown(), tags = ((NametagsModule) Modules.get("nametags")).shown();
+                System.out.println("VISUDO-WORLD esp frames: " + frames + ", name tags: " + tags);
+                if (frames < 1) throw new AssertionError("esp drew no frame around the test pig");
+                if (tags < 1) throw new AssertionError("nametags wrote no tag above the test pig");
+                var oreRows = ((dev.visudo.client.modules.OreFinderModule) Modules.get("ore-finder")).rows(client.player.getX(), client.player.getY(), client.player.getZ(), client.player.getYRot());
+                System.out.println("VISUDO-WORLD ore rows: " + oreRows);
+                if (oreRows.stream().noneMatch(r -> r.label().startsWith("Olmos"))) throw new AssertionError("ore-finder did not find the diamond ore 9 blocks away: " + oreRows);
                 enable("nuker");
             });
             context.waitTicks(150);
@@ -239,11 +246,7 @@ public class VisudoClientGameTest implements FabricClientGameTest {
                 if (!client.level.getBlockState(new BlockPos(at[0] + 1, at[1] + 1, at[2])).isAir()) throw new AssertionError("nuker did not dig the dirt block");
                 disable("nuker");
                 for (String n : new String[] {"coordinates", "esp", "nametags", "waypoints", "ore-finder", "vein-miner", "stats", "keystrokes"}) disable(n);
-                for (Entity e : client.level.getEntities(client.player, new AABB(client.player.blockPosition()).inflate(16))) {
-                    if (e.getType() != EntityType.PIG) continue;
-                    if (e.isCurrentlyGlowing()) throw new AssertionError("esp did not clean up");
-                    if (e.hasCustomName()) throw new AssertionError("nametags did not clean up");
-                }
+                if (((EspModule) Modules.get("esp")).shown() != 0 || ((NametagsModule) Modules.get("nametags")).shown() != 0) throw new AssertionError("esp/nametags did not clean up");
                 Waypoints.shared().clear();
             });
 
