@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>visudo · Armiya</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -17,7 +18,7 @@
         </defs>
         <ellipse cx="16" cy="17" rx="14" ry="5" fill="none" stroke="#7468ff" stroke-width="2" transform="rotate(-18 16 17)"/>
         <circle cx="16" cy="16" r="8" fill="url(#pg)"/>
-        <path d="M5 21c4 3 17 0 22-7" fill="none" stroke="#b9b3ff" stroke-width="2" stroke-linecap="round" transform="rotate(-0 16 16)"/>
+        <path d="M5 21c4 3 17 0 22-7" fill="none" stroke="#b9b3ff" stroke-width="2" stroke-linecap="round"/>
       </svg>
       <div class="brand-text"><b>visudo</b><span>Armiya boshqaruvi</span></div>
     </div>
@@ -25,23 +26,53 @@
       <span class="chip" id="chipConn"><i class="dot"></i><span id="connText">ulanmoqda</span></span>
       <span class="chip" id="chipUnits">0 birlik</span>
       <span class="chip hide-sm" id="chipMissions">0 missiya</span>
+      <span class="chip hide-sm" id="chipMap">xarita 0</span>
       <span class="chip hide-sm" id="chipOwner">—</span>
     </div>
   </header>
 
   <main class="stage">
-    <section class="map-wrap" aria-label="Xarita">
-      <canvas id="map" tabindex="0" aria-label="Jang xaritasi. Birliklar ro'yxati xaritaning matnli ko'rinishi."></canvas>
+    <section class="map-wrap" id="mapWrap" aria-label="3D xarita">
+      <canvas id="map" tabindex="0" aria-label="3D jang xaritasi. Birliklar ro'yxati xaritaning matnli ko'rinishi."></canvas>
+      <canvas id="labels" aria-hidden="true"></canvas>
       <div class="banner" id="banner" hidden></div>
       <div class="hint" id="hint" hidden></div>
+      <div class="nogl" id="nogl" hidden>
+        <b>3D xarita ishlamadi</b>
+        <span>Brauzeringiz WebGL'ni qo'llamayapti. Boshqaruv o'ng paneldan ishlaydi, lekin xarita ko'rinmaydi.</span>
+      </div>
+
+      <div class="selcard" id="selCard" hidden></div>
 
       <div class="map-tools" aria-label="Xarita asboblari">
         <button class="icon" id="zoomIn" aria-label="Yaqinlashtirish" title="Yaqinlashtirish (+)">+</button>
         <button class="icon" id="zoomOut" aria-label="Uzoqlashtirish" title="Uzoqlashtirish (−)">−</button>
-        <button class="icon" id="center" aria-label="Menga qaytish" title="Menga qaytish (C)">
+        <button class="icon" id="rotL" aria-label="Chapga burish" title="Chapga burish (Q)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>
+        </button>
+        <button class="icon" id="rotR" aria-label="O'ngga burish" title="O'ngga burish (E)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v4h-4"/></svg>
+        </button>
+        <button class="icon" id="tilt" aria-label="Qiyalikni almashtirish" title="Tepadan / yonidan (T)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17 12 7l9 10M6 17h12"/></svg>
+        </button>
+        <button class="icon" id="center" aria-label="Tanlanganga yoki menga qaytish" title="Markazlash (C yoki bo'sh joy)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
         </button>
+        <button class="icon tog" id="togNames" aria-pressed="true" aria-label="Ismlarni ko'rsatish" title="Ismlar (N)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M12 7v11M8 18h8"/></svg>
+        </button>
+        <button class="icon tog" id="togFog" aria-pressed="true" aria-label="Noma'lum joylarni qoraytirish" title="Tuman (H)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h12M8 13h12M4 17h10"/></svg>
+        </button>
       </div>
+
+      <div class="mini" id="miniBox" aria-label="Mini xarita">
+        <canvas id="mini" width="160" height="160"></canvas>
+        <span class="mini-cap" id="miniCap"></span>
+      </div>
+
+      <div class="groups" id="groups" aria-label="Guruhlar"></div>
 
       <div class="dock" role="toolbar" aria-label="Buyruqlar">
         <button class="cmd" data-mode="move" title="Yurish (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span>Yur</span></button>
@@ -49,13 +80,15 @@
         <button class="cmd" data-mode="guard" title="Qo'riqlash (G)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/></svg><span>Qo'riq</span></button>
         <button class="cmd" data-act="follow" title="Menga ergashsin (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M17 11l4 4-4 4"/></svg><span>Ergash</span></button>
         <button class="cmd" data-mode="patrol" title="Patrul (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Patrul</span></button>
+        <button class="cmd" data-act="survive" title="Survival: o'zi yog'och, asbob, tosh va temir topadi (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9M12 13c-4 0-6-2-6-6 4 0 6 2 6 6zM12 15c4 0 6-2 6-6-4 0-6 2-6 6z"/></svg><span>Survival</span></button>
         <button class="cmd stop" data-act="stop" title="To'xtat (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>To'xta</span></button>
       </div>
     </section>
 
     <aside class="side" aria-label="Boshqaruv paneli">
       <div class="tabs" role="tablist" aria-label="Bo'limlar">
-        <button role="tab" id="tab-units" aria-controls="pane-units" aria-selected="true" data-tab="units">Birliklar</button>
+        <button role="tab" id="tab-units" aria-controls="pane-units" aria-selected="true" data-tab="units">Birlik</button>
+        <button role="tab" id="tab-surv" aria-controls="pane-surv" aria-selected="false" tabindex="-1" data-tab="surv">Survival</button>
         <button role="tab" id="tab-mission" aria-controls="pane-mission" aria-selected="false" tabindex="-1" data-tab="mission">Missiya</button>
         <button role="tab" id="tab-ai" aria-controls="pane-ai" aria-selected="false" tabindex="-1" data-tab="ai">AI</button>
         <button role="tab" id="tab-log" aria-controls="pane-log" aria-selected="false" tabindex="-1" data-tab="log">Jurnal</button>
@@ -68,6 +101,7 @@
             <button class="pill" data-select="role:soldier">Askarlar</button>
             <button class="pill" data-select="role:archer">O'qchilar</button>
             <button class="pill" data-select="role:worker">Ishchilar</button>
+            <button class="pill" data-select="idle">Bo'shlar</button>
             <button class="pill ghost" data-select="none">Bekor</button>
           </div>
         </div>
@@ -79,12 +113,41 @@
             <button class="spawn" data-spawn="worker"><i class="sh dia"></i>Ishchi</button>
             <label class="count"><span class="sr">Soni</span><input type="number" id="spawnCount" min="1" max="16" value="1" inputmode="numeric"></label>
           </div>
+          <label class="check"><input type="checkbox" id="spawnSurv" checked><span>Qo'li bo'sh boshlasin (survival)</span></label>
         </div>
         <ul class="units" id="unitList" aria-label="Birliklar ro'yxati"></ul>
         <p class="empty" id="unitsEmpty">Hali birlik yo'q. Yuqoridan yarating.</p>
         <div class="group">
           <button class="danger" id="disband">Tanlanganlarni tarqatish</button>
         </div>
+      </section>
+
+      <section class="pane" id="pane-surv" role="tabpanel" aria-labelledby="tab-surv" hidden>
+        <div class="group">
+          <p class="muted">Survival birliklar bo'sh qo'l bilan boshlaydi: daraxt kesadi, ish stoli, asbob, tosh, o'choq va temir zirh yasaydi, keyin dunyoni kezib xaritani kengaytiradi.</p>
+        </div>
+        <div class="group">
+          <div class="label">Maqsad</div>
+          <div class="seg" role="radiogroup" aria-label="Survival maqsadi" id="goalSeg">
+            <button role="radio" aria-checked="true" data-goal="auto">Avto</button>
+            <button role="radio" aria-checked="false" data-goal="wood">Yog'och</button>
+            <button role="radio" aria-checked="false" data-goal="stone">Tosh</button>
+            <button role="radio" aria-checked="false" data-goal="iron">Temir</button>
+            <button role="radio" aria-checked="false" data-goal="explore">Kashf</button>
+          </div>
+        </div>
+        <div class="group">
+          <button class="primary" id="survGo">Tanlanganlarga survival buyrug'i</button>
+        </div>
+        <h3 class="sub">Jamoa yaratish</h3>
+        <div class="group">
+          <label class="field"><span>Ishchilar</span><input type="number" id="tWorkers" min="0" max="16" value="2"></label>
+          <label class="field"><span>Askarlar</span><input type="number" id="tSoldiers" min="0" max="16" value="1"></label>
+          <label class="field"><span>O'qchilar</span><input type="number" id="tArchers" min="0" max="16" value="1"></label>
+          <button class="primary" id="teamGo">Jamoani survivalga tushirish</button>
+        </div>
+        <h3 class="sub">Tanlangan birlik</h3>
+        <div id="survInfo"><p class="empty">Birlik tanlang.</p></div>
       </section>
 
       <section class="pane" id="pane-mission" role="tabpanel" aria-labelledby="tab-mission" hidden>
@@ -118,7 +181,7 @@
         </div>
         <div class="group" id="blockGroup">
           <label class="field"><span>Blok</span><input id="mBlock" list="blocks" value="stone" autocomplete="off" spellcheck="false"></label>
-          <datalist id="blocks"><option value="stone"><option value="cobblestone"><option value="stone_bricks"><option value="oak_planks"><option value="spruce_planks"><option value="bricks"><option value="glass"><option value="dirt"><option value="sandstone"><option value="deepslate_bricks"></datalist>
+          <datalist id="blocks"><option value="stone"><option value="cobblestone"><option value="stone_bricks"><option value="oak_planks"><option value="spruce_planks"><option value="bricks"><option value="glass"><option value="dirt"><option value="sand"></datalist>
           <label class="field" id="shapeField"><span>Shakl</span>
             <select id="mShape"><option value="solid">To'liq</option><option value="hollow">Bo'sh quti</option><option value="walls">Devorlar</option><option value="floor">Pol</option><option value="roof">Tom</option></select>
           </label>
@@ -162,6 +225,10 @@
   </main>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 </div>
+<script src="/tex.js"></script>
+<script src="/gl.js"></script>
+<script src="/ents.js"></script>
 <script src="/app.js"></script>
+<script src="/map3d.js"></script>
 </body>
 </html>
