@@ -41,6 +41,51 @@ public final class Projection {
         return edge(cx, -cy, w, h, mx, my, true);
     }
 
+    /** A box on the screen: its outline in pixels and how far in front of the camera it is. */
+    public record Rect(double x0, double y0, double x1, double y1, double depth) {
+        public double width() {
+            return x1 - x0;
+        }
+
+        public double height() {
+            return y1 - y0;
+        }
+    }
+
+    /**
+     * The outline on the screen of an upright box (an entity's hit box): all eight corners are projected and the
+     * smallest rectangle around them is returned. Unlike {@link #project} nothing is slid onto the edge: the result may
+     * reach past the screen, and null means the box is behind the camera (or too close to draw sensibly).
+     *
+     * @param dx     box bottom centre minus camera, east (+x)
+     * @param dy     box bottom minus camera, up
+     * @param dz     box bottom centre minus camera, south (+z)
+     * @param halfW  half of the box width (it is as deep as it is wide)
+     * @param height box height
+     */
+    public static Rect rect(double dx, double dy, double dz, double halfW, double height, double yaw, double pitch, double fov, double w, double h) {
+        double ya = Math.toRadians(yaw), pi = Math.toRadians(pitch);
+        double fx = -Math.sin(ya) * Math.cos(pi), fy = -Math.sin(pi), fz = Math.cos(ya) * Math.cos(pi);
+        double rx = -Math.cos(ya), rz = -Math.sin(ya);
+        double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+        double tanV = Math.tan(Math.toRadians(Math.max(1, Math.min(170, fov))) / 2), tanH = tanV * (w / h);
+        double centre = (dx) * fx + (dy + height / 2) * fy + (dz) * fz;
+        if (centre < 0.3) return null;
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            double ex = dx + ((i & 1) == 0 ? -halfW : halfW);
+            double ey = dy + ((i & 2) == 0 ? 0 : height);
+            double ez = dz + ((i & 4) == 0 ? -halfW : halfW);
+            double cx = ex * rx + ez * rz, cy = ex * ux + ey * uy + ez * uz, cz = Math.max(0.05, ex * fx + ey * fy + ez * fz);
+            double sx = (0.5 + cx / (cz * tanH) * 0.5) * w, sy = (0.5 - cy / (cz * tanV) * 0.5) * h;
+            if (sx < minX) minX = sx;
+            if (sx > maxX) maxX = sx;
+            if (sy < minY) minY = sy;
+            if (sy > maxY) maxY = sy;
+        }
+        return new Rect(minX, minY, maxX, maxY, centre);
+    }
+
     private static Point edge(double dirX, double dirY, double w, double h, double mx, double my, boolean behind) {
         if (Math.abs(dirX) < 1e-9 && Math.abs(dirY) < 1e-9) dirY = 1; // straight behind: point down
         double tx = Math.abs(dirX) < 1e-9 ? Double.MAX_VALUE : (w / 2 - mx) / Math.abs(dirX);

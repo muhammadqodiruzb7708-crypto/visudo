@@ -81,4 +81,29 @@ public class ProjectionTest {
             assertFalse(Double.isNaN(a.x()) || Double.isNaN(a.y()));
         }
     }
+
+    @Test
+    public void boxAheadIsCentredAndShrinksWithDistance() {
+        Projection.Rect near = Projection.rect(0, -0.9, 5, 0.3, 1.8, 0, 0, 70, W, H);
+        Projection.Rect far = Projection.rect(0, -0.9, 20, 0.3, 1.8, 0, 0, 70, W, H);
+        assertNotNull(near);
+        assertNotNull(far);
+        assertEquals(W / 2, (near.x0() + near.x1()) / 2, 1e-6);
+        assertEquals(H / 2, (near.y0() + near.y1()) / 2, 1e-6);
+        assertTrue(near.width() > 0 && near.height() > near.width());
+        assertTrue("four times farther is about four times smaller", Math.abs(near.height() / far.height() - 4) < 0.2);
+    }
+
+    @Test
+    public void boxBehindTheCameraIsNull() {
+        assertNull(Projection.rect(0, 0, -10, 0.3, 1.8, 0, 0, 70, W, H));
+        assertNull(Projection.rect(0, 0, 0.1, 0.3, 1.8, 0, 0, 70, W, H));
+    }
+
+    @Test
+    public void boxOnTheRightIsOnTheRight() {
+        Projection.Rect r = Projection.rect(-4, -0.9, 10, 0.3, 1.8, 0, 0, 70, W, H); // facing south, west is on the right
+        assertNotNull(r);
+        assertTrue(r.x0() > W / 2);
+    }
 }

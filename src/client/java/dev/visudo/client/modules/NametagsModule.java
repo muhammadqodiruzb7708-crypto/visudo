@@ -1,82 +1,66 @@
 package dev.visudo.client.modules;
 
+import dev.visudo.client.gui.View;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.core.Category;
 import dev.visudo.core.DoubleSetting;
+import dev.visudo.core.IntSetting;
 import dev.visudo.core.Module;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.phys.AABB;
 
 /**
- * Puts a name tag with the creature's name and health above every mob. The tag is set on your own copy of the entity
- * only; nothing is sent to the server, and the tags this module made are removed when it is switched off. Mobs that
- * already have a name keep it.
+ * Writes the name, health and distance above creatures on the screen. It is a picture laid over the game (see
+ * {@code Overlay}); the creatures themselves are not renamed, so it works at any distance the game has them loaded and
+ * nothing is left behind when it is switched off.
  */
 public final class NametagsModule extends Module {
+    private final BoolSetting players = add(new BoolSetting("players", "O'yinchilar nomini yozadi.", true));
+    private final BoolSetting hostile = add(new BoolSetting("hostile", "Dushman maxluqlar nomini yozadi.", true));
+    private final BoolSetting passive = add(new BoolSetting("passive", "Tinch hayvonlar nomini yozadi.", true));
     private final BoolSetting health = add(new BoolSetting("health", "Nom yonida joni (hp) ham yoziladi.", true));
-    private final DoubleSetting range = add(new DoubleSetting("range", "Eng uzoq masofa (blok).", 32, 8, 64));
-    /** Entity id to the text this module gave it. */
-    private final Map<Integer, String> mine = new HashMap<>();
-    private ClientLevel lastLevel;
+    private final BoolSetting distance = add(new BoolSetting("distance", "Nom yonida masofani (m) ham yozadi.", true));
+    private final DoubleSetting range = add(new DoubleSetting("range", "Eng uzoq masofa (blok).", 96, 8, 256));
+    private final IntSetting count = add(new IntSetting("count", "Eng yaqin nechta nishonga yoziladi (kamroq = tezroq).", 16, 1, 40));
+    private int shown;
 
     public NametagsModule() {
-        super("nametags", "Maxluqlar tepasida nomi va jonini ko'rsatadi.", Category.RENDER);
+        super("nametags", "Maxluqlar tepasida nomi, joni va masofasini ko'rsatadi (uzoqdan ham).", Category.RENDER);
     }
 
-    @Override
-    protected void onTick() {
-        Minecraft mc = Minecraft.getInstance();
-        LocalPlayer p = mc.player;
-        ClientLevel level = mc.level;
-        if (p == null || level == null) return;
-        if (level != lastLevel) {
-            mine.clear();
-            lastLevel = level;
-        }
-        double r = range.get();
-        java.util.Set<Integer> now = new java.util.HashSet<>();
-        for (Entity e : level.getEntities(p, new AABB(p.getX() - r, p.getY() - r, p.getZ() - r, p.getX() + r, p.getY() + r, p.getZ() + r))) {
-            if (!(e instanceof Mob mob) || !mob.isAlive() || mob.distanceToSqr(p) > r * r) continue;
-            boolean ours = mine.containsKey(mob.getId());
-            if (mob.hasCustomName() && !ours) continue;
-            String text = mob.getType().getDescription().getString();
-            if (health.get()) text += "  " + Math.round(mob.getHealth()) + "/" + Math.round(mob.getMaxHealth());
-            now.add(mob.getId());
-            if (!text.equals(mine.get(mob.getId()))) {
-                mob.setCustomName(Component.literal(text));
-                mine.put(mob.getId(), text);
-            }
-            mob.setCustomNameVisible(true);
-        }
-        for (Iterator<Integer> it = mine.keySet().iterator(); it.hasNext(); ) {
-            int id = it.next();
-            if (now.contains(id)) continue;
-            clear(level.getEntity(id));
-            it.remove();
-        }
+    public boolean wants(int kind) {
+        return switch (kind) {
+            case View.PLAYER, View.ALLY -> players.get();
+            case View.HOSTILE -> hostile.get();
+            case View.PASSIVE -> passive.get();
+            default -> false;
+        };
     }
 
-    private static void clear(Entity e) {
-        if (e == null) return;
-        e.setCustomName(null);
-        e.setCustomNameVisible(false);
+    public boolean health() {
+        return health.get();
+    }
+
+    public boolean distance() {
+        return distance.get();
+    }
+
+    public double range() {
+        return range.get();
+    }
+
+    public int count() {
+        return count.get();
+    }
+
+    public int shown() {
+        return shown;
+    }
+
+    public void shown(int n) {
+        shown = n;
     }
 
     @Override
     protected void onDisable() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null && mc.level == lastLevel) {
-            for (int id : mine.keySet()) clear(mc.level.getEntity(id));
-        }
-        mine.clear();
-        lastLevel = null;
+        shown = 0;
     }
 }
