@@ -52,8 +52,9 @@ final class SurvivalGroup {
 
     /** Runs the group and returns its one-line summary; the caller fails the test when it holds "=FAIL". */
     static String run(ClientGameTestContext context, Consumer<String> cmd, int ax, int ay, int az) {
-        ReflDump.next();
-        return new SurvivalGroup(context, cmd, ax, ay, az).all();
+        String result = new SurvivalGroup(context, cmd, ax, ay, az).all();
+        ReflDump.last();
+        return result;
     }
 
     // ---- plumbing ----

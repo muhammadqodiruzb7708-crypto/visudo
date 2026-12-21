@@ -96,4 +96,22 @@ final class ReflDump {
         refl("net.minecraft.world.entity.projectile.windcharge.WindCharge", null, null, "explode|getKnockbackMultiplier|.*[Kk]nockback.*");
         refl("net.minecraft.world.entity.LivingEntity", null, null, "calculateEntityAnimation|jumpFromGround|getJumpPower|.*[Ee]ffect.*|hasEffect");
     }
+
+    /** Third dump, kept short because the CI log keeps only its last lines: permissions, block-state queries, chunks, biome colours. */
+    static void last() {
+        String perm = ".*[Pp]ermission.*|hasPermission.*|isOp|.*[Oo]perator.*|getOps";
+        refl("net.minecraft.commands.CommandSourceStack", null, null, perm);
+        refl("net.minecraft.commands.Commands", null, ".*[Pp]erm.*|LEVEL.*", perm);
+        refl("net.minecraft.server.level.ServerPlayer", null, null, perm);
+        refl("net.minecraft.world.entity.Entity", null, null, perm);
+        refl("net.minecraft.server.players.PlayerList", null, null, perm + "|.*[Oo]p.*");
+        refl("net.minecraft.server.permissions.Permissions", null, "COMMANDS.*|.*GAMEMASTER.*|.*ADMIN.*", null);
+        refl("net.minecraft.server.permissions.PermissionSet", null, null, "hasPermission|.*[Ll]evel.*");
+        refl("net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase", null, null,
+            "isSolidRender|canOcclude|isAir|isFaceSturdy|getRenderShape|getLightEmission|isCollisionShapeFullBlock|getFluidState|getValues|getBlock|isRedstoneConductor|isViewBlocking|getLightBlock|getMapColor");
+        refl("net.minecraft.world.level.chunk.ChunkAccess", null, null, "getSection|getSectionIndex|getMinY|getHeight|getMaxY|getSections|getHighestFilledSectionIndex|getHeight");
+        refl("net.minecraft.world.level.biome.Biome", null, null, "get.*Color.*|getSpecialEffects");
+        refl("net.minecraft.client.Minecraft", null, null, "getResourceManager|getSingleplayerServer|getConnection|isLocalServer|getCurrentServer");
+        refl("net.minecraft.server.packs.resources.ResourceManager", null, null, "getResource");
+    }
 }
