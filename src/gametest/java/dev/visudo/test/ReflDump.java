@@ -56,4 +56,44 @@ final class ReflDump {
         refl("net.minecraft.world.entity.player.Inventory", null, null, "getSelectedItem|setSelectedSlot|getSelectedSlot|add|getItem|setItem|selectSlot|removeItem|clearContent|getContainerSize|setSelectedItem");
         refl("net.minecraft.world.entity.player.Input", ".*", null, null);
     }
+
+    /** Second dump: permission checks, block-state queries, spear/mace/shield items, resource access (for the server part and the new modules). */
+    static void next() {
+        String perm = ".*[Pp]ermission.*|hasPermission.*|.*[Ii]sOp.*|isOp|.*[Oo]perator.*|getOps";
+        refl("net.minecraft.commands.CommandSourceStack", null, null, perm + "|getPlayer.*|isPlayer|getEntity");
+        refl("net.minecraft.commands.Commands", null, ".*[Pp]erm.*|LEVEL.*", perm + "|literal|argument");
+        refl("net.minecraft.server.level.ServerPlayer", null, null, perm + "|createCommandSourceStack|sendSystemMessage|displayClientMessage");
+        refl("net.minecraft.world.entity.player.Player", null, null, perm + "|sendSystemMessage|displayClientMessage|disableShield|blockUsingItem|attack|stabAttack|.*[Ss]pear.*|.*[Kk]inetic.*|.*[Pp]iercing.*");
+        refl("net.minecraft.server.players.PlayerList", null, null, perm + "|getOps|isOp");
+        refl("net.minecraft.server.MinecraftServer", null, null, "isSingleplayer.*|isDedicatedServer|isSingleplayerOwner|getPlayerList|getWorldPath|isDedicated.*");
+        for (String n : new String[] {"Permissions", "PermissionSet", "Permission", "PermissionLevel", "LevelBasedPermissionSet", "PermissionCheck"}) {
+            refl("net.minecraft.server.permissions." + n, null, ".*", ".*");
+        }
+        refl("net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase", null, null,
+            "isSolidRender|canOcclude|isAir|isFaceSturdy|getRenderShape|propagatesSkylightDown|getLightEmission|isCollisionShapeFullBlock|getFluidState|isSolid|getCollisionShape|"
+                + "getValues|getBlock|is|isRedstoneConductor|isViewBlocking|getLightBlock|isSuffocating|hasBlockEntity");
+        refl("net.minecraft.world.level.block.state.StateHolder", null, null, "getValues|getValue|hasProperty|toString|setValue");
+        refl("net.minecraft.world.level.chunk.LevelChunk", null, null, "getSection.*|getHighestSectionPosition|getMinY|getMaxY|getHeight|getSectionsCount|getSections|getHeightmapPos|getFluidState|getBlockState");
+        refl("net.minecraft.world.level.chunk.ChunkAccess", null, null, "getSection.*|getHighestSectionPosition|getMinY|getMaxY|getHeight|getSectionsCount|getSections|getHeightmapPos|getHeight");
+        refl("net.minecraft.client.Minecraft", null, null, "getResourceManager|getSingleplayerServer|getConnection|isLocalServer|getCurrentServer|startAttack|startUseItem|getTextureManager");
+        refl("net.minecraft.server.packs.resources.ResourceManager", null, null, ".*");
+        refl("net.minecraft.server.packs.resources.Resource", null, null, ".*");
+        refl("net.minecraft.world.item.Items", null, ".*SPEAR.*|MACE|WIND_CHARGE|SHIELD|.*_AXE|BOW|CROSSBOW|TRIDENT|MILK_BUCKET", null);
+        refl("net.minecraft.tags.ItemTags", null, ".*SPEAR.*|AXES|SWORDS|PICKAXES|SHOVELS|HOES|.*ENCHANTABLE.*", null);
+        refl("net.minecraft.tags.BlockTags", null, ".*ORES.*|.*MINEABLE.*|NEEDS.*|LEAVES|LOGS|CLIMBABLE|.*WATER.*", null);
+        refl("net.minecraft.core.component.DataComponents", null, ".*KINETIC.*|.*PIERCING.*|.*ATTACK_RANGE.*|.*WEAPON.*|.*BLOCKS_ATTACKS.*|.*USE_EFFECTS.*|.*SWING.*", null);
+        refl("net.minecraft.world.item.KineticWeapon", null, null, ".*");
+        refl("net.minecraft.world.item.component.KineticWeapon", null, null, ".*");
+        refl("net.minecraft.world.item.component.PiercingWeapon", null, null, ".*");
+        refl("net.minecraft.world.item.component.AttackRange", null, null, ".*");
+        refl("net.minecraft.world.item.component.BlocksAttacks", null, null, ".*");
+        refl("net.minecraft.world.item.MaceItem", null, null, ".*");
+        refl("net.minecraft.world.item.ItemStack", null, null, "get|getOrDefault|has|is|getItem|isDamaged|getDamageValue|getMaxDamage|getUseDuration|.*[Ss]pear.*|.*[Kk]inetic.*|.*[Pp]iercing.*|.*[Aa]ttack.*|.*[Ss]tab.*|.*[Ll]unge.*|.*[Bb]lock.*");
+        refl("net.minecraft.world.entity.LivingEntity", null, null, "isBlocking|getUseItem|isUsingItem|startUsingItem|releaseUsingItem|stopUsingItem|getUseItemRemainingTicks|.*[Ss]hield.*|.*[Ss]pear.*|.*[Kk]inetic.*|.*[Pp]iercing.*|.*[Ss]tab.*|.*[Ll]unge.*|swing|getItemBySlot|.*[Ff]all.*|getKnownMovement");
+        refl("net.minecraft.world.entity.Entity", null, "fallDistance", ".*[Ff]all.*|getKnownMovement|getDeltaMovement|.*[Ll]ungeR.*");
+        refl("net.minecraft.client.multiplayer.MultiPlayerGameMode", null, null, "attack|stab.*|.*[Pp]ierc.*|useItem.*|releaseUsingItem|.*[Aa]ttack.*|startDestroyBlock|continueDestroyBlock|ensureHasSentCarriedItem");
+        refl("net.minecraft.world.item.enchantment.Enchantments", null, ".*LUNGE.*|.*DENSITY.*|.*BREACH.*|.*WIND_BURST.*", null);
+        refl("net.minecraft.world.entity.projectile.windcharge.WindCharge", null, null, "explode|getKnockbackMultiplier|.*[Kk]nockback.*");
+        refl("net.minecraft.world.entity.LivingEntity", null, null, "calculateEntityAnimation|jumpFromGround|getJumpPower|.*[Ee]ffect.*|hasEffect");
+    }
 }
