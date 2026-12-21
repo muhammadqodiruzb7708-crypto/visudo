@@ -75,6 +75,7 @@ final class Bot extends ServerPlayer {
         GameProfile profile = UUIDUtil.createOfflineProfile(name);
         Bot bot = new Bot(server, level, profile, role);
         server.getPlayerList().placeNewPlayer(new FakeConnection(PacketFlow.SERVERBOUND), bot, new CommonListenerCookie(profile, 0, INFO, false));
+        System.out.println(String.format(java.util.Locale.ROOT, "VISUDO-JOIN %s pos=%.1f,%.1f,%.1f items=%d file=%s", name, bot.getX(), bot.getY(), bot.getZ(), items(bot), dataFile(server, bot.getUUID())));
         ServerLevel at = bot.level() instanceof ServerLevel sl ? sl : level;
         if (!Double.isNaN(x)) bot.teleportTo(at, x, y, z, Set.of(), yaw, 0.0f, true);
         bot.unsetRemoved();
@@ -92,7 +93,25 @@ final class Bot extends ServerPlayer {
         // out, so ask the list, not isRemoved().
         if (level() instanceof ServerLevel lv) {
             net.minecraft.server.players.PlayerList list = lv.getServer().getPlayerList();
+            int before = items(this);
             if (list.getPlayers().contains(this)) list.remove(this);
+            System.out.println("VISUDO-LEAVE " + getGameProfile().name() + " items=" + before + " file=" + dataFile(lv.getServer(), getUUID()));
+        }
+    }
+
+    private static int items(ServerPlayer p) {
+        int n = 0;
+        net.minecraft.world.entity.player.Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) if (!inv.getItem(i).isEmpty()) n++;
+        return n;
+    }
+
+    private static String dataFile(MinecraftServer s, java.util.UUID id) {
+        try {
+            java.nio.file.Path f = s.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR).resolve(id + ".dat");
+            return java.nio.file.Files.exists(f) ? "yes:" + java.nio.file.Files.size(f) : "no";
+        } catch (java.io.IOException | RuntimeException e) {
+            return "err:" + e.getClass().getSimpleName();
         }
     }
 
