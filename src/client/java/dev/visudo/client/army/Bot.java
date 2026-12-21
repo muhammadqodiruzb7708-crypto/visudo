@@ -37,6 +37,8 @@ final class Bot extends ServerPlayer {
     private final Mover mover = new Mover();
     private final Looker looker = new Looker();
 
+    /** True for a bot that plays survival: it gets no starting kit. */
+    boolean survival;
     private boolean mirrorSleep;
     private boolean mirrorDeep;
     private LivingEntity target;
@@ -65,6 +67,11 @@ final class Bot extends ServerPlayer {
      * (or at the world spawn the first time).
      */
     static Bot join(MinecraftServer server, ServerLevel level, String name, Role role, double x, double y, double z, float yaw) {
+        return join(server, level, name, role, x, y, z, yaw, false);
+    }
+
+    /** As above; a survival bot starts with nothing in its hands and has to make its own tools. */
+    static Bot join(MinecraftServer server, ServerLevel level, String name, Role role, double x, double y, double z, float yaw, boolean survival) {
         GameProfile profile = UUIDUtil.createOfflineProfile(name);
         Bot bot = new Bot(server, level, profile, role);
         server.getPlayerList().placeNewPlayer(new FakeConnection(PacketFlow.SERVERBOUND), bot, new CommonListenerCookie(profile, 0, INFO, false));
@@ -73,7 +80,8 @@ final class Bot extends ServerPlayer {
         bot.unsetRemoved();
         bot.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
         if (bot.getHealth() <= 0.0f) bot.setHealth(bot.getMaxHealth());
-        if (bot.getInventory().isEmpty()) bot.kit();
+        bot.survival = survival;
+        if (!survival && bot.getInventory().isEmpty()) bot.kit();
         return bot;
     }
 
@@ -241,7 +249,7 @@ final class Bot extends ServerPlayer {
     /** Units do not starve and archers do not run out of arrows: the game's rules for hunger and ammunition stay, the stock is refilled. */
     private void supply() {
         getFoodData().setFoodLevel(20);
-        if (role == Role.ARCHER && getInventory().countItem(Items.ARROW) < 16) getInventory().add(new ItemStack(Items.ARROW, 64));
+        if (!survival && role == Role.ARCHER && getInventory().countItem(Items.ARROW) < 16) getInventory().add(new ItemStack(Items.ARROW, 64));
     }
 
     private void stopUsingIfNeeded() {
@@ -273,7 +281,7 @@ final class Bot extends ServerPlayer {
 
     private void fight(ServerLevel lv, LivingEntity t) {
         double cx = t.getX(), cy = t.getY() + t.getBbHeight() * 0.6, cz = t.getZ();
-        if (role == Role.ARCHER) {
+        if (role == Role.ARCHER && getMainHandItem().is(Items.BOW)) {
             double d = Math.sqrt(distanceToSqr(t));
             if (d <= 22.0 && hasLineOfSight(t)) {
                 faceTo(cx, cy + 0.0030 * d * d, cz);

@@ -40,6 +40,12 @@ final class Unit {
     String label = "Kutmoqda";
     final Stuck stuck = new Stuck(50, 0.6);
 
+    /** True once the unit has been told to play survival: it gets no starting kit and keeps its own goal (saved with the registry). */
+    boolean survive;
+    Survivor.State surv;
+    /** Set when the registry says the unit was playing survival when the world was saved: it carries on after it rejoins. */
+    boolean resume;
+
     int jobId;
     Kind jobKind;
     long jobUntil;
@@ -69,6 +75,7 @@ final class Unit {
         stuck.reset();
         lastNav = -100;
         if (k != OrderKind.MINE && k != OrderKind.BUILD) work = null;
+        if (k != OrderKind.SURVIVE) resume = false;
         if (bot != null) {
             bot.setTarget(null);
             bot.getNavigation().stop();
