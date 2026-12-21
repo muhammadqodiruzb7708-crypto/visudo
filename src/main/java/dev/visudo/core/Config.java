@@ -69,7 +69,8 @@ public final class Config {
         return skipped;
     }
 
-    public static void save(Path file) throws IOException {
+    /** Synchronized: two saves at the same time would write the same temporary file. */
+    public static synchronized void save(Path file) throws IOException {
         Path dir = file.toAbsolutePath().getParent();
         if (dir != null) Files.createDirectories(dir);
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
@@ -81,7 +82,7 @@ public final class Config {
         }
     }
 
-    /** Returns true if a file was read. A file that cannot be parsed is renamed to *.broken. */
+    /** Returns true if a file was read. A file that cannot be read or applied is renamed to *.broken. */
     public static boolean load(Path file) {
         if (!Files.isRegularFile(file)) return false;
         try {
@@ -89,7 +90,7 @@ public final class Config {
             if (!e.isJsonObject()) throw new JsonParseException("not an object");
             apply(e.getAsJsonObject());
             return true;
-        } catch (IOException | JsonParseException e) {
+        } catch (IOException | RuntimeException e) {
             try {
                 Files.move(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException ignored) {

@@ -13,8 +13,9 @@ public abstract class Module {
     public final String description;
     public final Category category;
     private final List<Setting<?>> settings = new ArrayList<>();
-    private boolean enabled;
-    private int key = -1;
+    // volatile: the army web page and the render thread read these while the game thread changes them
+    private volatile boolean enabled;
+    private volatile int key = -1;
     private double tickNanos;
 
     protected Module(String name, String description, Category category) {

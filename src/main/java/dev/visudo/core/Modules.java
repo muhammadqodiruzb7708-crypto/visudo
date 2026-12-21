@@ -3,18 +3,23 @@ package dev.visudo.core;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** All modules, and the only place that switches them on and off or runs their hooks. */
 public final class Modules {
     private static final List<Module> ALL = new CopyOnWriteArrayList<>();
+    /** The same modules by lower case name, so a lookup does not walk the whole list. */
+    private static final Map<String, Module> BY_NAME = new ConcurrentHashMap<>();
     private static volatile Runnable onChange;
 
     private Modules() {
     }
 
     public static void register(Module m) {
-        if (get(m.name) != null) throw new IllegalArgumentException("duplicate module " + m.name);
+        if (BY_NAME.putIfAbsent(m.name.toLowerCase(Locale.ROOT), m) != null) throw new IllegalArgumentException("duplicate module " + m.name);
         ALL.add(m);
     }
 
@@ -23,8 +28,7 @@ public final class Modules {
     }
 
     public static Module get(String name) {
-        for (Module m : ALL) if (m.name.equalsIgnoreCase(name)) return m;
-        return null;
+        return name == null ? null : BY_NAME.get(name.toLowerCase(Locale.ROOT));
     }
 
     public static List<Module> inCategory(Category c) {
@@ -129,6 +133,7 @@ public final class Modules {
     /** For tests. */
     static void clear() {
         ALL.clear();
+        BY_NAME.clear();
         onChange = null;
     }
 }
