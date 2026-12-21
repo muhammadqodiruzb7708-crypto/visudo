@@ -43,6 +43,8 @@ final class Unit {
     /** True once the unit has been told to play survival: it gets no starting kit and keeps its own goal (saved with the registry). */
     boolean survive;
     Survivor.State surv;
+    /** What the unit carries and wears, as last seen (saved with the registry and given back when it rejoins). */
+    com.google.gson.JsonObject bag;
     /** Set when the registry says the unit was playing survival when the world was saved: it carries on after it rejoins. */
     boolean resume;
 

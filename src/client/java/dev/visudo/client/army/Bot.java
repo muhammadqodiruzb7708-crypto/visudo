@@ -72,6 +72,12 @@ final class Bot extends ServerPlayer {
 
     /** As above; a survival bot starts with nothing in its hands and has to make its own tools. */
     static Bot join(MinecraftServer server, ServerLevel level, String name, Role role, double x, double y, double z, float yaw, boolean survival) {
+        return join(server, level, name, role, x, y, z, yaw, survival, null);
+    }
+
+    /** As above, and a bot with a saved bag gets its things back (the game's own player file is not applied to these players). */
+    static Bot join(MinecraftServer server, ServerLevel level, String name, Role role, double x, double y, double z, float yaw, boolean survival,
+                    com.google.gson.JsonObject bag) {
         GameProfile profile = UUIDUtil.createOfflineProfile(name);
         Bot bot = new Bot(server, level, profile, role);
         server.getPlayerList().placeNewPlayer(new FakeConnection(PacketFlow.SERVERBOUND), bot, new CommonListenerCookie(profile, 0, INFO, false));
@@ -82,6 +88,7 @@ final class Bot extends ServerPlayer {
         bot.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
         if (bot.getHealth() <= 0.0f) bot.setHealth(bot.getMaxHealth());
         bot.survival = survival;
+        if (bag != null && bot.getInventory().isEmpty()) bot.restore(bag);
         if (!survival && bot.getInventory().isEmpty()) bot.kit();
         return bot;
     }
@@ -96,6 +103,44 @@ final class Bot extends ServerPlayer {
             int before = items(this);
             if (list.getPlayers().contains(this)) list.remove(this);
             System.out.println("VISUDO-LEAVE " + getGameProfile().name() + " items=" + before + " file=" + dataFile(lv.getServer(), getUUID()));
+        }
+    }
+
+    /** What the bot carries and wears as JSON (slot or equipment name -> item), or null when it has nothing. */
+    com.google.gson.JsonObject snapshot() {
+        if (!(level() instanceof ServerLevel lv)) return null;
+        com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> ops = lv.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+        for (int i = 0; i < 36; i++) put(o, ops, Integer.toString(i), getInventory().getItem(i));
+        for (EquipmentSlot sl : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND}) {
+            put(o, ops, sl.getName(), getItemBySlot(sl));
+        }
+        return o.size() == 0 ? null : o;
+    }
+
+    private static void put(com.google.gson.JsonObject o, com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> ops, String key, ItemStack st) {
+        if (st.isEmpty()) return;
+        ItemStack.CODEC.encodeStart(ops, st).result().ifPresent(e -> o.add(key, e));
+    }
+
+    /** Puts a saved bag back (see {@link #snapshot}). */
+    void restore(com.google.gson.JsonObject bag) {
+        if (!(level() instanceof ServerLevel lv)) return;
+        com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> ops = lv.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : bag.entrySet()) {
+            ItemStack st = ItemStack.CODEC.parse(ops, e.getValue()).result().orElse(ItemStack.EMPTY);
+            if (st.isEmpty()) continue;
+            try {
+                int slot = Integer.parseInt(e.getKey());
+                if (slot >= 0 && slot < 36) getInventory().setItem(slot, st);
+            } catch (NumberFormatException ex) {
+                for (EquipmentSlot sl : EquipmentSlot.values()) {
+                    if (sl.getName().equals(e.getKey())) {
+                        setItemSlot(sl, st);
+                        break;
+                    }
+                }
+            }
         }
     }
 
