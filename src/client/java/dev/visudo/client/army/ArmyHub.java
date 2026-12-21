@@ -18,6 +18,7 @@ import dev.visudo.army.OrderKind;
 import dev.visudo.army.Plan;
 import dev.visudo.army.Role;
 import dev.visudo.army.Scheduler;
+import dev.visudo.army.Survival;
 import dev.visudo.client.Chat;
 import dev.visudo.client.modules.ArmyModule;
 import dev.visudo.web.ArmyApi;
@@ -110,7 +111,7 @@ public final class ArmyHub {
 
     // published for other threads
     private static volatile String stateJson = EMPTY_STATE;
-    private static volatile Snapshots.MapData mapData;
+    private static final Explored explored = new Explored();
     private static volatile Snapshots.Snap snap = Snapshots.Snap.EMPTY;
     private static volatile double ownerX, ownerZ;
     private static volatile List<String> listing = List.of();
@@ -133,8 +134,12 @@ public final class ArmyHub {
 
         @Override
         public String map(int known) {
-            Snapshots.MapData m = mapData;
-            return m == null || m.ver() == known ? null : m.json();
+            return explored.json(known, 0, explored.epoch());
+        }
+
+        @Override
+        public String map(int known, int pal, int epoch) {
+            return explored.json(known, pal, epoch);
         }
 
         @Override
@@ -202,7 +207,7 @@ public final class ArmyHub {
             dirty = false;
             errors = 0;
             lastMapTick = -1000;
-            mapData = null;
+            explored.reset();
             snap = Snapshots.Snap.EMPTY;
             stateJson = EMPTY_STATE;
             proposal = null;
@@ -278,6 +283,11 @@ public final class ArmyHub {
                     u.lastY = j.get("y").getAsDouble();
                     u.lastZ = j.get("z").getAsDouble();
                 }
+                if (j.has("survive") && j.get("survive").getAsBoolean()) {
+                    u.survive = true;
+                    u.surv = new Survivor.State(Survival.Goal.parse(j.has("goal") ? j.get("goal").getAsString() : ""));
+                    u.resume = j.has("surviving") && j.get("surviving").getAsBoolean();
+                }
                 units.put(u.id, u);
             }
         } catch (IOException | RuntimeException e) {
@@ -300,6 +310,11 @@ public final class ArmyHub {
             j.addProperty("x", u.lastX);
             j.addProperty("y", u.lastY);
             j.addProperty("z", u.lastZ);
+            if (u.survive) {
+                j.addProperty("survive", true);
+                j.addProperty("goal", u.surv != null ? u.surv.goal.key : Survival.Goal.AUTO.key);
+                j.addProperty("surviving", u.order == OrderKind.SURVIVE || u.resume);
+            }
             arr.add(j);
         }
         o.add("units", arr);
@@ -320,6 +335,10 @@ public final class ArmyHub {
             case "/index.html" -> "index.html";
             case "/app.css" -> "app.css";
             case "/app.js" -> "app.js";
+            case "/tex.js" -> "tex.js";
+            case "/gl.js" -> "gl.js";
+            case "/ents.js" -> "ents.js";
+            case "/map3d.js" -> "map3d.js";
             default -> null;
         };
         if (name == null) return null;
@@ -537,7 +556,8 @@ public final class ArmyHub {
                 m.setGlowingTag(want);
                 u.glow = want;
             }
-            if (u.order == OrderKind.MINE || u.order == OrderKind.BUILD) Worker.tick(u, m, u.lastLevel, owner, tick);
+            if (u.order == OrderKind.SURVIVE) Survivor.tick(u, m, u.lastLevel, owner, tick);
+            else if (u.order == OrderKind.MINE || u.order == OrderKind.BUILD) Worker.tick(u, m, u.lastLevel, owner, tick);
             else Pilot.tick(u, m, u.lastLevel, owner, tick);
         }
         for (String id : gone) forget(id);
@@ -564,12 +584,12 @@ public final class ArmyHub {
         mirrorEvents();
 
         if (tick % 5 == 0) publish(owner, lv);
-        if (tick - lastMapTick >= 100) {
+        if (tick - lastMapTick >= 10) {
             lastMapTick = tick;
-            int cx = Math.floorDiv((int) Math.floor(owner.getX()), 16) * 16 + 8;
-            int cz = Math.floorDiv((int) Math.floor(owner.getZ()), 16) * 16 + 8;
-            Snapshots.MapData m = Snapshots.sampleMap(lv, cx, cz, mapData);
-            if (m != null) mapData = m;
+            List<double[]> eyes = new ArrayList<>();
+            eyes.add(new double[] {owner.getX(), owner.getZ(), 4});
+            for (Unit u : units.values()) if (u.bot != null && !u.bot.isDeadOrDying()) eyes.add(new double[] {u.bot.getX(), u.bot.getZ(), 3});
+            explored.update(lv, eyes, tick, 6);
         }
         if (dirty && tick % 100 == 0) saveRegistry();
     }
@@ -622,7 +642,7 @@ public final class ArmyHub {
                 return false;
             } else {
                 boolean known = u.lastX != 0 || u.lastY != 0 || u.lastZ != 0;
-                u.bot = known ? Bot.join(srv, lv, u.name, u.role, u.lastX, u.lastY, u.lastZ, 0.0f) : Bot.join(srv, lv, u.name, u.role, Double.NaN, 0, 0, 0.0f);
+                u.bot = known ? Bot.join(srv, lv, u.name, u.role, u.lastX, u.lastY, u.lastZ, 0.0f, u.survive) : Bot.join(srv, lv, u.name, u.role, Double.NaN, 0, 0, 0.0f, u.survive);
             }
         } catch (RuntimeException ex) {
             LOG.warn("Bot {} could not join", u.name, ex);
@@ -633,7 +653,12 @@ public final class ArmyHub {
         u.missingTicks = 0;
         u.deadTicks = 0;
         u.glow = false;
+        boolean again = u.resume;
         u.idleHere();
+        if (u.survive) {
+            u.bot.survival = true;
+            if (again) startSurvival(u, u.surv != null ? u.surv.goal : Survival.Goal.AUTO);
+        }
         return true;
     }
 
@@ -834,7 +859,7 @@ public final class ArmyHub {
             double y = Units.groundY(lv, p[0], p[1], owner.getY());
             Bot bot;
             try {
-                bot = Bot.join(srv, lv, name, s.role(), p[0], y, p[1], owner.getYRot());
+                bot = Bot.join(srv, lv, name, s.role(), p[0], y, p[1], owner.getYRot(), s.survive());
             } catch (RuntimeException ex) {
                 LOG.warn("Bot {} could not join", name, ex);
                 say(name + " o'yinga qo'shila olmadi");
@@ -847,6 +872,7 @@ public final class ArmyHub {
             u.lastY = y;
             u.lastZ = p[1];
             u.idleHere();
+            if (s.survive()) startSurvival(u, s.goal());
             units.put(id, u);
             selected.add(id);
             made++;
@@ -856,6 +882,21 @@ public final class ArmyHub {
             saveRegistry();
             logEvent("spawn", 0, made + " ta " + s.role().title.toLowerCase(Locale.ROOT) + " yaratildi");
         }
+    }
+
+    /** From now on the unit plays survival by itself: it makes its own tools and armour and explores. */
+    private static void startSurvival(Unit u, Survival.Goal goal) {
+        u.survive = true;
+        if (u.bot != null) u.bot.survival = true;
+        u.setOrder(OrderKind.SURVIVE);
+        if (u.surv == null) u.surv = new Survivor.State(goal);
+        else {
+            u.surv.goal = goal;
+            u.surv.act = null;
+        }
+        u.resume = true;
+        u.label = OrderKind.SURVIVE.title;
+        dirty = true;
     }
 
     private static void releaseJob(Unit u) {
@@ -889,6 +930,10 @@ public final class ArmyHub {
             }
             case FOLLOW -> {
                 for (Unit u : us) u.setOrder(OrderKind.FOLLOW);
+            }
+            case SURVIVE -> {
+                Survival.Goal goal = Survival.Goal.parse(g.target());
+                for (Unit u : us) startSurvival(u, goal);
             }
             case ATTACK -> {
                 UUID id;
@@ -1076,6 +1121,7 @@ public final class ArmyHub {
         ow.addProperty("x", Snapshots.r1(owner.getX()));
         ow.addProperty("y", Snapshots.r1(owner.getY()));
         ow.addProperty("z", Snapshots.r1(owner.getZ()));
+        ow.addProperty("yaw", Snapshots.r1(owner.getYRot()));
         o.add("owner", ow);
 
         JsonArray ua = new JsonArray();
@@ -1096,6 +1142,28 @@ public final class ArmyHub {
             j.addProperty("max", m == null ? 0 : Math.round(m.getMaxHealth()));
             String label = m == null ? "Uzoqda (yuklanmagan)" : u.label;
             j.addProperty("label", label);
+            if (m != null) {
+                j.addProperty("yaw", Snapshots.r1(m.getYRot()));
+                j.addProperty("food", m.getFoodData().getFoodLevel());
+                net.minecraft.world.item.ItemStack hand = m.getMainHandItem();
+                if (!hand.isEmpty()) j.addProperty("held", Survivor.path(hand.getItem()));
+                String arm = Survivor.armorTier(m);
+                if (!arm.isEmpty()) j.addProperty("armor", arm);
+            }
+            if (u.survive && u.surv != null) {
+                j.addProperty("surv", u.order == OrderKind.SURVIVE);
+                j.addProperty("goal", u.surv.goal.key);
+                if (u.order == OrderKind.SURVIVE) {
+                    j.addProperty("stage", u.surv.stage);
+                    j.addProperty("act", label);
+                }
+                JsonObject inv = new JsonObject();
+                for (var en : u.surv.inv.entrySet()) inv.addProperty(en.getKey(), en.getValue());
+                j.add("inv", inv);
+                JsonArray ms = new JsonArray();
+                for (String k : u.surv.milestones) ms.add(k);
+                j.add("ms", ms);
+            }
             if (u.order == OrderKind.MOVE || u.order == OrderKind.ATTACK_MOVE || u.order == OrderKind.GUARD || u.order == OrderKind.PATROL) {
                 j.addProperty("tx", Snapshots.r1(u.tx));
                 j.addProperty("tz", Snapshots.r1(u.tz));
@@ -1152,8 +1220,9 @@ public final class ArmyHub {
         lim.addProperty("maxEdge", 64);
         o.add("limits", lim);
         o.addProperty("supply", ArmyModule.unlimitedSupply() ? "unlimited" : "inventory");
-        Snapshots.MapData md = mapData;
-        o.addProperty("mapVer", md == null ? 0 : md.ver());
+        o.addProperty("mapVer", explored.ver());
+        o.addProperty("mapEpoch", explored.epoch());
+        o.addProperty("chunks", explored.chunkCount());
         o.addProperty("maxUnits", ArmyModule.maxUnits());
         stateJson = o.toString();
     }
@@ -1200,6 +1269,26 @@ public final class ArmyHub {
                     + " approach=" + w.approachTicks + " blocked=" + w.blockedTicks + " progress=" + w.progress + " stand=" + (w.stand == null ? "-" : w.stand.toShortString().replace(",", " "));
                 out.add(u.id + "," + u.role.key + "," + (m == null ? "-" : String.format(Locale.ROOT, "%.1f,%.1f,%.1f", m.getX(), m.getY(), m.getZ()))
                     + "," + u.order.key + "," + (m != null && m.isAlive()) + "," + u.label + "," + work + "," + (m == null ? "-" : m.getGameProfile().name()));
+            }
+            return out;
+        }
+    }
+
+    /** For the game test: survival units as rows id, role, goal, order, milestones (joined with +), bag (k=n;...), x, y, z, alive, stage, label. */
+    public static List<String> debugSurvival() {
+        synchronized (LOCK) {
+            List<String> out = new ArrayList<>();
+            for (Unit u : units.values()) {
+                if (!u.survive || u.surv == null) continue;
+                Bot m = u.bot;
+                StringBuilder bag = new StringBuilder();
+                for (var en : u.surv.inv.entrySet()) {
+                    if (bag.length() > 0) bag.append(';');
+                    bag.append(en.getKey()).append('=').append(en.getValue());
+                }
+                out.add(u.id + "," + u.role.key + "," + u.surv.goal.key + "," + u.order.key + "," + String.join("+", u.surv.milestones) + "," + bag
+                    + "," + (m == null ? "-,-,-" : String.format(Locale.ROOT, "%.1f,%.1f,%.1f", m.getX(), m.getY(), m.getZ()))
+                    + "," + (m != null && m.isAlive()) + "," + u.surv.stage + "," + u.label.replace(',', ' ') + "," + (m == null ? "-" : m.getGameProfile().name()));
             }
             return out;
         }
