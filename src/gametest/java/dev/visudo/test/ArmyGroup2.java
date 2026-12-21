@@ -260,7 +260,9 @@ final class ArmyGroup2 {
         armyOn(false);
         context.waitTicks(20);
         cmd.accept("effect clear " + me);
-        if (summary.contains("=FAIL")) throw new AssertionError("army group 2: " + summary);
+        // group 16: units that play survival by themselves (own file)
+        String survival = SurvivalGroup.run(context, cmd, ax, ay, az);
+        if (summary.contains("=FAIL") || survival.contains("=FAIL")) throw new AssertionError("army group 2: " + summary + " || survival: " + survival);
     }
 
     private void submit0(String json) {
