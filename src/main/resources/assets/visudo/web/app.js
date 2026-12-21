@@ -23,7 +23,7 @@ function el(tag, cls, text) {
 // ---------- token ----------
 let token = '';
 try {
-  const m = /[#&]t=([A-Za-z0-9_-]+)/.exec(location.hash);
+  const m = /[#&]t=([\w-]+)/.exec(location.hash);
   if (m) {
     token = m[1];
     sessionStorage.setItem('visudo-token', token);
@@ -35,35 +35,17 @@ try {
 
 // ---------- state ----------
 let state = null;
-let mapInfo = null;      // {ver, x0, z0, w, canvas}
 let sel = new Set();
 let selTouched = 0;
 let mode = null;         // null | move | attack_move | guard | patrol | area | point
 let patrol = [];
 let draft = null;        // {x1,z1,x2,z2} in world coordinates while drawing an area
-let view = { cx: 0, cz: 0, scale: 5, follow: true };
 let connectionFails = 0;
 let authFailed = false;
-let dirty = true;
-
 const canvas = $('map');
-const ctx = canvas.getContext('2d');
-let W = 0, H = 0, dpr = 1;
-
-function resize() {
-  dpr = window.devicePixelRatio || 1;
-  const r = canvas.getBoundingClientRect();
-  W = Math.max(1, Math.round(r.width));
-  H = Math.max(1, Math.round(r.height));
-  canvas.width = Math.round(W * dpr);
-  canvas.height = Math.round(H * dpr);
-  dirty = true;
-}
-new ResizeObserver(resize).observe(canvas);
-window.addEventListener('resize', resize);
-
-const toScreen = (x, z) => [(x - view.cx) * view.scale + W / 2, (z - view.cz) * view.scale + H / 2];
-const toWorld = (sx, sy) => [(sx - W / 2) / view.scale + view.cx, (sy - H / 2) / view.scale + view.cz];
+const dirty = () => { if (VC.redraw) VC.redraw(); };
+const hooks = { state: [], mode: [], sel: [] };
+const emit = (k, a) => { for (const f of hooks[k]) { try { f(a); } catch (e) { console.error(e); } } };
 
 // ---------- toasts ----------
 function toast(text, bad) {
@@ -110,7 +92,7 @@ async function poll() {
     connectionFails = 0;
     authFailed = false;
     applyState(s);
-    if (s.mapVer !== (mapInfo ? mapInfo.ver : -1) && s.mapVer > 0) await loadMap(s.mapVer);
+    emit('state', s);
   } catch (e) {
     if (e.message !== 'auth') connectionFails++;
   } finally {
@@ -134,30 +116,9 @@ function showBanner() {
   $('connText').textContent = ok ? 'ulangan' : text ? 'uzilgan' : 'ulanmoqda';
 }
 
-async function loadMap(ver) {
-  const m = await getJson('/api/map?v=' + (mapInfo ? mapInfo.ver : -1));
-  if (!m) return;
-  const bin = atob(m.data);
-  const img = new ImageData(m.w, m.w);
-  const pal = m.pal;
-  for (let i = 0; i < m.w * m.w; i++) {
-    const c = pal[bin.charCodeAt(i)] | 0;
-    img.data[i * 4] = (c >> 16) & 255;
-    img.data[i * 4 + 1] = (c >> 8) & 255;
-    img.data[i * 4 + 2] = c & 255;
-    img.data[i * 4 + 3] = 255;
-  }
-  const off = document.createElement('canvas');
-  off.width = off.height = m.w;
-  off.getContext('2d').putImageData(img, 0, 0);
-  mapInfo = { ver: m.ver, x0: m.x0, z0: m.z0, w: m.w, canvas: off };
-  dirty = true;
-}
-
 // ---------- state handling ----------
 let lastSig = '';
 function applyState(s) {
-  const first = !state;
   state = s;
   const ids = new Set(s.units.map((u) => u.id));
   for (const id of Array.from(sel)) if (!ids.has(id)) sel.delete(id);
@@ -165,22 +126,27 @@ function applyState(s) {
     const serverSel = (s.selected || []).filter((id) => ids.has(id));
     if (serverSel.length !== sel.size || serverSel.some((id) => !sel.has(id))) sel = new Set(serverSel);
   }
-  if (first || view.follow) {
-    if (s.owner) { view.cx = s.owner.x; view.cz = s.owner.z; }
-  }
   $('chipUnits').textContent = s.units.length + ' birlik';
   const running = s.missions.filter((m) => m.status === 'running').length;
   $('chipMissions').textContent = running + ' missiya';
+  $('chipMap').textContent = 'xarita ' + (s.chunks || 0) + ' chunk';
   $('chipOwner').textContent = s.owner ? `${s.owner.name}  ${Math.round(s.owner.x)}, ${Math.round(s.owner.y)}, ${Math.round(s.owner.z)}` : '—';
-  const sig = JSON.stringify([s.units.map((u) => [u.id, u.name, Math.round(u.hp), u.label]), Array.from(sel)]);
+  const sig = JSON.stringify([s.units.map((u) => [u.id, u.name, Math.round(u.hp), u.label, u.act, u.surv ? 1 : 0]), Array.from(sel)]);
   if (sig !== lastSig) { lastSig = sig; renderUnits(); }
+  renderSurv();
+  renderCard();
+  renderGroups();
   renderMissions();
   renderLog();
   renderProposal();
   renderAiHint();
+  syncButtons();
+  dirty();
+}
+function syncButtons() {
   $('disband').disabled = sel.size === 0;
+  $('survGo').disabled = sel.size === 0;
   qa('.cmd').forEach((b) => { if (b.dataset.act || b.dataset.mode) b.disabled = sel.size === 0; });
-  dirty = true;
 }
 
 // ---------- selection ----------
@@ -189,10 +155,10 @@ function setSel(ids, quiet) {
   sel = new Set(ids);
   selTouched = Date.now();
   lastSig = '';
-  if (state) renderUnits();
-  $('disband').disabled = sel.size === 0;
-  qa('.cmd').forEach((b) => { if (b.dataset.act || b.dataset.mode) b.disabled = sel.size === 0; });
-  dirty = true;
+  if (state) { renderUnits(); renderSurv(); renderCard(); }
+  syncButtons();
+  dirty();
+  emit('sel', sel);
   if (!quiet) {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => post({ type: 'select', mode: 'set', units: Array.from(sel) }, true), 200);
@@ -203,6 +169,7 @@ function selectBy(spec) {
   if (!state) return;
   if (spec === 'none') return setSel([]);
   if (spec === 'all') return setSel(state.units.map((u) => u.id));
+  if (spec === 'idle') return setSel(state.units.filter((u) => u.label && /kutmoqda|tayyor/i.test(u.label)).map((u) => u.id));
   if (spec.startsWith('role:')) {
     const role = spec.slice(5);
     setSel(state.units.filter((u) => u.role === role).map((u) => u.id));
@@ -235,7 +202,7 @@ function renderUnits() {
     bar.style.width = clamp(u.hp / u.max * 100, 0, 100) + '%';
     hp.appendChild(bar);
     b.appendChild(hp);
-    b.appendChild(el('span', 'st', u.label + (u.job ? ' · ' + u.job : '')));
+    b.appendChild(el('span', 'st', (u.act || u.label) + (u.job ? ' · ' + u.job : '')));
     b.addEventListener('click', (ev) => {
       if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
         const n = new Set(sel);
@@ -245,9 +212,7 @@ function renderUnits() {
         setSel([]);
       } else {
         setSel([u.id]);
-        view.follow = false;
-        view.cx = u.x;
-        view.cz = u.z;
+        if (VC.focus) VC.focus(u);
       }
     });
     li.appendChild(b);
@@ -425,6 +390,7 @@ function setMode(m) {
   qa('.cmd[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m ? 'true' : 'false'));
   $('pickArea').setAttribute('aria-pressed', m === 'area' ? 'true' : 'false');
   canvas.style.cursor = m ? 'crosshair' : '';
+  emit('mode', m);
   const h = $('hint');
   h.textContent = '';
   if (m) {
@@ -443,7 +409,7 @@ function setMode(m) {
     h.appendChild(cancel);
   }
   h.hidden = !m;
-  dirty = true;
+  dirty();
 }
 
 function ids() { return Array.from(sel); }
@@ -464,11 +430,12 @@ function finishPatrol() {
 qa('.cmd').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.act === 'stop') return order('stop');
   if (b.dataset.act === 'follow') return order('follow');
+  if (b.dataset.act === 'survive') return survive();
   setMode(mode === b.dataset.mode ? null : b.dataset.mode);
 }));
 qa('[data-select]').forEach((b) => b.addEventListener('click', () => selectBy(b.dataset.select)));
 qa('[data-spawn]').forEach((b) => b.addEventListener('click', () => {
-  post({ type: 'spawn', role: b.dataset.spawn, count: clamp(parseInt($('spawnCount').value, 10) || 1, 1, 16) });
+  post({ type: 'spawn', role: b.dataset.spawn, count: clamp(parseInt($('spawnCount').value, 10) || 1, 1, 16), survive: $('spawnSurv').checked });
 }));
 let disbandArmed = 0;
 $('disband').addEventListener('click', () => {
@@ -509,7 +476,7 @@ function updateAreaInfo() {
   const max = state && state.limits ? state.limits.maxVolume : 20000;
   info.textContent = `${dx}×${dy}×${dz} = ${vol} blok` + (vol > max ? ` (eng ko'pi ${max})` : '');
 }
-['bx1', 'by1', 'bz1', 'bx2', 'by2', 'bz2'].forEach((id) => $(id).addEventListener('input', () => { updateAreaInfo(); dirty = true; }));
+['bx1', 'by1', 'bz1', 'bx2', 'by2', 'bz2'].forEach((id) => $(id).addEventListener('input', () => { updateAreaInfo(); dirty(); }));
 
 function groundY() { return state && state.owner ? Math.floor(state.owner.y) - 1 : 64; }
 function fillArea(x1, z1, x2, z2) {
@@ -553,181 +520,213 @@ $('startMission').addEventListener('click', async () => {
 });
 setKind('build');
 
-// ---------- map input ----------
-const pointers = new Map();
-let drag = null;         // {mode:'select'|'pan'|'area', sx, sy, moved}
-let pinch = null;
-let spaceDown = false;
-
-function localPos(e) {
-  const r = canvas.getBoundingClientRect();
-  return [e.clientX - r.left, e.clientY - r.top];
+// ---------- survival ----------
+const GOAL_TEXT = { auto: 'Avto', wood: "Yog'och", stone: 'Tosh', iron: 'Temir', explore: 'Kashfiyot' };
+const STAGE_TEXT = {
+  wood: "Yog'och yig'moqda", craft: 'Asbob yasamoqda', stone: 'Tosh qazimoqda', furnace: "O'choq qurmoqda", iron: 'Temir qidirmoqda',
+  smelt: 'Temir eritmoqda', gear: 'Zirh kiymoqda', explore: 'Dunyoni kezmoqda', fight: 'Jang qilmoqda', eat: 'Ovqatlanmoqda', rest: 'Dam olmoqda',
+};
+const MILESTONES = [
+  ['wood', "Yog'och"], ['table', 'Ish stoli'], ['wood_tools', "Yog'och asboblar"], ['stone', 'Tosh'], ['stone_tools', 'Tosh asboblar'],
+  ['furnace', "O'choq"], ['iron', 'Temir rudasi'], ['iron_tools', 'Temir asboblar'], ['armor', 'Temir zirh'],
+];
+const INV_TEXT = { log: "Yog'och", plank: 'Taxta', stick: 'Tayoq', cobble: 'Bruschatka', coal: "Ko'mir", raw_iron: 'Xom temir', iron: 'Temir', food: 'Ovqat', sapling: 'Ko‘chat' };
+let goal = 'auto';
+function setGoal(g) {
+  goal = g;
+  qa('#goalSeg button').forEach((b) => b.setAttribute('aria-checked', b.dataset.goal === g ? 'true' : 'false'));
 }
-
-function unitAt(sx, sy, maxPx) {
-  if (!state) return null;
-  let best = null, bd = (maxPx || 12) ** 2;
-  for (const u of state.units) {
-    const [ux, uy] = toScreen(u.x, u.z);
-    const d = (ux - sx) ** 2 + (uy - sy) ** 2;
-    if (d <= bd) { bd = d; best = u; }
+qa('#goalSeg button').forEach((b) => b.addEventListener('click', () => setGoal(b.dataset.goal)));
+function survive(g) {
+  if (!sel.size) return toast('Avval birlik tanlang', true);
+  return order('survive', undefined, undefined, { goal: g || goal });
+}
+$('survGo').addEventListener('click', () => survive());
+$('teamGo').addEventListener('click', async () => {
+  const want = [['worker', 'tWorkers'], ['soldier', 'tSoldiers'], ['archer', 'tArchers']];
+  let total = 0;
+  for (const [role, id] of want) {
+    const n = clamp(parseInt($(id).value, 10) || 0, 0, 16);
+    if (!n) continue;
+    total += n;
+    const r = await post({ type: 'spawn', role, count: n, survive: true, goal }, true);
+    if (!r) return;
   }
-  return best;
+  if (!total) return toast('Birlik sonini kiriting', true);
+  toast(total + " ta survival birlik yaratildi");
+});
+
+function chipRow(parent, pairs) {
+  const row = el('div', 'tags');
+  for (const [k, v] of pairs) row.appendChild(el('span', 'tag', v === undefined ? k : k + ' ×' + v));
+  parent.appendChild(row);
 }
-function enemyAt(sx, sy) {
-  if (!state) return null;
-  let best = null, bd = 14 ** 2;
-  for (const u of state.enemies || []) {
-    const [ux, uy] = toScreen(u.x, u.z);
-    const d = (ux - sx) ** 2 + (uy - sy) ** 2;
-    if (d <= bd) { bd = d; best = u; }
+function selUnits() { return state ? state.units.filter((u) => sel.has(u.id)) : []; }
+
+let survSig = '';
+function renderSurv() {
+  const us = selUnits();
+  const sig = JSON.stringify(us.map((u) => [u.id, Math.round(u.hp), u.food, u.held, u.armor, u.tier, u.stage, u.goal, u.inv, u.ms]));
+  if (sig === survSig) return;
+  survSig = sig;
+  const box = $('survInfo');
+  box.textContent = '';
+  if (!us.length) { box.appendChild(el('p', 'empty', 'Birlik tanlang.')); return; }
+  if (us.length > 1) {
+    const stages = {};
+    for (const u of us) { const k = u.surv ? (STAGE_TEXT[u.stage] || u.act || 'Survival') : 'Buyruqda'; stages[k] = (stages[k] || 0) + 1; }
+    box.appendChild(el('p', 'muted', us.length + ' ta birlik tanlandi'));
+    chipRow(box, Object.entries(stages));
+    return;
   }
-  return best;
+  const u = us[0];
+  const head = el('div', 'ucard-head');
+  head.appendChild(shapeEl(u.role));
+  head.appendChild(el('b', null, u.name));
+  head.appendChild(el('span', 'muted', ROLE[u.role] ? ROLE[u.role].title : u.role));
+  box.appendChild(head);
+  box.appendChild(el('p', 'muted', (u.act || u.label) + (u.goal ? ' · maqsad: ' + (GOAL_TEXT[u.goal] || u.goal) : '')));
+  const stats = el('div', 'tags');
+  stats.appendChild(el('span', 'tag', '♥ ' + Math.round(u.hp) + '/' + Math.round(u.max)));
+  if (u.food != null) stats.appendChild(el('span', 'tag', 'Och-sizlik ' + u.food + '/20'));
+  if (u.held) stats.appendChild(el('span', 'tag', 'Qo‘lida: ' + itemName(u.held)));
+  if (u.armor) stats.appendChild(el('span', 'tag', 'Zirh: ' + u.armor));
+  box.appendChild(stats);
+  if (u.surv && u.ms) {
+    const ul = el('ul', 'steps');
+    const done = new Set(u.ms);
+    for (const [k, t] of MILESTONES) {
+      const li = el('li', done.has(k) ? 'on' : '', t);
+      ul.appendChild(li);
+    }
+    box.appendChild(ul);
+  }
+  if (u.inv) {
+    const pairs = Object.entries(u.inv).filter(([, n]) => n > 0).map(([k, n]) => [INV_TEXT[k] || k, n]);
+    box.appendChild(el('div', 'label', 'Sumka'));
+    if (pairs.length) chipRow(box, pairs); else box.appendChild(el('p', 'muted', "Bo'sh"));
+  }
+  if (!u.surv) {
+    const b = el('button', 'small', 'Survivalga o‘tkazish');
+    b.type = 'button';
+    b.addEventListener('click', () => survive());
+    box.appendChild(b);
+  }
+}
+function itemName(k) { return String(k).replace(/_/g, ' '); }
+
+// the card on the map for the current selection
+let cardSig = '';
+function renderCard() {
+  const c = $('selCard');
+  const us = selUnits();
+  const sig = JSON.stringify(us.map((u) => [u.id, Math.round(u.hp), u.act || u.label, u.held, u.food]));
+  if (sig === cardSig) return;
+  cardSig = sig;
+  c.textContent = '';
+  c.hidden = us.length === 0;
+  if (!us.length) return;
+  if (us.length === 1) {
+    const u = us[0];
+    const top = el('div', 'sc-top');
+    top.appendChild(shapeEl(u.role));
+    top.appendChild(el('b', null, u.name));
+    const hp = el('span', 'hp' + (u.hp / u.max < 0.3 ? ' crit' : u.hp / u.max < 0.6 ? ' low' : ''));
+    const bar = el('i');
+    bar.style.width = clamp(u.hp / u.max * 100, 0, 100) + '%';
+    hp.appendChild(bar);
+    top.appendChild(hp);
+    c.appendChild(top);
+    c.appendChild(el('div', 'sc-line', u.act || u.label));
+    const bits = [];
+    if (u.held) bits.push(itemName(u.held));
+    if (u.food != null) bits.push('och ' + u.food + '/20');
+    if (bits.length) c.appendChild(el('div', 'sc-line dim', bits.join(' · ')));
+  } else {
+    const roles = {};
+    let hp = 0, max = 0;
+    for (const u of us) { roles[u.role] = (roles[u.role] || 0) + 1; hp += u.hp; max += u.max; }
+    c.appendChild(el('div', 'sc-top', us.length + ' ta birlik'));
+    c.appendChild(el('div', 'sc-line dim', Object.entries(roles).map(([r, n]) => (ROLE[r] ? ROLE[r].title : r) + ' ' + n).join(' · ') + ' · jon ' + Math.round(hp / Math.max(1, max) * 100) + '%'));
+  }
 }
 
-function commandAt(sx, sy, shift) {
-  const [wx, wz] = toWorld(sx, sy);
-  const en = enemyAt(sx, sy);
-  if (en && !shift) return order('attack', undefined, undefined, { target: en.id });
-  order(shift ? 'attack_move' : 'move', wx, wz);
+// ---------- control groups ----------
+let groups = {};
+try { groups = JSON.parse(sessionStorage.getItem('visudo-groups') || '{}') || {}; } catch (e) { groups = {}; }
+function saveGroups() { try { sessionStorage.setItem('visudo-groups', JSON.stringify(groups)); } catch (e) { /* ignore */ } }
+function groupIds(n) {
+  const live = new Set(state ? state.units.map((u) => u.id) : []);
+  return (groups[n] || []).filter((id) => live.has(id));
+}
+function setGroup(n) {
+  if (!sel.size) return;
+  groups[n] = Array.from(sel);
+  saveGroups();
+  renderGroups(true);
+  toast(n + '-guruh: ' + sel.size + ' ta birlik');
+}
+function recallGroup(n) {
+  const g = groupIds(n);
+  if (!g.length) return false;
+  setSel(g);
+  return true;
+}
+let groupSig = '';
+function renderGroups(force) {
+  const box = $('groups');
+  const parts = [];
+  for (let n = 1; n <= 9; n++) { const c = groupIds(n).length; if (c) parts.push([n, c]); }
+  const sig = JSON.stringify(parts) + Array.from(sel).join(',');
+  if (!force && sig === groupSig) return;
+  groupSig = sig;
+  box.textContent = '';
+  for (const [n, c] of parts) {
+    const b = el('button', 'grp', n + ' · ' + c);
+    b.type = 'button';
+    b.title = n + '-guruhni tanlash (' + n + ')';
+    const ids = groupIds(n);
+    b.setAttribute('aria-pressed', ids.length === sel.size && ids.every((id) => sel.has(id)) ? 'true' : 'false');
+    b.addEventListener('click', () => recallGroup(n));
+    box.appendChild(b);
+  }
 }
 
-function applyModeClick(sx, sy, e) {
-  const [wx, wz] = toWorld(sx, sy);
-  const keep = e && e.shiftKey;
-  if (mode === 'move' || mode === 'attack_move') { order(mode, wx, wz); if (!keep) setMode(null); }
-  else if (mode === 'guard') { order('guard', wx, wz, { radius: 8 }); if (!keep) setMode(null); }
-  else if (mode === 'patrol') { patrol.push([wx, wz]); dirty = true; }
-  else if (mode === 'point') {
+// ---------- map commands (called by the 3D view with world coordinates) ----------
+function commandWorld(wx, wz, enemy, shift) {
+  if (enemy && !shift) return order('attack', undefined, undefined, { target: enemy.id });
+  return order(shift ? 'attack_move' : 'move', wx, wz);
+}
+// a click while a mode is armed; returns true when the click was used up by the mode
+function modeClick(wx, wz, shift) {
+  if (mode === 'move' || mode === 'attack_move') { order(mode, wx, wz); if (!shift) setMode(null); return true; }
+  if (mode === 'guard') { order('guard', wx, wz, { radius: 8 }); if (!shift) setMode(null); return true; }
+  if (mode === 'patrol') { patrol.push([wx, wz]); dirty(); return true; }
+  if (mode === 'point') {
     $('px').value = Math.floor(wx);
     $('pz').value = Math.floor(wz);
     $('py').value = state && state.owner ? Math.floor(state.owner.y) : 64;
     setMode(null);
     showTab('mission');
+    return true;
   }
+  return false;
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  canvas.focus({ preventScroll: true });
-  canvas.setPointerCapture(e.pointerId);
-  const [sx, sy] = localPos(e);
-  pointers.set(e.pointerId, [sx, sy]);
-  if (pointers.size === 2) {
-    const [a, b] = Array.from(pointers.values());
-    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), scale: view.scale };
-    drag = null;
-    return;
-  }
-  if (e.button === 2) return;
-  const panning = e.button === 1 || spaceDown || (e.pointerType === 'touch' && mode !== 'area');
-  drag = { mode: panning ? 'pan' : mode === 'area' ? 'area' : 'select', sx, sy, lx: sx, ly: sy, moved: false, shift: e.shiftKey, touch: e.pointerType === 'touch' };
-  if (drag.mode === 'area') { const [wx, wz] = toWorld(sx, sy); draft = { x1: wx, z1: wz, x2: wx, z2: wz }; }
-});
-
-canvas.addEventListener('pointermove', (e) => {
-  const [sx, sy] = localPos(e);
-  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [sx, sy]);
-  if (pinch && pointers.size === 2) {
-    const [a, b] = Array.from(pointers.values());
-    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    view.scale = clamp(pinch.scale * d / Math.max(1, pinch.d), 1.2, 28);
-    view.follow = false;
-    dirty = true;
-    return;
-  }
-  if (!drag) return;
-  if (Math.hypot(sx - drag.sx, sy - drag.sy) > 5) drag.moved = true;
-  if (drag.mode === 'pan') {
-    view.cx -= (sx - drag.lx) / view.scale;
-    view.cz -= (sy - drag.ly) / view.scale;
-    view.follow = false;
-  } else if (drag.mode === 'area' && draft) {
-    const [wx, wz] = toWorld(sx, sy);
-    draft.x2 = wx;
-    draft.z2 = wz;
-  }
-  drag.lx = sx;
-  drag.ly = sy;
-  drag.cx = sx;
-  drag.cy = sy;
-  dirty = true;
-});
-
-function endPointer(e, cancelled) {
-  const [sx, sy] = localPos(e);
-  pointers.delete(e.pointerId);
-  if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
-  const d = drag;
-  drag = null;
-  if (!d || cancelled) { draft = mode === 'area' ? null : draft; dirty = true; return; }
-  if (d.mode === 'area') {
-    if (draft && d.moved) {
-      fillArea(draft.x1, draft.z1, draft.x2, draft.z2);
-      showTab('mission');
-      const keep = draft;
-      setMode(null);
-      draft = keep;
-    } else {
-      draft = null;
-    }
-  } else if (d.mode === 'select') {
-    if (d.moved) {
-      const x1 = Math.min(d.sx, sx), x2 = Math.max(d.sx, sx), y1 = Math.min(d.sy, sy), y2 = Math.max(d.sy, sy);
-      const hit = state ? state.units.filter((u) => { const [ux, uy] = toScreen(u.x, u.z); return ux >= x1 && ux <= x2 && uy >= y1 && uy <= y2; }).map((u) => u.id) : [];
-      setSel(d.shift ? Array.from(new Set([...sel, ...hit])) : hit);
-    } else if (mode) {
-      applyModeClick(sx, sy, e);
-    } else {
-      const u = unitAt(sx, sy, d.touch ? 20 : 12);
-      if (u) {
-        if (d.shift) { const n = new Set(sel); if (n.has(u.id)) n.delete(u.id); else n.add(u.id); setSel(n); } else setSel([u.id]);
-      } else if (d.touch && sel.size) {
-        commandAt(sx, sy, false);
-      } else if (!d.shift) {
-        setSel([]);
-      }
-    }
-  } else if (d.mode === 'pan' && !d.moved && d.touch) {
-    const u = unitAt(sx, sy, 20);
-    if (mode) applyModeClick(sx, sy, e);
-    else if (u) setSel([u.id]);
-    else if (sel.size) commandAt(sx, sy, false);
-  }
-  dirty = true;
-}
-canvas.addEventListener('pointerup', (e) => endPointer(e, false));
-canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
-canvas.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  if (mode) { setMode(null); return; }
-  const [sx, sy] = localPos(e);
-  if (!sel.size) return toast('Avval birlik tanlang', true);
-  commandAt(sx, sy, e.shiftKey);
-});
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  const [sx, sy] = localPos(e);
-  const [wx, wz] = toWorld(sx, sy);
-  view.scale = clamp(view.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1.2, 28);
-  view.cx = wx - (sx - W / 2) / view.scale;
-  view.cz = wz - (sy - H / 2) / view.scale;
-  view.follow = false;
-  dirty = true;
-}, { passive: false });
-
-function zoom(f) { view.scale = clamp(view.scale * f, 1.2, 28); dirty = true; }
-$('zoomIn').addEventListener('click', () => zoom(1.3));
-$('zoomOut').addEventListener('click', () => zoom(1 / 1.3));
-function centerOnMe() { view.follow = true; if (state && state.owner) { view.cx = state.owner.x; view.cz = state.owner.z; } dirty = true; }
-$('center').addEventListener('click', centerOnMe);
-
-// ---------- keyboard ----------
+// ---------- keyboard (commands; the camera keys live in map3d.js) ----------
 document.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
-  if (e.code === 'Space') { spaceDown = true; if (t === canvas) e.preventDefault(); return; }
+  const dm = /^Digit([1-9])$/.exec(e.code);
+  if (dm && (e.ctrlKey || e.metaKey)) { e.preventDefault(); setGroup(+dm[1]); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) {
     if ((e.key === 'a' || e.key === 'A') && !e.altKey) { e.preventDefault(); selectBy('all'); }
+    return;
+  }
+  if (dm) {
+    const n = +dm[1];
+    if (e.shiftKey && n <= 3) { selectBy(['role:soldier', 'role:archer', 'role:worker'][n - 1]); return; }
+    if (!recallGroup(n) && n <= 3) selectBy(['role:soldier', 'role:archer', 'role:worker'][n - 1]);
     return;
   }
   const k = e.key.toLowerCase();
@@ -738,177 +737,32 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'g') setMode(mode === 'guard' ? null : 'guard');
   else if (k === 'p') setMode(mode === 'patrol' ? null : 'patrol');
   else if (k === 'f') order('follow');
+  else if (k === 'v') survive();
   else if (k === 's') order('stop');
-  else if (k === 'c') centerOnMe();
-  else if (k === '+' || k === '=') zoom(1.3);
-  else if (k === '-') zoom(1 / 1.3);
-  else if (k === '1') selectBy('role:soldier');
-  else if (k === '2') selectBy('role:archer');
-  else if (k === '3') selectBy('role:worker');
 });
-document.addEventListener('keyup', (e) => { if (e.code === 'Space') spaceDown = false; });
 
-// ---------- drawing ----------
-function drawMap() {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#0a0a10';
-  ctx.fillRect(0, 0, W, H);
-  if (mapInfo) {
-    ctx.imageSmoothingEnabled = false;
-    const [mx, my] = toScreen(mapInfo.x0, mapInfo.z0);
-    ctx.drawImage(mapInfo.canvas, mx, my, mapInfo.w * view.scale, mapInfo.w * view.scale);
-  }
-  if (view.scale >= 3) {
-    ctx.strokeStyle = 'rgba(255,255,255,.07)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const [wx1, wz1] = toWorld(0, 0), [wx2, wz2] = toWorld(W, H);
-    for (let x = Math.floor(wx1 / 16) * 16; x <= wx2; x += 16) { const [sx] = toScreen(x, 0); ctx.moveTo(Math.round(sx) + .5, 0); ctx.lineTo(Math.round(sx) + .5, H); }
-    for (let z = Math.floor(wz1 / 16) * 16; z <= wz2; z += 16) { const [, sy] = toScreen(0, z); ctx.moveTo(0, Math.round(sy) + .5); ctx.lineTo(W, Math.round(sy) + .5); }
-    ctx.stroke();
-  }
-  if (!state) return;
-
-  // mission and draft boxes
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([6, 4]);
-  for (const m of state.missions) {
-    if (m.status !== 'running') continue;
-    for (const j of m.jobs) {
-      if (!j.box) continue;
-      ctx.strokeStyle = j.status === 'done' ? 'rgba(123,228,149,.7)' : j.status === 'running' ? 'rgba(255,207,92,.95)' : 'rgba(116,104,255,.9)';
-      const [a, b] = toScreen(j.box[0], j.box[2]), [c, d] = toScreen(j.box[3] + 1, j.box[5] + 1);
-      ctx.strokeRect(a, b, c - a, d - b);
-    }
-  }
-  const a = areaFromInputs();
-  if (a && !$('pane-mission').hidden && !$('areaGroup').hidden) {
-    ctx.strokeStyle = 'rgba(255,255,255,.85)';
-    const [p, q] = toScreen(Math.min(a[0], a[3]), Math.min(a[2], a[5])), [r, s] = toScreen(Math.max(a[0], a[3]) + 1, Math.max(a[2], a[5]) + 1);
-    ctx.strokeRect(p, q, r - p, s - q);
-  }
-  if (draft) {
-    ctx.strokeStyle = '#fff';
-    ctx.fillStyle = 'rgba(255,255,255,.12)';
-    const [p, q] = toScreen(Math.min(draft.x1, draft.x2), Math.min(draft.z1, draft.z2)), [r, s] = toScreen(Math.max(draft.x1, draft.x2), Math.max(draft.z1, draft.z2));
-    ctx.fillRect(p, q, r - p, s - q);
-    ctx.strokeRect(p, q, r - p, s - q);
-  }
-  ctx.setLineDash([]);
-
-  // order lines
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(255,255,255,.28)';
-  for (const u of state.units) {
-    if (!sel.has(u.id) || u.tx === undefined) continue;
-    const [ux, uy] = toScreen(u.x, u.z), [tx, ty] = toScreen(u.tx, u.tz);
-    ctx.beginPath();
-    ctx.moveTo(ux, uy);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(tx, ty, 3, 0, 7);
-    ctx.stroke();
-  }
-  if (patrol.length) {
-    ctx.strokeStyle = '#fff';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    patrol.forEach((p, i) => { const [x, y] = toScreen(p[0], p[1]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-    ctx.stroke();
-    ctx.setLineDash([]);
-    patrol.forEach((p) => { const [x, y] = toScreen(p[0], p[1]); ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); });
-  }
-
-  // enemies
-  for (const e of state.enemies || []) {
-    const [x, y] = toScreen(e.x, e.z);
-    const r = Math.max(4, view.scale * 0.5);
-    ctx.fillStyle = '#ff5d6c';
-    ctx.strokeStyle = '#2a0a10';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r);
-    ctx.strokeStyle = '#ff5d6c';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-  }
-
-  // units
-  for (const u of state.units) {
-    const [x, y] = toScreen(u.x, u.z);
-    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-    const r = Math.max(4.5, view.scale * 0.55);
-    const color = ROLE[u.role] ? ROLE[u.role].color : '#fff';
-    const on = sel.has(u.id);
-    if (on) { ctx.shadowColor = 'rgba(255,255,255,.9)'; ctx.shadowBlur = 10; }
-    ctx.beginPath();
-    if (u.role === 'soldier') ctx.rect(x - r, y - r, r * 2, r * 2);
-    else if (u.role === 'archer') { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 1.1, y + r * .9); ctx.lineTo(x - r * 1.1, y + r * .9); ctx.closePath(); }
-    else { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r * 1.2, y); ctx.lineTo(x, y + r * 1.2); ctx.lineTo(x - r * 1.2, y); ctx.closePath(); }
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = on ? 2.5 : 1.5;
-    ctx.strokeStyle = on ? '#fff' : 'rgba(10,10,16,.9)';
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    if (u.hp < u.max) {
-      ctx.fillStyle = 'rgba(0,0,0,.6)';
-      ctx.fillRect(x - r, y - r * 1.6 - 4, r * 2, 3);
-      ctx.fillStyle = u.hp / u.max < .35 ? '#ff7b86' : '#7be495';
-      ctx.fillRect(x - r, y - r * 1.6 - 4, r * 2 * clamp(u.hp / u.max, 0, 1), 3);
-    }
-    if (view.scale >= 9) {
-      ctx.fillStyle = 'rgba(232,232,236,.9)';
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(u.name, x, y + r * 1.2 + 12);
-    }
-  }
-
-  // you
-  if (state.owner) {
-    const [x, y] = toScreen(state.owner.x, state.owner.z);
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#7468ff';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(x, y, 6, 0, 7);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x, y, 10, 0, 7);
-    ctx.stroke();
-  }
-
-  // box select rectangle
-  if (drag && drag.mode === 'select' && drag.moved && drag.cx !== undefined) {
-    ctx.fillStyle = 'rgba(116,104,255,.18)';
-    ctx.strokeStyle = '#7468ff';
-    ctx.lineWidth = 1.5;
-    const x = Math.min(drag.sx, drag.cx), y = Math.min(drag.sy, drag.cy), w = Math.abs(drag.cx - drag.sx), h = Math.abs(drag.cy - drag.sy);
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeRect(x, y, w, h);
-  }
-
-  // scale bar
-  const blocks = view.scale >= 8 ? 5 : view.scale >= 3 ? 10 : 32;
-  ctx.fillStyle = 'rgba(232,232,236,.9)';
-  ctx.fillRect(14, 30, blocks * view.scale, 2);
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(blocks + ' blok', 14, 24);
-}
-
-function frame() {
-  if (dirty) { dirty = false; drawMap(); }
-  requestAnimationFrame(frame);
-}
+// ---------- the small API the 3D view uses ----------
+const VC = window.VC = {
+  get state() { return state; },
+  get sel() { return sel; },
+  get mode() { return mode; },
+  get patrol() { return patrol; },
+  get draft() { return draft; },
+  set draft(v) { draft = v; },
+  get token() { return token; },
+  ROLE, r1,
+  setSel, selectBy, order, post, toast, setMode, finishPatrol, fillArea, showTab, getJson,
+  commandWorld, modeClick, survive, el, clamp,
+  on(k, f) { hooks[k].push(f); },
+  redraw: null,   // set by map3d.js
+  focus: null,    // set by map3d.js: (unit) => move the camera there
+};
 
 // ---------- start ----------
 setMode(null);
-resize();
+syncButtons();
+setGoal('auto');
 showBanner();
 setInterval(poll, 400);
 poll();
-requestAnimationFrame(frame);
 })();
