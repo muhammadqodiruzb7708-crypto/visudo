@@ -157,7 +157,13 @@ public final class ArmyHub {
         ServerTickEvents.END_SERVER_TICK.register(ArmyHub::serverTick);
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
             synchronized (LOCK) {
-                if (s == server && running) saveRegistry();
+                if (s == server && running) {
+                    // the server thread is stopping this very moment: the bags are as they were
+                    for (Unit u : units.values()) {
+                        if (u.bot != null && !u.bot.isDeadOrDying()) u.bag = u.bot.snapshot();
+                    }
+                    saveRegistry();
+                }
             }
         });
     }
@@ -283,6 +289,7 @@ public final class ArmyHub {
                     u.lastY = j.get("y").getAsDouble();
                     u.lastZ = j.get("z").getAsDouble();
                 }
+                if (j.has("bag") && j.get("bag").isJsonObject()) u.bag = j.getAsJsonObject("bag");
                 if (j.has("survive") && j.get("survive").getAsBoolean()) {
                     u.survive = true;
                     u.surv = new Survivor.State(Survival.Goal.parse(j.has("goal") ? j.get("goal").getAsString() : ""));
@@ -310,6 +317,7 @@ public final class ArmyHub {
             j.addProperty("x", u.lastX);
             j.addProperty("y", u.lastY);
             j.addProperty("z", u.lastZ);
+            if (u.bag != null) j.add("bag", u.bag);
             if (u.survive) {
                 j.addProperty("survive", true);
                 j.addProperty("goal", u.surv != null ? u.surv.goal.key : Survival.Goal.AUTO.key);
@@ -483,11 +491,13 @@ public final class ArmyHub {
                             b.setTarget(null);
                             b.getNavigation().stop();
                             if (u.glow) b.setGlowingTag(false);
+                            if (!b.isDeadOrDying()) u.bag = b.snapshot();
                             b.leave();
                         } catch (RuntimeException ex) {
                             LOG.warn("Could not take {} out of the game", u.name, ex);
                         }
                     }
+                    saveRegistry();
                 }
             }
         }
@@ -551,6 +561,13 @@ public final class ArmyHub {
             u.lastY = m.getY();
             u.lastZ = m.getZ();
             u.lastLevel = m.level() instanceof ServerLevel sl ? sl : lv;
+            if ((tick + u.number()) % 100 == 0) {
+                com.google.gson.JsonObject now = m.snapshot();
+                if (!java.util.Objects.equals(now, u.bag)) {
+                    u.bag = now;
+                    dirty = true;
+                }
+            }
             boolean want = selected.contains(u.id);
             if (want != u.glow) {
                 m.setGlowingTag(want);
@@ -642,7 +659,7 @@ public final class ArmyHub {
                 return false;
             } else {
                 boolean known = u.lastX != 0 || u.lastY != 0 || u.lastZ != 0;
-                u.bot = known ? Bot.join(srv, lv, u.name, u.role, u.lastX, u.lastY, u.lastZ, 0.0f, u.survive) : Bot.join(srv, lv, u.name, u.role, Double.NaN, 0, 0, 0.0f, u.survive);
+                u.bot = known ? Bot.join(srv, lv, u.name, u.role, u.lastX, u.lastY, u.lastZ, 0.0f, u.survive, u.bag) : Bot.join(srv, lv, u.name, u.role, Double.NaN, 0, 0, 0.0f, u.survive, u.bag);
             }
         } catch (RuntimeException ex) {
             LOG.warn("Bot {} could not join", u.name, ex);
