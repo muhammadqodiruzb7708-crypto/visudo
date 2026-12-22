@@ -1,7 +1,7 @@
 package dev.visudo.client.modules;
 
 import dev.visudo.client.Chat;
-import dev.visudo.client.army.ArmyHub;
+import dev.visudo.client.army.ClientArmy;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.core.Category;
 import dev.visudo.core.ChoiceSetting;
@@ -72,23 +72,23 @@ public final class ArmyModule extends Module {
     @Override
     protected void onEnable() {
         pendingOff = false;
-        String err = ArmyHub.start(Minecraft.getInstance());
+        String err = ClientArmy.start(Minecraft.getInstance());
         if (err != null) {
             Chat.info(err);
             pendingOff = true;
             return;
         }
-        Chat.info("Armiya yoqildi. Birlik yaratish: /visudo army spawn soldier 3 yoki veb panel orqali.");
+        if (!ClientArmy.isRemote()) Chat.info("Armiya yoqildi. Birlik yaratish: /visudo army spawn soldier 3 yoki veb panel orqali.");
     }
 
     @Override
     protected void onDisable() {
-        ArmyHub.stop();
+        ClientArmy.stop();
     }
 
     @Override
     protected void onTick() {
-        if (pendingOff || !ArmyHub.isRunning()) {
+        if (pendingOff || !ClientArmy.active()) {
             pendingOff = false;
             Modules.setEnabled(this, false);
         }

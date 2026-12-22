@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.visudo.client.army.ArmyHub;
+import dev.visudo.client.army.ClientArmy;
 import dev.visudo.client.modules.ArmyModule;
 import dev.visudo.core.Modules;
 import java.util.List;
@@ -43,13 +44,17 @@ final class ArmyCommands {
                 help(src);
                 return 1;
             }
-            if (!ArmyHub.isRunning()) {
+            if (!ClientArmy.active()) {
                 dev.visudo.core.Module m = Modules.get("army");
                 if (m == null) return Commands.fail(src, "armiya moduli yo'q");
-                if (!Modules.setEnabled(m, true) || !ArmyHub.isRunning()) return Commands.fail(src, "armiya yoqilmadi (faqat yakka o'yinda ishlaydi)");
+                if (!Modules.setEnabled(m, true) || !ClientArmy.active()) return Commands.fail(src, "armiya yoqilmadi (yakka o'yinda yoki visudo o'rnatilgan serverda ishlaydi)");
             }
             switch (sub) {
                 case "list" -> {
+                    if (ClientArmy.isRemote()) {
+                        Commands.reply(src, "armiya serverda: ro'yxat uchun veb panel yoki serverda /army status");
+                        return 1;
+                    }
                     List<String> l = ArmyHub.listing();
                     if (l.isEmpty()) Commands.reply(src, "birlik yo'q: /visudo army spawn soldier 3");
                     for (String line : l) Commands.reply(src, line);
@@ -60,7 +65,7 @@ final class ArmyCommands {
                         ArmyHub.stopWeb();
                         Commands.reply(src, "veb panel yopildi");
                     } else {
-                        ArmyHub.startWeb(true);
+                        ClientArmy.openWeb();
                     }
                     return 1;
                 }
@@ -68,7 +73,7 @@ final class ArmyCommands {
                 }
             }
             JsonObject o = build(sub, t, mc);
-            Commands.reply(src, ArmyHub.submit(o));
+            ClientArmy.submit(o, m -> Commands.reply(src, m), m -> Commands.fail(src, m));
             return 1;
         } catch (IllegalArgumentException e) {
             return Commands.fail(src, e.getMessage() == null ? "xato" : e.getMessage());
