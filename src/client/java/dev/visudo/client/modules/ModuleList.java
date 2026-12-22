@@ -49,6 +49,11 @@ public final class ModuleList {
         add(new HighwayBuilderModule());
         add(new NotebotModule());
         add(new ArmyModule());
+        add(new AutoTotemModule());
+        add(new AutoWeaponModule());
+        add(new AutoGappleModule());
+        add(new ArmorAlertModule());
+        add(new AutoDropModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
