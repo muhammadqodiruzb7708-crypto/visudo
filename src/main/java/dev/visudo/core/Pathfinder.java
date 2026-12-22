@@ -91,7 +91,8 @@ public final class Pathfinder {
     private static double heuristic(Node n, int gx, int gy, int gz, boolean anyY) {
         double dx = Math.abs(n.x() - gx), dz = Math.abs(n.z() - gz);
         double h = Math.max(dx, dz) + (Math.sqrt(2) - 1) * Math.min(dx, dz);
-        if (!anyY) h += Math.abs(n.y() - gy) * 0.5;
+        // never more than the real cost: a step up costs at least 0.5 extra, a drop 0.3 per block
+        if (!anyY) h += n.y() < gy ? (gy - n.y()) * 0.5 : (n.y() - gy) * 0.3;
         return h;
     }
 

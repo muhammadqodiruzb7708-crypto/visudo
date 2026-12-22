@@ -16,10 +16,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Walks to a place by itself: plans a route over the blocks (A*), then turns the player and holds the movement keys
@@ -43,9 +46,9 @@ public final class AutopilotModule extends Module {
     private List<Node> path;
     private boolean complete;
     private int idx;
-    private int ticks, plannedAt, airTicks, noPath, stuck, replans;
+    private int ticks, plannedAt, airTicks, noPath, stuck, replans, retryAt;
     private double lastX, lastZ;
-    private boolean announced;
+    private boolean announced, turned;
 
     public AutopilotModule() {
         super("autopilot", "Belgilangan joyga o'zi yo'l topib yuradi (/visudo goto x y z).", Category.AUTOPILOT);
@@ -91,8 +94,8 @@ public final class AutopilotModule extends Module {
         hasGoal = true;
         path = null;
         idx = 0;
-        ticks = plannedAt = airTicks = noPath = stuck = replans = 0;
-        announced = false;
+        ticks = plannedAt = airTicks = noPath = stuck = replans = retryAt = 0;
+        announced = turned = false;
         outcome = "running";
         if (mc.player != null) {
             lastX = mc.player.getX();
@@ -133,6 +136,11 @@ public final class AutopilotModule extends Module {
         o.keyJump.setDown(false);
     }
 
+    /** The cell the feet are in. On dirt path or soul sand the player stands a little below the next block. */
+    private static int feet(LocalPlayer p) {
+        return Mth.floor(p.getY() + 0.25);
+    }
+
     @Override
     protected void onTick() {
         Minecraft mc = Minecraft.getInstance();
@@ -158,11 +166,16 @@ public final class AutopilotModule extends Module {
             return;
         }
         double dist = Math.hypot(goalX + 0.5 - p.getX(), goalZ + 0.5 - p.getZ());
-        if (dist < 1.0 && (goalY == ANY_LEVEL || Math.abs(p.getY() - goalY) < 1.5)) {
+        if (dist < 1.0 && (goalY == ANY_LEVEL || Math.abs(p.getY() - goalY) < 0.75)) {
             finish("arrived", "Yetib keldim.");
             return;
         }
-        if (path == null || (!complete && ticks - plannedAt >= 40) || offPath(p)) {
+        boolean stale = !complete && ticks - plannedAt >= 40 && (p.onGround() || p.isInWater()); // never mid-jump
+        if (path == null || stale || offPath(p)) {
+            if (ticks < retryAt) {
+                release(mc);
+                return;
+            }
             if (!plan(mc, p)) return;
             if (path == null) return;
         }
@@ -191,7 +204,7 @@ public final class AutopilotModule extends Module {
         }
         airTicks = 0;
         WorldTerrain terrain = new WorldTerrain(mc.level);
-        Node start = new Node(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+        Node start = new Node(p.getBlockX(), feet(p), p.getBlockZ());
         Pathfinder.Result r = Pathfinder.find(terrain, start, goalX, goalY, goalZ, search.get());
         plannedAt = ticks;
         replans++;
@@ -201,6 +214,8 @@ public final class AutopilotModule extends Module {
         idx = 0;
         if (path.size() <= 1 && !complete) {
             path = null;
+            retryAt = ticks + 20; // give chunks a second to load
+            release(mc);
             if (++noPath >= 3) {
                 finish("failed", "Yo'l topilmadi (to'siq bor yoki joy hali yuklanmagan).");
                 return false;
@@ -242,12 +257,13 @@ public final class AutopilotModule extends Module {
         }
         var o = mc.options;
         boolean forward = left < 40;
+        if (!forward) turned = true;
         o.keyUp.setDown(forward);
         o.keyDown.setDown(false);
         o.keyLeft.setDown(false);
         o.keyRight.setDown(false);
         o.keySprint.setDown(sprint.get() && forward && left < 12 && p.onGround());
-        o.keyJump.setDown(forward && p.onGround() && t.y() > p.getBlockY() && flat < 1.3);
+        o.keyJump.setDown(forward && p.onGround() && t.y() > feet(p) && flat < 1.3);
     }
 
     /** Every 1.5 seconds: if hardly any distance was covered, plan again; after three failures give up. */
@@ -256,9 +272,11 @@ public final class AutopilotModule extends Module {
         double moved = Math.hypot(p.getX() - lastX, p.getZ() - lastZ);
         lastX = p.getX();
         lastZ = p.getZ();
+        boolean wasTurning = turned;
+        turned = false;
         if (moved >= 1.0) {
             stuck = 0;
-        } else if (moved < 0.3 && path.size() > 1) {
+        } else if (moved < 0.3 && !wasTurning && path.size() > 1) {
             path = null;
             if (++stuck >= 3) finish("failed", "Tiqilib qoldim, to'xtadim.");
         }
@@ -278,9 +296,19 @@ public final class AutopilotModule extends Module {
         }
 
         private static boolean harmful(BlockState s) {
+            if (s.is(Blocks.CAMPFIRE) || s.is(Blocks.SOUL_CAMPFIRE)) return s.getValue(CampfireBlock.LIT);
             return s.is(Blocks.FIRE) || s.is(Blocks.SOUL_FIRE) || s.is(Blocks.CACTUS) || s.is(Blocks.MAGMA_BLOCK)
-                || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.COBWEB) || s.is(Blocks.POWDER_SNOW) || s.is(Blocks.CAMPFIRE)
-                || s.is(Blocks.SOUL_CAMPFIRE) || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POINTED_DRIPSTONE);
+                || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.COBWEB) || s.is(Blocks.POWDER_SNOW)
+                || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POINTED_DRIPSTONE)
+                || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY);
+        }
+
+        /** A full block, or one covering the whole cell that is at most an eighth lower (dirt path, farmland). */
+        private boolean walkable(BlockState s, VoxelShape shape) {
+            if (s.isCollisionShapeFullBlock(level, pos)) return true;
+            return shape.min(Direction.Axis.X) <= 0 && shape.max(Direction.Axis.X) >= 1
+                && shape.min(Direction.Axis.Z) <= 0 && shape.max(Direction.Axis.Z) >= 1
+                && shape.max(Direction.Axis.Y) >= 0.875 && shape.max(Direction.Axis.Y) <= 1;
         }
 
         private byte look(int x, int y, int z) {
@@ -295,9 +323,10 @@ public final class AutopilotModule extends Module {
                 v = SOLID; // not loaded yet: unknown counts as a wall
             } else {
                 BlockState s = level.getBlockState(pos);
-                boolean solid = !s.getCollisionShape(level, pos).isEmpty();
+                VoxelShape shape = s.getCollisionShape(level, pos);
+                boolean solid = !shape.isEmpty();
                 boolean avoid = !s.getFluidState().isEmpty() || harmful(s);
-                v = (byte) ((solid ? SOLID : 0) | (avoid ? AVOID : 0) | (solid && !avoid && s.isCollisionShapeFullBlock(level, pos) ? FLOOR : 0));
+                v = (byte) ((solid ? SOLID : 0) | (avoid ? AVOID : 0) | (solid && !avoid && walkable(s, shape) ? FLOOR : 0));
             }
             cache.put(k, v);
             return v;
