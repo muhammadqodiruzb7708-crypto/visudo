@@ -32,6 +32,16 @@ public final class ArmyApi implements MiniHttp.Handler {
             return map(known);
         }
 
+        /** Like {@link #map(int, int, int)}, for a page that also knows {@code states} block states (the full block palette). */
+        default String map(int known, int pal, int epoch, int states) {
+            return map(known, pal, epoch);
+        }
+
+        /** A game resource (blockstate, model or texture file) for the page, or null when there is none. {@code path} is like assets/minecraft/textures/block/stone.png. */
+        default byte[] resource(String path) {
+            return null;
+        }
+
         /** Runs a command. Returns a short message; throws IllegalArgumentException with a user message when refused. */
         String submit(JsonObject command);
     }
@@ -93,6 +103,12 @@ public final class ArmyApi implements MiniHttp.Handler {
         }
     }
 
+    /** Only blockstates, block models and block textures of a namespace, with a plain path (no dots-dots, no odd characters). */
+    static boolean resourcePathOk(String p) {
+        if (p == null || p.length() > 200) return false;
+        return p.matches("assets/[a-z0-9_.-]+/(blockstates/[a-z0-9_./-]+\\.json|models/block/[a-z0-9_./-]+\\.json|textures/block/[a-z0-9_./-]+\\.png)") && !p.contains("..");
+    }
+
     private static String type(String path) {
         if (path.endsWith(".html")) return "text/html; charset=utf-8";
         if (path.endsWith(".css")) return "text/css; charset=utf-8";
@@ -131,8 +147,17 @@ public final class ArmyApi implements MiniHttp.Handler {
                 case "/api/map": {
                     if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
                     int known = intParam(r, "v", -1), pal = Math.max(0, intParam(r, "p", 0)), epoch = intParam(r, "e", 0);
-                    String map = backend.map(known, pal, epoch);
+                    int states = Math.max(0, intParam(r, "s", 0));
+                    String map = backend.map(known, pal, epoch, states);
                     return map == null ? secure(MiniHttp.Response.empty(204)) : secure(MiniHttp.Response.json(200, map));
+                }
+                case "/api/res": {
+                    if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
+                    String p = r.query().getOrDefault("p", "");
+                    if (!resourcePathOk(p)) return error(400, "yo'l noto'g'ri");
+                    byte[] data = backend.resource(p);
+                    if (data == null) return error(404, "topilmadi");
+                    return secure(MiniHttp.Response.of(200, "application/octet-stream", data));
                 }
                 case "/api/command": {
                     if (!m.equals("POST")) return error(405, "faqat POST");

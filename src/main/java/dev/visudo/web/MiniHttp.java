@@ -82,7 +82,7 @@ public final class MiniHttp implements AutoCloseable {
         this.server = new ServerSocket();
         this.server.bind(new InetSocketAddress(bind, port), 32);
         AtomicInteger n = new AtomicInteger();
-        this.pool = new ThreadPoolExecutor(2, 8, 20, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16), r -> {
+        this.pool = new ThreadPoolExecutor(4, 16, 20, TimeUnit.SECONDS, new ArrayBlockingQueue<>(128), r -> {
             Thread t = new Thread(r, "visudo-web-" + n.incrementAndGet());
             t.setDaemon(true);
             return t;
