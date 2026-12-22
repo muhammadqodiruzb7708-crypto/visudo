@@ -352,6 +352,7 @@ public final class ArmyHub {
             case "/ents.js" -> "ents.js";
             case "/map3d.js" -> "map3d.js";
             case "/blocks.js" -> "blocks.js";
+            case "/res.js" -> "res.js";
             default -> null;
         };
         if (name == null) return null;
