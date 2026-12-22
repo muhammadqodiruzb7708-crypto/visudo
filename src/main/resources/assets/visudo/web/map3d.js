@@ -9,7 +9,7 @@ const canvas = $('map'), labels = $('labels'), lctx = labels.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
 const wrap = $('mapWrap');
 
-if (V.Blocks) V.Blocks.init({ getRes: (p) => VC.getBytes('/api/res?p=' + encodeURIComponent(p)).catch(() => null) });
+if (V.Blocks) V.Blocks.init({ getRes: (p) => VCBytes('/api/res?p=' + encodeURIComponent(p)).catch(() => null) });
 const ok = !!(E && E.init(canvas));
 if (!ok) $('nogl').hidden = false;
 
