@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.visudo.army.ColumnCodec;
 import dev.visudo.client.army.ArmyHub;
+import dev.visudo.client.army.ClientArmy;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
 import java.io.IOException;
@@ -241,6 +243,8 @@ final class SurvivalGroup {
 
         phase("ladder", this::ladder);
         phase("web", this::web);
+        phase("blocks", this::blocks);
+        phase("rpc", this::rpc);
         phase("mapGrows", this::mapGrows);
         phase("rejoin", this::rejoin);
 
@@ -315,7 +319,7 @@ final class SurvivalGroup {
 
     /** The web console says the same as the game: units, bag, milestones, files of the 3D map and the first chunks. */
     private void web() throws IOException {
-        for (String f : new String[] {"/index.html", "/app.js", "/app.css", "/tex.js", "/gl.js", "/ents.js", "/map3d.js"}) {
+        for (String f : new String[] {"/index.html", "/app.js", "/app.css", "/tex.js", "/gl.js", "/ents.js", "/map3d.js", "/blocks.js", "/res.js"}) {
             String body = get(f);
             expect(body.length() > 800, f + " is too short: " + body.length());
         }
@@ -336,6 +340,95 @@ final class SurvivalGroup {
         log("web units=" + us.size() + " surviving=" + surv + " chunksInState=" + s.get("chunks").getAsInt() + " firstPage=" + n);
         expect(n > 0, "the first page of the map is empty");
         expect(s.get("chunks").getAsInt() > 0, "no explored chunks");
+    }
+
+    private static byte[] httpBytes(String url, String key, int[] status) throws IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) java.net.URI.create(url).toURL().openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(4000);
+        c.setReadTimeout(8000);
+        if (key != null) c.setRequestProperty("X-Token", key);
+        status[0] = c.getResponseCode();
+        java.io.InputStream in = status[0] >= 400 ? c.getErrorStream() : c.getInputStream();
+        return in == null ? new byte[0] : in.readAllBytes();
+    }
+
+    /** What the 3D map needs: the game's own blockstates, models and textures over /api/res, and a block page that decodes. */
+    private void blocks() throws IOException {
+        String base = "http://127.0.0.1:" + ArmyHub.webPort();
+        String key = ArmyHub.webToken();
+        String bs = get("/api/res?p=assets/minecraft/blockstates/grass_block.json");
+        expect(bs.contains("variants"), "grass_block blockstate looks wrong: " + bs.substring(0, Math.min(120, bs.length())));
+        String md = get("/api/res?p=assets/minecraft/models/block/cube_all.json");
+        expect(md.contains("parent"), "cube_all model looks wrong: " + md.substring(0, Math.min(120, md.length())));
+        int[] code = new int[1];
+        byte[] png = httpBytes(base + "/api/res?p=assets/minecraft/textures/block/grass_block_top.png", key, code);
+        expect(code[0] == 200 && png.length > 80 && png[1] == 'P' && png[2] == 'N' && png[3] == 'G', "grass_block_top.png: code " + code[0] + " len " + png.length);
+        httpBytes(base + "/api/res?p=assets/minecraft/textures/block/../../../secret.png", key, code);
+        expect(code[0] >= 400, "a path with .. was served: " + code[0]);
+        httpBytes(base + "/api/res?p=assets/minecraft/textures/entity/zombie/zombie.png", key, code);
+        expect(code[0] >= 400, "an entity texture was served: " + code[0]);
+        httpBytes(base + "/api/res?p=assets/minecraft/blockstates/grass_block.json", null, code);
+        expect(code[0] == 401 || code[0] == 403, "/api/res without a key answered " + code[0]);
+
+        JsonObject map = JsonParser.parseString(get("/api/map?v=0&p=0&e=0&s=0")).getAsJsonObject();
+        int sFrom = map.get("sFrom").getAsInt();
+        JsonArray spal = map.getAsJsonArray("spal");
+        expect(spal.size() > 0, "no block states in the page");
+        boolean grass = false;
+        for (JsonElement e : spal) if (e.getAsString().startsWith("minecraft:grass_block")) grass = true;
+        expect(grass, "grass_block is not in the state palette: " + spal);
+        int total = sFrom + spal.size();
+        int blocks = 0;
+        int withTint = 0;
+        for (JsonElement ce : map.getAsJsonArray("chunks")) {
+            JsonObject ch = ce.getAsJsonObject();
+            if (!ch.has("b")) continue;
+            byte[] hb = java.util.Base64.getDecoder().decode(ch.get("h").getAsString());
+            int[] tops = new int[256];
+            for (int i = 0; i < 256; i++) tops[i] = (short) (((hb[i * 2] & 0xFF) << 8) | (hb[i * 2 + 1] & 0xFF));
+            int[][] cols;
+            try {
+                cols = ColumnCodec.decode(ColumnCodec.inflate(java.util.Base64.getDecoder().decode(ch.get("b").getAsString())), tops);
+            } catch (java.util.zip.DataFormatException | RuntimeException ex) {
+                throw new AssertionError("a block column page does not decode: " + ex);
+            }
+            for (int[] col : cols) {
+                for (int i = 0; i < col.length; i += 2) {
+                    blocks++;
+                    expect(col[i] >= -64 && col[i] <= 330, "a block at y=" + col[i]);
+                    expect(col[i + 1] >= 0 && col[i + 1] <= total, "state " + col[i + 1] + " outside 0.." + total);
+                }
+            }
+            if (ch.has("tc") && ch.getAsJsonArray("tc").size() == 3) withTint++;
+        }
+        log("blocks states=" + spal.size() + " blocks=" + blocks + " tinted=" + withTint);
+        expect(blocks > 500, "too few visible blocks in the first page: " + blocks);
+        expect(withTint > 0, "no biome tints in the page");
+    }
+
+    private String rpcCall(String json) {
+        context.runOnClient(c -> ClientArmy.debugRpc(json));
+        int t = until(300, () -> ClientArmy.debugText() != null);
+        expect(t >= 0, "no answer over the game connection to " + json);
+        return client(c -> ClientArmy.debugText());
+    }
+
+    /** The same questions the web page asks, over the game connection (what a page does when the army lives on a server). */
+    private void rpc() {
+        String hello = rpcCall("{\"op\":\"hello\"}");
+        expect(hello.startsWith("ok") && hello.contains("\"running\":true") && hello.contains("\"allowed\":true"), "hello: " + hello);
+        String st = rpcCall("{\"op\":\"state\"}");
+        expect(st.startsWith("ok") && st.contains("\"units\""), "state: " + st.substring(0, Math.min(200, st.length())));
+        String mp = rpcCall("{\"op\":\"map\",\"v\":0,\"p\":0,\"e\":0,\"s\":0}");
+        expect(mp.startsWith("ok") && mp.contains("\"spal\"") && mp.contains("\"chunks\""), "map: " + mp.substring(0, Math.min(200, mp.length())));
+        String sub = rpcCall("{\"op\":\"submit\",\"cmd\":{\"type\":\"select\",\"mode\":\"clear\"}}");
+        expect(sub.startsWith("ok"), "submit: " + sub);
+        String bad = rpcCall("{\"op\":\"submit\",\"cmd\":{\"type\":\"nonsense\"}}");
+        expect(bad.startsWith("fail"), "a bad command was accepted: " + bad);
+        String unknown = rpcCall("{\"op\":\"launch\"}");
+        expect(unknown.startsWith("fail"), "an unknown op was accepted: " + unknown);
+        log("rpc over the game connection ok (" + mp.length() + " chars of map)");
     }
 
     /** The explored area grows when the owner (and the units around) get to new ground. */

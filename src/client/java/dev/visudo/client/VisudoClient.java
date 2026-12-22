@@ -167,11 +167,11 @@ public class VisudoClient implements ClientModInitializer {
             leftWorld();
             dev.visudo.core.Module army = Modules.get("army");
             if (army != null) Modules.setEnabled(army, false);
-            dev.visudo.client.army.ArmyHub.stop();
+            dev.visudo.client.army.ClientArmy.stop();
         });
-        dev.visudo.client.army.ArmyHub.install();
+        dev.visudo.client.army.ClientArmy.init();
         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.army.Wand::tick);
-        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register(dev.visudo.client.army.ArmyHub::allowChat);
+        net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register(dev.visudo.client.army.ClientArmy::allowChat);
         Modules.onChange(VisudoClient::saveConfig);
         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.modules.FreecamModule::beforeTick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -186,7 +186,7 @@ public class VisudoClient implements ClientModInitializer {
             } catch (RuntimeException e) {
                 Game.LOG.warn("Could not restore the video options", e);
             }
-            dev.visudo.client.army.ArmyHub.stop();
+            dev.visudo.client.army.ClientArmy.stop();
             saveConfig();
             saveWaypoints();
         });
