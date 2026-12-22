@@ -8,10 +8,10 @@ import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
- * Finds a walking route over a block grid with A*. A cell (x, y, z) is where the player's feet are; the player is two
- * cells tall. Moves: a step to one of the four neighbours on the same level, a step up by one block (needs room to
- * jump), a drop of up to three blocks, and a diagonal step on the same level when both corners are free. Water, lava,
- * fire and the like are never entered. Contains no game classes.
+ * Finds a walking route over a block grid with A*. A cell (x, y, z) is where the player's feet are (on a slab: the cell
+ * above the slab); the player is two cells tall. Moves: a step to one of the four neighbours on the same level, a step
+ * up (needs room to jump), a drop, and a diagonal step on the same level when both corners are free. Water, lava, fire
+ * and the like are never entered. Contains no game classes.
  */
 public final class Pathfinder {
     /** The world as the pathfinder sees it. Cells outside the loaded world should report {@code solid}. */
@@ -19,12 +19,22 @@ public final class Pathfinder {
         /** True when the cell blocks the body (a block with collision). */
         boolean solid(int x, int y, int z);
 
-        /** True when the cell must not be entered or stood next to at feet level: lava, water, fire, cactus... */
+        /** True when the cell must never be entered: lava, water, fire, cactus... */
         boolean avoid(int x, int y, int z);
 
-        /** True when a block can be stood on: a full solid block that is safe to touch. */
+        /** True when the block in this cell can be stood on. */
         default boolean floor(int x, int y, int z) {
             return solid(x, y, z) && !avoid(x, y, z);
+        }
+
+        /** How high the top of a floor block is inside its cell: 1 for a full block, 0.5 for a bottom slab. */
+        default double top(int x, int y, int z) {
+            return 1;
+        }
+
+        /** Extra cost (never negative) of standing here, for example next to lava or an edge. */
+        default double penalty(int x, int y, int z) {
+            return 0;
         }
     }
 
@@ -35,7 +45,12 @@ public final class Pathfinder {
     public record Result(List<Node> path, boolean complete, int visited) {
     }
 
+    /** {@code maxDrop}: the highest fall in blocks. {@code jump}: whether steps that need a jump are allowed. */
+    public record Options(int maxDrop, boolean jump) {
+    }
+
     public static final int MAX_DROP = 3;
+    public static final Options DEFAULT = new Options(MAX_DROP, true);
 
     private Pathfinder() {
     }
@@ -49,11 +64,20 @@ public final class Pathfinder {
         return free(t, x, y, z) && free(t, x, y + 1, z) && t.floor(x, y - 1, z);
     }
 
+    private static double surface(Terrain t, Node n) {
+        return n.y() - 1 + t.top(n.x(), n.y() - 1, n.z());
+    }
+
     /** Whether one step between two neighbouring cells is allowed. For tests and for checking a route. */
     public static boolean legalMove(Terrain t, Node a, Node b) {
+        return legalMove(t, a, b, DEFAULT);
+    }
+
+    public static boolean legalMove(Terrain t, Node a, Node b, Options opt) {
         int dx = b.x() - a.x(), dz = b.z() - a.z(), dy = b.y() - a.y();
         if (Math.abs(dx) > 1 || Math.abs(dz) > 1 || (dx == 0 && dz == 0)) return false;
         if (!standable(t, b.x(), b.y(), b.z())) return false;
+        if (surface(t, b) - surface(t, a) > (opt.jump() ? 1.25 : 0.6)) return false; // too high to get onto
         boolean diagonal = dx != 0 && dz != 0;
         if (diagonal) {
             if (dy != 0) return false;
@@ -62,7 +86,7 @@ public final class Pathfinder {
         }
         if (dy == 0) return true;
         if (dy == 1) return free(t, a.x(), a.y() + 2, a.z()); // head room to jump
-        if (dy < 0 && dy >= -MAX_DROP) {
+        if (dy < 0 && dy >= -opt.maxDrop()) {
             for (int y = a.y(); y > b.y(); y--) { // the shaft down must be open
                 if (!free(t, b.x(), y, b.z()) || !free(t, b.x(), y + 1, b.z())) return false;
             }
@@ -96,43 +120,84 @@ public final class Pathfinder {
         return h;
     }
 
-    /**
-     * @param goalY the goal level, or {@link Integer#MIN_VALUE} to accept any level at (goalX, goalZ)
-     * @param maxNodes how many cells may be looked at before giving up (bounds the time spent)
-     */
-    public static Result find(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes) {
-        boolean anyY = goalY == Integer.MIN_VALUE;
-        Map<Long, State> states = new HashMap<>();
-        PriorityQueue<double[]> open = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0])); // {f, id}
-        List<State> byId = new ArrayList<>();
-        State s0 = new State(start, 0);
-        states.put(key(start.x(), start.y(), start.z()), s0);
-        byId.add(s0);
-        open.add(new double[] {heuristic(start, goalX, goalY, goalZ, anyY), 0});
-        State best = s0;
-        double bestH = heuristic(start, goalX, goalY, goalZ, anyY);
-        int visited = 0;
-        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
-        while (!open.isEmpty() && visited < maxNodes) {
-            State cur = byId.get((int) open.poll()[1]);
-            if (cur.closed) continue;
-            cur.closed = true;
-            visited++;
+    private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+
+    /** A search that can be done a few cells at a time, so that it never freezes the game. */
+    public static final class Search {
+        private final Terrain t;
+        private final int goalX, goalY, goalZ, maxNodes;
+        private final boolean anyY;
+        private final Options opt;
+        private final Map<Long, State> states = new HashMap<>();
+        private final PriorityQueue<double[]> open = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0])); // {f, id}
+        private final List<State> byId = new ArrayList<>();
+        private State best;
+        private double bestH;
+        private int visited;
+        private Result result;
+
+        /**
+         * @param goalY the goal level, or {@link Integer#MIN_VALUE} to accept any level at (goalX, goalZ)
+         * @param maxNodes how many cells may be looked at before giving up
+         */
+        public Search(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes, Options opt) {
+            this.t = t;
+            this.goalX = goalX;
+            this.goalY = goalY;
+            this.goalZ = goalZ;
+            this.maxNodes = maxNodes;
+            this.opt = opt;
+            this.anyY = goalY == Integer.MIN_VALUE;
+            State s0 = new State(start, 0);
+            states.put(key(start.x(), start.y(), start.z()), s0);
+            byId.add(s0);
+            best = s0;
+            bestH = heuristic(start, goalX, goalY, goalZ, anyY);
+            open.add(new double[] {bestH, 0});
+        }
+
+        /** Looks at up to {@code nodes} more cells. True when the search is over. */
+        public boolean step(int nodes) {
+            int done = 0;
+            while (result == null && done < nodes) {
+                if (open.isEmpty() || visited >= maxNodes) {
+                    result = new Result(build(best), false, visited);
+                    break;
+                }
+                State cur = byId.get((int) open.poll()[1]);
+                if (cur.closed) continue;
+                cur.closed = true;
+                visited++;
+                done++;
+                expand(cur);
+            }
+            return result != null;
+        }
+
+        /** The route, once {@link #step} has returned true. */
+        public Result result() {
+            return result;
+        }
+
+        private void expand(State cur) {
             Node n = cur.node;
-            if (n.x() == goalX && n.z() == goalZ && (anyY || n.y() == goalY)) return new Result(build(cur), true, visited);
+            if (n.x() == goalX && n.z() == goalZ && (anyY || n.y() == goalY)) {
+                result = new Result(build(cur), true, visited);
+                return;
+            }
             double h = heuristic(n, goalX, goalY, goalZ, anyY);
             if (h < bestH) {
                 bestH = h;
                 best = cur;
             }
-            for (int[] d : dirs) {
+            for (int[] d : DIRS) {
                 int nx = n.x() + d[0], nz = n.z() + d[1];
                 boolean diagonal = d[0] != 0 && d[1] != 0;
-                for (int dy = 1; dy >= -MAX_DROP; dy--) {
+                for (int dy = 1; dy >= -opt.maxDrop(); dy--) {
                     if (diagonal && dy != 0) continue;
                     Node m = new Node(nx, n.y() + dy, nz);
-                    if (!legalMove(t, n, m)) continue;
-                    double cost = (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
+                    if (!legalMove(t, n, m, opt)) continue;
+                    double cost = (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0) + t.penalty(m.x(), m.y(), m.z());
                     long k = key(m.x(), m.y(), m.z());
                     State st = states.get(k);
                     if (st == null) {
@@ -149,7 +214,16 @@ public final class Pathfinder {
                 }
             }
         }
-        return new Result(build(best), false, visited);
+    }
+
+    public static Result find(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes) {
+        return find(t, start, goalX, goalY, goalZ, maxNodes, DEFAULT);
+    }
+
+    public static Result find(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes, Options opt) {
+        Search s = new Search(t, start, goalX, goalY, goalZ, maxNodes, opt);
+        s.step(Integer.MAX_VALUE);
+        return s.result();
     }
 
     private static List<Node> build(State end) {
