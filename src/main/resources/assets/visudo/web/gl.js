@@ -75,6 +75,7 @@ void main() {
   if (t.a < 0.04) discard;
   vec3 c = t.rgb * vCol;
   if (uUseVis > 0.5) {
+    // fog of war: what no unit sees right now is dim and greenish, like in a strategy game
     float vis = 0.0;
     for (int i = 0; i < 24; i++) {
       if (float(i) >= uVisN) break;
@@ -82,7 +83,8 @@ void main() {
       vis = max(vis, 1.0 - smoothstep(uVis[i].z - 7.0, uVis[i].z, d));
     }
     float g = dot(c, vec3(0.30, 0.59, 0.11));
-    c = mix(vec3(g) * 0.9, c, 0.45 + 0.55 * vis) * (0.66 + 0.34 * vis);
+    vec3 dim = mix(vec3(g), c, 0.35) * vec3(0.34, 0.50, 0.36);
+    c = mix(dim, c, vis);
   }
   float dist = length(vWorld - uCam);
   float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
@@ -95,21 +97,22 @@ uniform mat4 uVP; varying vec4 vCol;
 void main() { vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); }`;
 const LFS = `precision mediump float; varying vec4 vCol; void main() { gl_FragColor = vCol; }`;
 
+const B = V.Blocks;
 let gl = null, canvas = null;
 let progT = null, progL = null, U = {}, UL = {};
-let atlas = null, atlasTex = null, atlasDirty = false;
-let skinTex = null;
+let atlasTex = null, skinTex = null, atlasAt = 0;
 let quadIndex = null;
 const chunks = new Map();
 let pal = [];
-let waterId = -1, stoneId = -1;
 let palWater = new Uint8Array(256);
 const queue = [];
+let wake = false;
 let vp = new Float32Array(16), vpInv = null, camPos = [0, 0, 0];
 let W = 1, H = 1, dpr = 1;
-const cam = { tx: 0, ty: 64, tz: 0, yaw: 0.6, pitch: 0.95, dist: 60, gx: 0, gy: 64, gz: 0, gyaw: 0.6, gpitch: 0.95, gdist: 60 };
-const stat = { chunks: 0, quads: 0, drawn: 0, meshMs: 0 };
-const SKY = [0.60, 0.76, 0.95];
+const cam = { tx: 0, ty: 64, tz: 0, yaw: 0.6, pitch: 0.98, dist: 60, gx: 0, gy: 64, gz: 0, gyaw: 0.6, gpitch: 0.98, gdist: 60 };
+const stat = { chunks: 0, quads: 0, drawn: 0, meshMs: 0, waiting: 0, built: 0 };
+const SKY = [0.055, 0.085, 0.07];
+const WATER_TOP = 0.89;
 
 function compile(type, src) {
   const s = gl.createShader(type);
@@ -136,7 +139,7 @@ function uniforms(p, names) {
 function init(cv) {
   canvas = cv;
   try {
-    gl = cv.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) || cv.getContext('experimental-webgl');
+    gl = cv.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__VC_SHOT }) || cv.getContext('experimental-webgl');
   } catch (e) { gl = null; }
   if (!gl) return false;
   progT = program(VS, FS, ['aPos', 'aUv', 'aCol']);
@@ -160,8 +163,10 @@ function init(cv) {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, skins.canvas);
   nearest();
-  atlas = V.Tex.buildAtlas([]);
-  uploadAtlas();
+  // an empty atlas until the first textures arrive
+  gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  nearest();
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
   if (V.Ents) V.Ents.init(gl, { quadIndex, skins });
@@ -173,12 +178,11 @@ function nearest() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
-function uploadAtlas() {
+function uploadAtlas(cv) {
   gl.bindTexture(gl.TEXTURE_2D, atlasTex);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas.canvas);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
   nearest();
-  atlasDirty = false;
 }
 
 function resize(w, h, ratio) {
@@ -187,20 +191,15 @@ function resize(w, h, ratio) {
   canvas.height = Math.round(H * dpr);
 }
 
-// ---------- the palette and the chunks ----------
+// ---------- the palettes and the chunks ----------
+// pal: block names with a map colour (minimap, water flag). States: full block states with properties (the mesher).
 function setPalette(from, entries) {
   for (let i = 0; i < entries.length; i++) pal[from + i] = entries[i];
-  for (let i = 0; i < pal.length; i++) {
-    const n = pal[i] ? pal[i][0] : '';
-    palWater[i] = n === 'water' ? 1 : 0;
-    if (n === 'water') waterId = i;
-    if (n === 'stone') stoneId = i;
-  }
-  atlas = V.Tex.buildAtlas(pal, atlas);
-  atlasDirty = true;
-  // columns drawn before their block names arrived are drawn again
-  for (const ch of chunks.values()) ch.dirty = true;
-  for (const ch of chunks.values()) if (!queue.includes(ch)) queue.push(ch);
+  for (let i = 0; i < pal.length; i++) palWater[i] = pal[i] && pal[i][0] === 'water' ? 1 : 0;
+}
+function setStates(from, list) {
+  B.setStates(from, list);
+  wake = true;
 }
 function resetWorld() {
   for (const ch of chunks.values()) freeMesh(ch);
@@ -208,8 +207,7 @@ function resetWorld() {
   queue.length = 0;
   pal = [];
   palWater = new Uint8Array(256);
-  atlas = V.Tex.buildAtlas([]);
-  atlasDirty = true;
+  B.reset();
 }
 const key = (cx, cz) => cx + ',' + cz;
 function b64(s) {
@@ -217,19 +215,57 @@ function b64(s) {
   for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
   return o;
 }
+function i16(s) {
+  const hb = b64(s), h = new Int16Array(256);
+  for (let i = 0; i < 256; i++) h[i] = (hb[i * 2] << 8 | hb[i * 2 + 1]) << 16 >> 16;
+  return h;
+}
+async function inflate(u8) {
+  const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+// the visible blocks of a chunk: for each of the 256 columns a count, then (distance down from the previous block, state) pairs
+function decodeBlocks(ch, buf) {
+  const h = ch.h;
+  let p = 0, y0 = 1e9, y1 = -1e9;
+  const rd = () => { let v = 0, s = 0, b; do { b = buf[p++]; v |= (b & 127) << s; s += 7; } while (b & 128); return v; };
+  const ys = [], ss = [], cs = [], used = new Set();
+  for (let c = 0; c < 256; c++) {
+    const n = rd();
+    let y = h[c];
+    for (let k = 0; k < n; k++) {
+      y -= rd();
+      const s = rd();
+      ys.push(y); ss.push(s); cs.push(c); used.add(s);
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (!ys.length) { ch.dense = null; ch.used = used; return; }
+  const dense = new Uint16Array((y1 - y0 + 1) * 256);
+  for (let i = 0; i < ys.length; i++) dense[(ys[i] - y0) * 256 + cs[i]] = ss[i] + 1;
+  ch.dense = dense; ch.y0 = y0; ch.y1 = y1; ch.used = used;
+}
 function addChunks(list) {
   for (const c of list) {
-    const hb = b64(c.h), h = new Int16Array(256);
-    for (let i = 0; i < 256; i++) h[i] = (hb[i * 2] << 8 | hb[i * 2 + 1]) << 16 >> 16;
     const k = key(c.x, c.z);
     let ch = chunks.get(k);
-    if (!ch) { ch = { cx: c.x, cz: c.z, parts: [], water: [], minY: 0, maxY: 0, dirty: true }; chunks.set(k, ch); }
-    ch.h = h; ch.t = b64(c.t); ch.u = b64(c.u); ch.w = b64(c.w);
-    ch.dirty = true;
-    enqueue(ch);
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const n = chunks.get(key(c.x + dx, c.z + dz));
-      if (n) { n.dirty = true; enqueue(n); }
+    if (!ch) { ch = { cx: c.x, cz: c.z, parts: [], water: [], minY: 0, maxY: 0, dirty: true, dense: null, used: new Set(), serial: 0 }; chunks.set(k, ch); }
+    ch.h = i16(c.h);
+    ch.g = c.g ? i16(c.g) : ch.h;
+    ch.t = b64(c.t); ch.u = b64(c.u); ch.w = b64(c.w);
+    const serial = ++ch.serial;
+    if (c.b) {
+      inflate(b64(c.b)).then((buf) => {
+        if (ch.serial !== serial) return;
+        decodeBlocks(ch, buf);
+        ch.dirty = true;
+        enqueue(ch);
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const n = chunks.get(key(c.x + dx, c.z + dz));
+          if (n) { n.dirty = true; enqueue(n); }
+        }
+      }).catch(() => { /* a broken chunk stays empty */ });
     }
   }
 }
@@ -241,36 +277,45 @@ function freeMesh(ch) {
   ch.parts = []; ch.water = [];
 }
 
-// the top of the block column at (x, z) that a walker would stand on (water counts as floor level only for sides)
+// the top of the block column at (x, z) that a walker would stand on (a tree is skipped, water counts as its surface)
 function colAt(x, z) {
   const ch = chunks.get(key(x >> 4, z >> 4));
-  if (!ch) return null;
+  if (!ch || !ch.h) return null;
   const i = (z & 15) * 16 + (x & 15);
   const h = ch.h[i];
   if (h === NONE) return null;
   const water = palWater[ch.t[i]] === 1;
-  return { h, water, solid: water ? h - ch.w[i] : h };
+  return { h: water ? h : ch.g[i], water, solid: water ? h - ch.w[i] : ch.g[i] };
 }
-// height of the visible surface (water surface for lakes) as a point: block top = y + 1
+// height of the surface a point can be put on: block top = y + 1
 function heightAt(x, z) {
   const c = colAt(Math.floor(x), Math.floor(z));
   return c ? c.h + 1 : null;
 }
 
-// ---------- meshing ----------
-function tileUv(tile) {
-  const cols = 16, rows = 48, tx = tile % cols, ty = Math.floor(tile / cols);
-  const e = 0.002;
-  return [(tx + e) / cols, (ty + e) / rows, (tx + 1 - e) / cols, (ty + 1 - e) / rows];
+function stateAt(x, y, z) {
+  const ch = chunks.get(key(x >> 4, z >> 4));
+  if (!ch || !ch.dense || y < ch.y0 || y > ch.y1) return -1;
+  return ch.dense[(y - ch.y0) * 256 + (z & 15) * 16 + (x & 15)] - 1;
 }
-const SHADE = { top: 1.0, px: 0.72, nx: 0.72, pz: 0.86, nz: 0.62 };
 
+// ---------- meshing ----------
+const TL = B.TILES, TLS = B.TS, ATL = B.ATLAS;
 function build(ch) {
   const t0 = performance.now();
   freeMesh(ch);
+  if (!ch.dense) { ch.dirty = false; return true; }
+  // every state in this chunk and next to it must be known before it is drawn (culling needs to know what is solid)
+  let need = false;
+  const check = (set) => { for (const s of set) if (!B.ready(s)) need = true; };
+  check(ch.used);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = chunks.get(key(ch.cx + dx, ch.cz + dz)); if (n) check(n.used); }
+  if (need) { ch.waiting = true; return false; }
+  ch.waiting = false;
+  const dense = ch.dense, y0 = ch.y0, y1 = ch.y1;
   let buf = [], quads = 0, wbuf = [], wquads = 0;
-  let minY = 1e9, maxY = -1e9;
   const solidParts = [], waterParts = [];
+  let minY = 1e9, maxY = -1e9;
   const flush = (arr, parts, n) => {
     if (!n) return;
     const b = gl.createBuffer();
@@ -278,51 +323,80 @@ function build(ch) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
     parts.push({ buf: b, n });
   };
-  const quad = (arr, tile, k, x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3) => {
-    const [u0, v0, u1, v1] = tileUv(tile);
-    arr.push(x0, y0, z0, u0, v0, k, k, k, x1, y1, z1, u1, v0, k, k, k, x2, y2, z2, u1, v1, k, k, k, x3, y3, z3, u0, v1, k, k, k);
-  };
-  const dirs = [[1, 0, 'px'], [-1, 0, 'nx'], [0, 1, 'pz'], [0, -1, 'nz']];
-  const tileOf = (id, kind) => id * 3 + kind;
-  for (let dz = 0; dz < 16; dz++) for (let dx = 0; dx < 16; dx++) {
-    const i = dz * 16 + dx, h = ch.h[i];
-    if (h === NONE) continue;
-    const x = ch.cx * 16 + dx, z = ch.cz * 16 + dz;
-    const t = ch.t[i], u = ch.u[i], w = ch.w[i];
-    const water = palWater[t] === 1;
-    const top = water ? h - w : h;
-    const topId = water ? u : t;
-    const jitter = 1 + (V.Tex.hash(x, z, 3) - 0.5) * 0.07;
-    if (top < minY) minY = top;
-    if (h > maxY) maxY = h;
-    // top face
-    quad(buf, tileOf(topId, 0), SHADE.top * jitter, x, top + 1, z, x + 1, top + 1, z, x + 1, top + 1, z + 1, x, top + 1, z + 1);
-    quads++;
-    for (const [ox, oz, name] of dirs) {
-      const n = colAt(x + ox, z + oz);
-      const low = n ? n.solid : top - 3;
-      if (low >= top) continue;
-      const count = Math.min(top - low, 24);
-      const k = SHADE[name];
-      for (let d = 0; d < count; d++) {
-        const y = top - d;
-        const id = d === 0 ? topId : d < 4 ? u : (stoneId >= 0 ? stoneId : u);
-        const tile = tileOf(id, 1);
-        if (name === 'px') quad(buf, tile, k, x + 1, y + 1, z + 1, x + 1, y + 1, z, x + 1, y, z, x + 1, y, z + 1);
-        else if (name === 'nx') quad(buf, tile, k, x, y + 1, z, x, y + 1, z + 1, x, y, z + 1, x, y, z);
-        else if (name === 'pz') quad(buf, tile, k, x, y + 1, z + 1, x + 1, y + 1, z + 1, x + 1, y, z + 1, x, y, z + 1);
-        else quad(buf, tile, k, x + 1, y + 1, z, x, y + 1, z, x, y, z, x + 1, y, z);
-        quads++;
+  const bx0 = ch.cx * 16, bz0 = ch.cz * 16;
+  const e = 0.03;
+  for (let y = y0; y <= y1; y++) {
+    const row = (y - y0) * 256;
+    for (let i = 0; i < 256; i++) {
+      const s = dense[row + i] - 1;
+      if (s < 0) continue;
+      const info = B.info(s);
+      if (!info || info.empty) continue;
+      const x = bx0 + (i & 15), z = bz0 + (i >> 4);
+      if (info.water) {
+        const up = stateAt(x, y + 1, z);
+        const upWater = up >= 0 && B.info(up) && B.info(up).water;
+        const tl = info.tile.idx, tx = (tl % TL) * TLS, ty = Math.floor(tl / TL) * TLS;
+        const u0 = (tx + 0.1) / ATL, u1 = (tx + TLS - 0.1) / ATL, v0 = (ty + 0.1) / ATL, v1 = (ty + TLS - 0.1) / ATL;
+        const top = upWater ? 1 : WATER_TOP;
+        const wq = (px, vv) => { for (let k = 0; k < 4; k++) { wbuf.push(px[k * 3], px[k * 3 + 1], px[k * 3 + 2], vv[k * 2], vv[k * 2 + 1], 0.25, 0.46, 0.90); } wquads++; };
+        if (!upWater) wq([x, y + top, z, x, y + top, z + 1, x + 1, y + top, z + 1, x + 1, y + top, z], [u0, v0, u0, v1, u1, v1, u1, v0]);
+        const sides = [[0, 0, -1, 2], [0, 0, 1, 3], [-1, 0, 0, 4], [1, 0, 0, 5]];
+        for (const [dx, , dz, d] of sides) {
+          const n = stateAt(x + dx, y, z + dz);
+          if (n >= 0 && (B.solid(n) || (B.info(n) && B.info(n).water))) continue;
+          if (n < 0 && false) continue;
+          const a = d === 2 ? [x + 1, y, z, x, y, z, x, y + top, z, x + 1, y + top, z]
+            : d === 3 ? [x, y, z + 1, x + 1, y, z + 1, x + 1, y + top, z + 1, x, y + top, z + 1]
+            : d === 4 ? [x, y, z, x, y, z + 1, x, y + top, z + 1, x, y + top, z]
+            : [x + 1, y, z + 1, x + 1, y, z, x + 1, y + top, z, x + 1, y + top, z + 1];
+          wq(a, [u0, v1, u1, v1, u1, v0, u0, v0]);
+        }
+        if (wquads >= 15000) { flush(wbuf, waterParts, wquads); wbuf = []; wquads = 0; }
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        continue;
       }
+      let slots = info.slots;
+      if (info.lava) {
+        const tl = info.tile.idx, tx = (tl % TL) * TLS, ty = Math.floor(tl / TL) * TLS;
+        const u0 = (tx + 0.1) / ATL, u1 = (tx + TLS - 0.1) / ATL, v0 = (ty + 0.1) / ATL, v1 = (ty + TLS - 0.1) / ATL;
+        const up = stateAt(x, y + 1, z);
+        if (!(up >= 0 && B.info(up) && B.info(up).lava)) {
+          const t = 0.85;
+          const p = [x, y + t, z, x, y + t, z + 1, x + 1, y + t, z + 1, x + 1, y + t, z];
+          const uv = [u0, v0, u0, v1, u1, v1, u1, v0];
+          for (let k = 0; k < 4; k++) buf.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], uv[k * 2], uv[k * 2 + 1], 1, 0.92, 0.8);
+          quads++;
+        }
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        continue;
+      }
+      const hsh = ((x * 3129871) ^ (z * 116129781) ^ (y * 4321)) >>> 0;
+      for (const alts of slots) {
+        const quadsOf = alts[hsh % alts.length];
+        for (const q of quadsOf) {
+          if (q.cull >= 0) {
+            const d = B.DIRS[q.cull];
+            const n = stateAt(x + d[0], y + d[1], z + d[2]);
+            if (n >= 0) {
+              if (B.solid(n)) continue;
+              if (info.cullSame) { const ni = B.info(n); if (ni && ni.id === info.id) continue; }
+            }
+          }
+          const tl = q.tile, tx = (tl % TL) * TLS, ty = Math.floor(tl / TL) * TLS;
+          const sh = q.shade, tint = q.tint;
+          const r = sh * ((tint >> 16) & 255) / 255, g = sh * ((tint >> 8) & 255) / 255, b = sh * (tint & 255) / 255;
+          for (let k = 0; k < 4; k++) {
+            const u = (tx + e + q.uv[k * 2] * (TLS - 2 * e)) / ATL, v = (ty + e + q.uv[k * 2 + 1] * (TLS - 2 * e)) / ATL;
+            buf.push(x + q.v[k * 3], y + q.v[k * 3 + 1], z + q.v[k * 3 + 2], u, v, r, g, b);
+          }
+          quads++;
+          if (quads >= 15000) { flush(buf, solidParts, quads); buf = []; quads = 0; }
+        }
+      }
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
     }
-    if (water) {
-      const depth = Math.min(1, w / 14);
-      const k = 1 - depth * 0.5;
-      quad(wbuf, tileOf(t, 0), k, x, h + 0.88, z, x + 1, h + 0.88, z, x + 1, h + 0.88, z + 1, x, h + 0.88, z + 1);
-      wquads++;
-    }
-    if (quads > 16000) { flush(buf, solidParts, quads); buf = []; quads = 0; }
-    if (wquads > 16000) { flush(wbuf, waterParts, wquads); wbuf = []; wquads = 0; }
   }
   flush(buf, solidParts, quads);
   flush(wbuf, waterParts, wquads);
@@ -330,6 +404,8 @@ function build(ch) {
   ch.minY = minY === 1e9 ? 0 : minY; ch.maxY = maxY === -1e9 ? 0 : maxY + 2;
   ch.dirty = false;
   stat.meshMs = performance.now() - t0;
+  stat.built++;
+  return true;
 }
 
 // ---------- camera ----------
@@ -343,7 +419,7 @@ function updateCamera(dt) {
   const g = heightAt(camPos[0], camPos[2]);
   if (g !== null && camPos[1] < g + 1.2) camPos[1] = g + 1.2;
   const near = Math.max(0.25, cam.dist * 0.02);
-  const proj = M.persp(0.9, W / H, near, 4000);
+  const proj = M.persp(0.72, W / H, near, 4000);
   const view = M.look(camPos[0], camPos[1], camPos[2], cam.tx, cam.ty, cam.tz);
   vp = M.mul(proj, view);
   vpInv = M.inv(vp);
@@ -417,14 +493,24 @@ const visBuf = new Float32Array(72);
 function frame(dt, scene) {
   if (!gl) return;
   updateCamera(dt);
+  // a state or a texture that arrived late lets the chunks that waited for it try again
+  if (wake || B.stat.ready !== frame.ready) {
+    frame.ready = B.stat.ready; wake = false;
+    for (const ch of chunks.values()) if (ch.waiting) { ch.waiting = false; enqueue(ch); }
+  }
   // meshes are built a little at a time so that a big arrival never freezes the page
   const t0 = performance.now();
-  while (queue.length && performance.now() - t0 < 6) {
+  let n = 0;
+  while (queue.length && performance.now() - t0 < 7 && n++ < 400) {
     const ch = queue.shift();
     ch.queued = false;
     if (ch.dirty && chunks.get(key(ch.cx, ch.cz)) === ch) build(ch);
   }
-  if (atlasDirty) uploadAtlas();
+  const now = performance.now();
+  if (now - atlasAt > 120) {
+    const cv = B.takeAtlas();
+    if (cv) { uploadAtlas(cv); atlasAt = now; }
+  }
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(SKY[0], SKY[1], SKY[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -433,13 +519,13 @@ function frame(dt, scene) {
   gl.uniformMatrix4fv(U.uVP, false, vp);
   gl.uniform3f(U.uCam, camPos[0], camPos[1], camPos[2]);
   gl.uniform3f(U.uFog, SKY[0], SKY[1], SKY[2]);
-  const fn = Math.max(140, cam.dist * 2.2);
-  gl.uniform2f(U.uFogRange, fn, fn * 2.4);
+  const fn = Math.max(160, cam.dist * 2.4);
+  gl.uniform2f(U.uFogRange, fn, fn * 2.2);
   const vis = (scene && scene.vision) || [];
-  const n = Math.min(24, vis.length);
-  for (let i = 0; i < n; i++) { visBuf[i * 3] = vis[i][0]; visBuf[i * 3 + 1] = vis[i][1]; visBuf[i * 3 + 2] = vis[i][2]; }
+  const nv = Math.min(24, vis.length);
+  for (let i = 0; i < nv; i++) { visBuf[i * 3] = vis[i][0]; visBuf[i * 3 + 1] = vis[i][1]; visBuf[i * 3 + 2] = vis[i][2]; }
   gl.uniform3fv(U.uVis, visBuf);
-  gl.uniform1f(U.uVisN, n);
+  gl.uniform1f(U.uVisN, nv);
   gl.uniform1f(U.uUseVis, scene && scene.fog === false ? 0 : 1);
   gl.uniform1f(U.uAlpha, 1);
   gl.activeTexture(gl.TEXTURE0);
@@ -448,10 +534,11 @@ function frame(dt, scene) {
   gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex);
   const pl = planes();
-  const far = fn * 2.4 + 40;
-  let drawn = 0, quads = 0;
+  const far = fn * 2.2 + 60;
+  let drawn = 0, quads = 0, waiting = 0;
   const vis2 = [];
   for (const ch of chunks.values()) {
+    if (ch.waiting) waiting++;
     if (!ch.parts.length && !ch.water.length) continue;
     const dx = ch.cx * 16 + 8 - camPos[0], dz = ch.cz * 16 + 8 - camPos[2];
     if (dx * dx + dz * dz > far * far) continue;
@@ -470,12 +557,12 @@ function frame(dt, scene) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
-  gl.uniform1f(U.uAlpha, 0.78);
+  gl.uniform1f(U.uAlpha, 0.72);
   for (const ch of vis2) for (const p of ch.water) drawPart(p);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
   if (V.Ents && scene) V.Ents.lines(vp, scene, { progL, UL });
-  stat.chunks = chunks.size; stat.quads = quads; stat.drawn = drawn;
+  stat.chunks = chunks.size; stat.quads = quads; stat.drawn = drawn; stat.waiting = waiting;
 }
 function drawPart(p) {
   gl.bindBuffer(gl.ARRAY_BUFFER, p.buf);
@@ -486,7 +573,7 @@ function drawPart(p) {
 }
 
 V.Engine = {
-  init, resize, setPalette, addChunks, resetWorld, heightAt, colAt, pickGround, project, frame, cam, stat,
+  init, resize, setPalette, setStates, addChunks, resetWorld, heightAt, colAt, pickGround, project, frame, cam, stat,
   get paletteSize() { return pal.length; },
   get camPos() { return camPos; },
   get size() { return [W, H]; },

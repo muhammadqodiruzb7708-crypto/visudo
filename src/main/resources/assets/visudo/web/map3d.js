@@ -9,6 +9,7 @@ const canvas = $('map'), labels = $('labels'), lctx = labels.getContext('2d');
 const mini = $('mini'), mctx = mini.getContext('2d');
 const wrap = $('mapWrap');
 
+if (V.Blocks) V.Blocks.init({ getRes: (p) => VC.getBytes('/api/res?p=' + encodeURIComponent(p)).catch(() => null) });
 const ok = !!(E && E.init(canvas));
 if (!ok) $('nogl').hidden = false;
 
@@ -28,7 +29,7 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------- explored map ----------
-let mapVer = 0, palN = 0, epoch = -1, loading = false;
+let mapVer = 0, palN = 0, stN = 0, epoch = -1, loading = false;
 const tiles = new Map();        // "cx,cz" -> 16x16 canvas for the minimap
 let palRgb = [];
 let chunkCount = 0;
@@ -61,7 +62,7 @@ function resetMap() {
   if (ok) E.resetWorld();
   tiles.clear();
   palRgb = [];
-  mapVer = 0; palN = 0;
+  mapVer = 0; palN = 0; stN = 0;
 }
 
 async function syncMap(s) {
@@ -72,13 +73,17 @@ async function syncMap(s) {
   loading = true;
   try {
     for (let i = 0; i < 60; i++) {
-      const m = await VC.getJson('/api/map?v=' + mapVer + '&p=' + palN + '&e=' + epoch);
+      const m = await VC.getJson('/api/map?v=' + mapVer + '&p=' + palN + '&s=' + stN + '&e=' + epoch);
       if (!m) break;
       if (m.epoch !== epoch) { epoch = m.epoch; resetMap(); continue; }
       if (m.pal && m.pal.length) {
         if (ok) E.setPalette(m.palFrom, m.pal);
         for (let k = 0; k < m.pal.length; k++) palRgb[m.palFrom + k] = m.pal[k][1];
         palN = m.palFrom + m.pal.length;
+      }
+      if (m.spal && m.spal.length) {
+        if (ok) E.setStates(m.sFrom, m.spal);
+        stN = m.sFrom + m.spal.length;
       }
       if (m.chunks && m.chunks.length) {
         if (ok) E.addChunks(m.chunks);
