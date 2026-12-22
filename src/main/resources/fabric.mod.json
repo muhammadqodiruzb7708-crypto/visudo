@@ -3,15 +3,18 @@
 	"id": "visudo",
 	"version": "${version}",
 	"name": "visudo",
-	"description": "visudo client mod. Single-player and own servers only.",
+	"description": "visudo: a client mod, with an army that also runs on a server that has the mod. Single-player and own servers only.",
 	"authors": [
 		"MQAH"
 	],
 	"license": "All-Rights-Reserved",
 	"icon": "assets/visudo/icon.png",
 	"accessWidener": "visudo.accesswidener",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
+		"main": [
+			"dev.visudo.VisudoMain"
+		],
 		"client": [
 			"dev.visudo.client.VisudoClient"
 		]
