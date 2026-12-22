@@ -54,6 +54,9 @@ public final class ModuleList {
         add(new AutoGappleModule());
         add(new ArmorAlertModule());
         add(new AutoDropModule());
+        add(new AutoFishModule());
+        add(new AutoWaterModule());
+        add(new AutoShearModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
