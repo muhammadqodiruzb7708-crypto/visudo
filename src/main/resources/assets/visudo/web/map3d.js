@@ -483,6 +483,15 @@ function buildScene() {
           rings.push({ x: u.tx, y: gy === null ? hy(e) : gy, z: u.tz, r: 0.5, color: [c[0], c[1], c[2], 0.7] });
         }
       } else if (hoverEnt === e) rings.push({ x: e.x, y: hy(e), z: e.z, r: 0.75, color: [1, 1, 1, 0.5] });
+      if (/jang|attack/i.test(String(u.label || u.act || '')) || u.order === 'attack') {
+        let best = null, bd = 14 * 14;
+        for (const en of ents.values()) {
+          if (en.kind !== 'enemy') continue;
+          const d = (en.x - e.x) * (en.x - e.x) + (en.y - e.y) * (en.y - e.y) + (en.z - e.z) * (en.z - e.z);
+          if (d < bd) { bd = d; best = en; }
+        }
+        if (best) lines.push({ pts: [[e.x, e.y + 1.0, e.z], [best.x, best.y + 0.9, best.z]], color: [1, 0.25, 0.3, 0.9] });
+      }
     } else if (e.kind === 'enemy') {
       ents3.push({ mob: (e.u && e.u.type) || 'zombie', x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp });
       if (hoverEnt === e) rings.push({ x: e.x, y: e.y, z: e.z, r: 0.8, color: [1, 0.36, 0.42, 0.95] });
@@ -529,6 +538,8 @@ function drawLabels() {
       const u = e.u || {};
       const col = ROLE_CSS[u.role] || '#fff';
       const isSel = sel.has(e.id);
+      if (px >= 26 && !far) capsule(e, px, isSel);
+      if (isSel && u.tx != null && u.tz != null) footprints(e, u);
       if (px < 26 || far) {       // too small to read: an RTS style marker
         lctx.fillStyle = 'rgba(8,8,14,.8)';
         lctx.beginPath(); lctx.arc(top[0], top[1] - 4, 6.5, 0, Math.PI * 2); lctx.fill();
@@ -604,6 +615,39 @@ function drawLabels() {
     const l = Math.min(dragging.x0, dragging.lx), t = Math.min(dragging.y0, dragging.ly), w = Math.abs(dragging.lx - dragging.x0), h = Math.abs(dragging.ly - dragging.y0);
     lctx.fillStyle = 'rgba(116,104,255,.16)'; lctx.fillRect(l, t, w, h);
     lctx.strokeStyle = 'rgba(160,150,255,.95)'; lctx.lineWidth = 1.2; lctx.strokeRect(l + 0.5, t + 0.5, w, h);
+  }
+}
+// A capsule outline around a unit, as in an RTS: bright green when selected, faint otherwise.
+function capsule(e, px, isSel) {
+  const head = E.project(e.x, e.y + unitHeight(e), e.z), foot = E.project(e.x, e.y, e.z);
+  if (!head || !foot) return;
+  const h = Math.abs(foot[1] - head[1]);
+  const w = Math.max(5, h * 0.3), x = head[0], y0 = head[1] - w * 0.35, y1 = foot[1] + w * 0.2;
+  if (y1 - y0 < w * 2) return;
+  lctx.beginPath();
+  lctx.moveTo(x - w, y0 + w);
+  lctx.arc(x, y0 + w, w, Math.PI, 0);
+  lctx.lineTo(x + w, y1 - w);
+  lctx.arc(x, y1 - w, w, 0, Math.PI);
+  lctx.closePath();
+  lctx.strokeStyle = isSel ? 'rgba(88,240,124,.95)' : 'rgba(150,255,180,.38)';
+  lctx.lineWidth = isSel ? 2 : 1.2;
+  lctx.stroke();
+  if (isSel) { lctx.fillStyle = 'rgba(88,240,124,.10)'; lctx.fill(); }
+}
+// Green diamonds along the way to the place a selected unit is going to.
+function footprints(e, u) {
+  const dx = u.tx - e.x, dz = u.tz - e.z, d = Math.hypot(dx, dz);
+  if (d < 2.5) return;
+  const n = Math.min(40, Math.floor(d / 1.6));
+  for (let i = 1; i <= n; i++) {
+    const k = (i * 1.6) / d, wx = e.x + dx * k, wz = e.z + dz * k;
+    const g = E.heightAt(wx, wz);
+    const s = E.project(wx, (g === null ? e.y : g) + 0.1, wz);
+    if (!s || s[0] < -10 || s[0] > W + 10 || s[1] < -10 || s[1] > H + 10) continue;
+    const r = 4.2;
+    lctx.fillStyle = 'rgba(88,240,124,' + (0.9 - 0.5 * i / n).toFixed(2) + ')';
+    lctx.beginPath(); lctx.moveTo(s[0], s[1] - r); lctx.lineTo(s[0] + r * 1.3, s[1]); lctx.lineTo(s[0], s[1] + r); lctx.lineTo(s[0] - r * 1.3, s[1]); lctx.closePath(); lctx.fill();
   }
 }
 function hpBar(x, y, w, hp, max, enemy) {
