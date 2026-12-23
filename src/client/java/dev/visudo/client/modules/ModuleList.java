@@ -67,6 +67,8 @@ public final class ModuleList {
         add(new EffectAlertModule());
         add(new CombatStatsModule());
         add(new AutoSortChestModule());
+        add(new SafeHoleModule());
+        add(new CooldownAlertModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
