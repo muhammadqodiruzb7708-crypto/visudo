@@ -59,6 +59,10 @@ public final class ModuleList {
         add(new AutoShearModule());
         add(new AutoMountModule());
         add(new AutoBreedModule());
+        add(new AutoTorchModule());
+        add(new AutoPotionModule());
+        add(new AutoFarmModule());
+        add(new AutoSmeltModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
