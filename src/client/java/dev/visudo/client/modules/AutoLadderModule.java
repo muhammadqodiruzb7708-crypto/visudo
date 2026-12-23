@@ -14,11 +14,11 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * While you go down a shaft (falling, or climbing down), puts ladders from the hotbar on a wall beside you: in the cell
- * of your feet and in the one below. Clicks like a player does, then goes back to the old slot.
+ * While you go down a shaft (falling, or climbing down), puts ladders from anywhere in the inventory on a wall beside
+ * you: in the cell of your feet and in the one below. Clicks like a player does, then puts things back.
  */
 public final class AutoLadderModule extends Module {
-    private final Place.Hand hand = new Place.Hand();
+    private final HotbarFetch fetch = new HotbarFetch();
 
     public AutoLadderModule() {
         super("auto-ladder", "Chuqurga tushayotganda devorga narvon qo'yadi.", Category.WORLD);
@@ -30,29 +30,21 @@ public final class AutoLadderModule extends Module {
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.gameMode == null || mc.screen != null) return;
         if (p.onGround() || p.getAbilities().flying || p.isPassenger() || p.getDeltaMovement().y > -0.1) {
-            hand.restore(p);
-            return;
-        }
-        int slot = -1;
-        for (int i = 0; i < 9 && slot < 0; i++) {
-            if (p.getInventory().getItem(i).is(Items.LADDER)) slot = i;
-        }
-        if (slot < 0) {
-            hand.restore(p);
+            fetch.restore(mc);
             return;
         }
         BlockPos feet = p.blockPosition();
-        if (!put(mc, p, feet, slot)) put(mc, p, feet.below(), slot);
+        if (!put(mc, p, feet)) put(mc, p, feet.below());
     }
 
-    private boolean put(Minecraft mc, LocalPlayer p, BlockPos target, int slot) {
+    private boolean put(Minecraft mc, LocalPlayer p, BlockPos target) {
         if (mc.level.getBlockState(target).is(Blocks.LADDER) || !Place.canReplace(mc.level, target)) return false;
         if (!mc.level.getFluidState(target).isEmpty()) return false;
         for (Direction dir : Direction.Plane.HORIZONTAL) {
             BlockPos wall = target.relative(dir);
             Direction face = dir.getOpposite();
             if (!mc.level.getBlockState(wall).isFaceSturdy(mc.level, wall, face)) continue;
-            hand.select(p, slot);
+            if (!fetch.take(mc, s -> s.is(Items.LADDER))) return false;
             Vec3 at = Vec3.atCenterOf(wall).add(face.getStepX() * 0.5, 0, face.getStepZ() * 0.5);
             InteractionResult r = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(at, face, wall, false));
             if (r instanceof InteractionResult.Success) {
@@ -65,6 +57,6 @@ public final class AutoLadderModule extends Module {
 
     @Override
     protected void onDisable() {
-        hand.restore(Minecraft.getInstance().player);
+        fetch.restore(Minecraft.getInstance());
     }
 }

@@ -74,6 +74,7 @@ public final class ModuleList {
         add(new ShulkerViewModule());
         add(new DayCounterModule());
         add(new AutoLadderModule());
+        add(new BoatClutchModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
