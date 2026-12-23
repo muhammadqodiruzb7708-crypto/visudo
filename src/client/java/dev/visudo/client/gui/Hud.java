@@ -12,6 +12,7 @@ import dev.visudo.client.modules.WaypointsModule;
 import dev.visudo.core.Corners;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
+import dev.visudo.core.Notices;
 import dev.visudo.menu.CanvasGfx;
 import dev.visudo.menu.CompassBar;
 import dev.visudo.menu.HudCard;
@@ -24,7 +25,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.Level;
 
-/** The cards and the compass bar on the game screen: coordinates, ore list, compass. */
+/** The cards, the notices and the compass bar on the game screen. */
 public final class Hud {
     private static final HudSurface COORDS = new HudSurface("coords");
     private static final HudSurface ORES = new HudSurface("ores");
@@ -33,6 +34,7 @@ public final class Hud {
     private static final HudSurface STATS = new HudSurface("stats");
     private static final HudSurface KEYS = new HudSurface("keys");
     private static final HudSurface PROFILE = new HudSurface("profile");
+    private static final HudSurface NOTICES = new HudSurface("notices");
     private static long fpsWindowStart;
     private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
@@ -76,7 +78,8 @@ public final class Hud {
             fpsFrames = 0;
             fpsWindowStart = nowNs;
         }
-        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null) return;
+        List<Notices.Line> notices = Notices.visible(30);
+        if (notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -119,6 +122,14 @@ public final class Hud {
             stacked[ci] += h + margin;
             boolean[] down = keys.pressed();
             KEYS.show(g, at[0], at[1], w, h, unit, gfx -> HudKeys.draw(gfx, 0, 0, down));
+        }
+        if (!notices.isEmpty()) {
+            int fit = Math.max(3, (int) (devH / unit * 0.6 / 19));
+            List<HudCard.Row> rows = new ArrayList<>();
+            for (Notices.Line line : notices.subList(Math.max(0, notices.size() - fit), notices.size())) {
+                rows.add(new HudCard.Row("", line.text(), line.error() ? 0xFFFF7A7A : 0));
+            }
+            card(g, NOTICES, measure, unit, devW, devH, margin, stacked, Corners.TOP_RIGHT, "visudo", rows);
         }
         if (showBar) {
             List<CompassBar.Marker> markers = new ArrayList<>();

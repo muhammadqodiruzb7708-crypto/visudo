@@ -321,7 +321,7 @@ final class SurvivalGroup {
     private void web() throws IOException {
         for (String f : new String[] {"/index.html", "/app.js", "/app.css", "/tex.js", "/gl.js", "/ents.js", "/map3d.js", "/blocks.js", "/res.js"}) {
             String body = get(f);
-            expect(body.length() > 800, f + " is too short: " + body.length());
+            expect(body.length() > (f.equals("/res.js") ? 200 : 800), f + " is too short: " + body.length()); // res.js is a tiny helper
         }
         JsonObject s = state();
         JsonArray us = s.getAsJsonArray("units");

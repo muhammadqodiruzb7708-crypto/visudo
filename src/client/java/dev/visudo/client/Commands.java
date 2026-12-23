@@ -4,10 +4,10 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
+import dev.visudo.core.Notices;
 import dev.visudo.core.Setting;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.network.chat.Component;
 
 /** /visudo list | menu | toggle <module> | set <module> <setting> <value> | info <module> | waypoint ... | macro ... | goto ... | stop | notebot ... | army ... | profile */
 final class Commands {
@@ -69,11 +69,11 @@ final class Commands {
     }
 
     static void reply(FabricClientCommandSource src, String text) {
-        src.sendFeedback(Component.literal("[visudo] " + text));
+        Notices.add(text, false);
     }
 
     static int fail(FabricClientCommandSource src, String text) {
-        src.sendError(Component.literal("[visudo] " + text));
+        Notices.add(text, true);
         return 0;
     }
 }
