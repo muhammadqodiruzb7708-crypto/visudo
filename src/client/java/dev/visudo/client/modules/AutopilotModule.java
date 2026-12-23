@@ -20,20 +20,27 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Walks to a place by itself: plans a route over the blocks (A*), then turns the player and holds the movement keys
- * the way a person would. It presses keys only, so it needs the same room to move you do: it does not break or place
- * blocks, open doors, swim or climb ladders. Start it with {@code /visudo goto x y z} (or from a waypoint); stop it
- * with {@code /visudo stop} or by switching the module off.
+ * the way a person would. It jumps one block gaps, climbs ladders and vines, swims and opens doors and gates, but it
+ * does not break or place blocks. Start it with {@code /visudo goto x y z} (or from a waypoint); stop it with
+ * {@code /visudo stop} or by switching the module off.
  */
 public final class AutopilotModule extends Module {
     public static final int ANY_LEVEL = Integer.MIN_VALUE;
@@ -47,7 +54,9 @@ public final class AutopilotModule extends Module {
     private final IntSetting search = add(new IntSetting("search", "Yo'l qidirishda ko'rib chiqiladigan eng ko'p katak.", 8000, 1000, 30000));
     private final IntSetting timeout = add(new IntSetting("timeout", "Eng ko'pi bilan necha soniya yuradi (0 = cheklovsiz).", 180, 0, 900));
     private final IntSetting maxFall = add(new IntSetting("max-fall", "Eng ko'pi bilan necha blok pastga sakraydi.", 3, 1, 3));
-    private final BoolSetting jump = add(new BoolSetting("jump", "Sakrab chiqishga ruxsat.", true));
+    private final BoolSetting jump = add(new BoolSetting("jump", "Sakrashga ruxsat.", true));
+    private final BoolSetting swim = add(new BoolSetting("swim", "Suvda suzishga ruxsat.", true));
+    private final BoolSetting doors = add(new BoolSetting("doors", "Eshik va darvozalarni ochadi.", true));
     private final IntSetting minHealth = add(new IntSetting("min-health", "Jon shuncha qolsa to'xtaydi (0 = o'chiq).", 6, 0, 19));
     private final BoolSetting sound = add(new BoolSetting("sound", "Yetib borganda ovoz beradi.", true));
 
@@ -57,8 +66,8 @@ public final class AutopilotModule extends Module {
     private List<Node> path;
     private Pathfinder.Search pending;
     private final Map<Node, Integer> deadEnds = new HashMap<>();
-    private int idx, ticks, plannedAt, airTicks, noPath, stuck, plans, retryAt;
-    private double lastX, lastZ, prevX, prevZ, walked, initial;
+    private int idx, ticks, plannedAt, airTicks, noPath, stuck, plans, retryAt, doorUsedAt;
+    private double lastX, lastY, lastZ, prevX, prevZ, walked, initial;
 
     public AutopilotModule() {
         super("autopilot", "Belgilangan joyga o'zi yo'l topib yuradi (/visudo goto x y z).", Category.AUTOPILOT);
@@ -161,11 +170,13 @@ public final class AutopilotModule extends Module {
         deadEnds.clear();
         idx = 0;
         ticks = plannedAt = airTicks = noPath = stuck = plans = retryAt = lastReplans = 0;
+        doorUsedAt = -100;
         announced = turned = false;
         walked = 0;
         outcome = "running";
         if (p != null) {
             lastX = prevX = p.getX();
+            lastY = p.getY();
             lastZ = prevZ = p.getZ();
             initial = left(p);
         }
@@ -213,16 +224,21 @@ public final class AutopilotModule extends Module {
         var o = mc.options;
         o.keyUp.setDown(false);
         o.keySprint.setDown(false);
-        o.keyJump.setDown(false);
+        o.keyJump.setDown(mc.player != null && mc.player.isInWater()); // keep the head above water
     }
 
     /** The cell the feet are in. On a slab or dirt path the player stands a little below the next block. */
     private static int feet(LocalPlayer p) {
-        return Mth.floor(p.getY() + 0.5);
+        return Mth.floor(p.getY() + (p.isInWater() || p.onClimbable() ? 0.1 : 0.5));
+    }
+
+    /** Standing, swimming or hanging on a ladder: a good moment to plan. */
+    private static boolean settled(LocalPlayer p) {
+        return p.onGround() || p.isInWater() || p.onClimbable();
     }
 
     private Pathfinder.Options options() {
-        return new Pathfinder.Options(maxFall.get(), jump.get());
+        return new Pathfinder.Options(maxFall.get(), jump.get(), swim.get());
     }
 
     @Override
@@ -266,7 +282,7 @@ public final class AutopilotModule extends Module {
             path = null;
             pending = null;
         }
-        boolean stale = path != null && !complete && ticks - plannedAt >= 40 && (p.onGround() || p.isInWater()); // never mid-jump
+        boolean stale = path != null && !complete && ticks - plannedAt >= 40 && settled(p); // never mid-jump
         if (pending == null && (path == null || stale)) startSearch(mc, p);
         if (pending != null && !advance(p)) return;
         if (path == null) {
@@ -291,7 +307,7 @@ public final class AutopilotModule extends Module {
 
     /** True when the player is nowhere near the route any more (pushed, fell, teleported, washed away). */
     private boolean offPath(LocalPlayer p) {
-        if (!p.onGround() && !p.isInWater()) return false;
+        if (!settled(p)) return false;
         int from = Math.max(0, idx - 2), to = Math.min(path.size() - 1, idx + 4);
         double best = Double.MAX_VALUE;
         for (int i = from; i <= to; i++) best = Math.min(best, flat(p, path.get(i)));
@@ -300,7 +316,7 @@ public final class AutopilotModule extends Module {
 
     /** True when something changed on the next few steps, such as a block placed in the way. */
     private boolean blocked(Minecraft mc) {
-        WorldTerrain terrain = new WorldTerrain(mc.level);
+        WorldTerrain terrain = new WorldTerrain(mc.level, doors.get());
         Pathfinder.Options opt = options();
         for (int i = Math.max(1, idx + 1); i < Math.min(path.size(), idx + 5); i++) {
             if (!Pathfinder.legalMove(terrain, path.get(i - 1), path.get(i), opt)) return true;
@@ -310,10 +326,10 @@ public final class AutopilotModule extends Module {
 
     private void startSearch(Minecraft mc, LocalPlayer p) {
         if (ticks < retryAt) return;
-        if (!p.onGround() && !p.isInWater() && airTicks++ < 40) return; // let a fall finish first
+        if (!settled(p) && airTicks++ < 40) return; // let a fall finish first
         airTicks = 0;
         Node start = new Node(p.getBlockX(), feet(p), p.getBlockZ());
-        pending = new Pathfinder.Search(new WorldTerrain(mc.level), start, goalX, goalY, goalZ, search.get(), options());
+        pending = new Pathfinder.Search(new WorldTerrain(mc.level, doors.get()), start, goalX, goalY, goalZ, search.get(), options());
     }
 
     /** Works on the search for a few milliseconds. False when the trip ended. */
@@ -354,7 +370,7 @@ public final class AutopilotModule extends Module {
         double best = Double.MAX_VALUE;
         for (int i = 0; i < Math.min(path.size(), 12); i++) {
             double d = flat(p, path.get(i));
-            if (Math.abs(path.get(i).y() - feet(p)) <= 1 && d < best) {
+            if (Math.abs(path.get(i).y() - feet(p)) <= 1 && d < best - 0.01) {
                 best = d;
                 found = i;
             }
@@ -366,22 +382,70 @@ public final class AutopilotModule extends Module {
         return Math.hypot(n.x() + 0.5 - p.getX(), n.z() + 0.5 - p.getZ());
     }
 
+    private static BlockPos at(Node n) {
+        return new BlockPos(n.x(), n.y(), n.z());
+    }
+
     private static double surface(ClientLevel level, Node n) {
         BlockPos pos = new BlockPos(n.x(), n.y() - 1, n.z());
         VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
         return shape.isEmpty() ? n.y() : n.y() - 1 + shape.max(Direction.Axis.Y);
     }
 
-    private void follow(Minecraft mc, LocalPlayer p) {
-        while (idx < path.size() - 1) {
-            Node n = path.get(idx), next = path.get(idx + 1);
-            boolean rose = idx > 0 && n.y() > path.get(idx - 1).y();
-            boolean reached = flat(p, n) < 0.6 && (!rose || p.getY() >= surface(mc.level, n) - 0.2);
-            boolean passed = next.y() == n.y() && feet(p) == n.y() && flat(p, next) < 0.7;
-            if (reached || passed) idx++;
-            else break;
+    private static boolean climbable(BlockState s) {
+        return s.is(BlockTags.CLIMBABLE) && !s.is(Blocks.SCAFFOLDING);
+    }
+
+    /** 0 for a hand-opened door or gate passed along x, 1 along z, -1 for anything else. */
+    private static int doorAxisOf(BlockState s) {
+        boolean door = (s.getBlock() instanceof DoorBlock d && d.type().canOpenByHand()) || s.getBlock() instanceof FenceGateBlock;
+        if (!door) return -1;
+        return s.getValue(BlockStateProperties.HORIZONTAL_FACING).getAxis() == Direction.Axis.X ? 0 : 1;
+    }
+
+    private static boolean isGap(Node a, Node b) {
+        return Math.abs(a.x() - b.x()) == 2 || Math.abs(a.z() - b.z()) == 2;
+    }
+
+    /** Steps that must be walked exactly: ladders, doorways and the edge before a jump. */
+    private boolean precise(ClientLevel level, int i) {
+        Node n = path.get(i);
+        BlockState s = level.getBlockState(at(n));
+        return climbable(s) || doorAxisOf(s) >= 0 || (i + 1 < path.size() && isGap(n, path.get(i + 1)));
+    }
+
+    private boolean reached(Minecraft mc, LocalPlayer p) {
+        Node n = path.get(idx), prev = idx > 0 ? path.get(idx - 1) : null, next = path.get(idx + 1);
+        boolean climbing = climbable(mc.level.getBlockState(at(n))) || (prev != null && climbable(mc.level.getBlockState(at(prev))));
+        boolean precise = climbing || precise(mc.level, idx) || precise(mc.level, idx + 1);
+        boolean high = true;
+        if (prev != null && n.y() > prev.y()) high = p.getY() >= (climbing ? n.y() : surface(mc.level, n)) - 0.2;
+        else if (prev != null && climbing && n.y() < prev.y()) high = p.getY() <= n.y() + 0.4;
+        if (high && flat(p, n) < (precise ? 0.3 : 0.6)) return true;
+        boolean landing = prev != null && isGap(prev, n);
+        return !precise && !landing && next.y() == n.y() && feet(p) == n.y() && flat(p, next) < 0.7;
+    }
+
+    /** Opens a closed door or gate on the next steps. True while it is right in front and still shut. */
+    private boolean openDoor(Minecraft mc, LocalPlayer p) {
+        for (int i = idx; i < Math.min(idx + 2, path.size()); i++) {
+            Node n = path.get(i);
+            BlockPos pos = at(n);
+            BlockState s = mc.level.getBlockState(pos);
+            if (doorAxisOf(s) < 0 || s.getValue(BlockStateProperties.OPEN) || flat(p, n) > 2.5) continue;
+            if (ticks - doorUsedAt >= 10) {
+                doorUsedAt = ticks;
+                mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+                p.swing(InteractionHand.MAIN_HAND);
+            }
+            return flat(p, n) < 1.3;
         }
-        Node t = path.get(idx);
+        return false;
+    }
+
+    private void follow(Minecraft mc, LocalPlayer p) {
+        while (idx < path.size() - 1 && reached(mc, p)) idx++;
+        Node t = path.get(idx), prev = idx > 0 ? path.get(idx - 1) : null;
         double dx = t.x() + 0.5 - p.getX(), dz = t.z() + 0.5 - p.getZ();
         double flat = Math.hypot(dx, dz);
         if (idx == path.size() - 1 && flat < 0.6 && !complete) { // the closest point was reached: look further
@@ -402,22 +466,38 @@ public final class AutopilotModule extends Module {
             p.setYRot(cur + step);
             left = Math.abs(diff - step);
         }
+        boolean vertical = prev != null && prev.x() == t.x() && prev.z() == t.z();
+        boolean gap = prev != null && isGap(prev, t);
+        boolean shut = openDoor(mc, p);
+        boolean forward;
+        if (vertical) {
+            forward = left < 40 && flat > (t.y() > prev.y() ? 0.2 : 0.3); // only to stay in the middle
+        } else {
+            forward = left < (gap && p.onGround() ? 8 : 40) && !shut && !(gap && !p.onGround() && flat < 0.5);
+        }
+        if (shut || left >= (gap ? 8 : 40)) turned = true;
+        boolean up;
+        if (p.isInWater()) up = t.y() >= feet(p); // float, and climb out
+        else if (p.onClimbable()) up = p.getY() < t.y() - 0.05;
+        else if (gap) up = forward && p.onGround() && flat < 1.7 && flat > 1.0;
+        else up = jump.get() && forward && p.onGround() && t.y() > feet(p) && flat < 1.3;
+        boolean careful = gap || precise(mc.level, idx) || (idx + 1 < path.size() && precise(mc.level, idx + 1));
         var o = mc.options;
-        boolean forward = left < 40;
-        if (!forward) turned = true;
         o.keyUp.setDown(forward);
         o.keyDown.setDown(false);
         o.keyLeft.setDown(false);
         o.keyRight.setDown(false);
-        o.keySprint.setDown(sprint.get() && forward && left < 12 && p.onGround());
-        o.keyJump.setDown(jump.get() && forward && p.onGround() && t.y() > feet(p) && flat < 1.3);
+        o.keySprint.setDown(sprint.get() && !careful && forward && left < 12 && p.onGround() && !p.isInWater());
+        if (careful && p.isSprinting()) p.setSprinting(false); // a running jump would overshoot
+        o.keyJump.setDown(up);
     }
 
     /** Every 1.5 seconds: if hardly any distance was covered, plan again; after three failures give up. */
     private void watchProgress(LocalPlayer p) {
         if (ticks % 30 != 0 || path == null) return;
-        double moved = Math.hypot(p.getX() - lastX, p.getZ() - lastZ);
+        double moved = Math.sqrt(Mth.square(p.getX() - lastX) + Mth.square(p.getY() - lastY) + Mth.square(p.getZ() - lastZ));
         lastX = p.getX();
+        lastY = p.getY();
         lastZ = p.getZ();
         boolean wasTurning = turned;
         turned = false;
@@ -432,15 +512,17 @@ public final class AutopilotModule extends Module {
 
     /** The loaded world as the pathfinder sees it. One instance per search; looks are cached. */
     private static final class WorldTerrain implements Pathfinder.Terrain {
-        private static final int SOLID = 1, AVOID = 2, FLOOR = 4, HARM = 8;
+        private static final int SOLID = 1, AVOID = 2, FLOOR = 4, HARM = 8, WATER = 16, CLIMB = 32, DOOR_X = 64, DOOR_Z = 128;
         private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         private final ClientLevel level;
+        private final boolean openDoors;
         private final int minY;
         private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         private final Map<Long, Integer> cache = new HashMap<>();
 
-        WorldTerrain(ClientLevel level) {
+        WorldTerrain(ClientLevel level, boolean openDoors) {
             this.level = level;
+            this.openDoors = openDoors;
             this.minY = level.getMinY();
         }
 
@@ -466,32 +548,56 @@ public final class AutopilotModule extends Module {
                 BlockState s = level.getBlockState(pos);
                 VoxelShape shape = s.getCollisionShape(level, pos);
                 double top = shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
+                boolean water = s.getFluidState().is(FluidTags.WATER);
                 boolean harm = s.getFluidState().is(FluidTags.LAVA) || harmful(s);
-                boolean solid = !shape.isEmpty() && (top > 0.25 || harm); // carpet and thin snow are walked over
-                boolean avoid = !s.getFluidState().isEmpty() || harmful(s);
+                boolean climb = climbable(s);
+                int axis = openDoors ? doorAxisOf(s) : -1;
+                boolean solid = axis < 0 && !climb && !shape.isEmpty() && (top > 0.25 || harm); // carpet and thin snow are walked over
+                boolean avoid = harm || (!water && !s.getFluidState().isEmpty());
                 boolean floor = solid && !avoid && top <= 1 && (s.isCollisionShapeFullBlock(level, pos)
                     || (top >= 0.5 && shape.min(Direction.Axis.X) <= 0 && shape.max(Direction.Axis.X) >= 1
                         && shape.min(Direction.Axis.Z) <= 0 && shape.max(Direction.Axis.Z) >= 1));
-                v = (solid ? SOLID : 0) | (avoid ? AVOID : 0) | (harm ? HARM : 0)
+                v = (solid ? SOLID : 0) | (avoid ? AVOID : 0) | (harm ? HARM : 0) | (water && !solid && !harm ? WATER : 0)
+                    | (climb ? CLIMB : 0) | (axis == 0 ? DOOR_X : axis == 1 ? DOOR_Z : 0)
                     | (floor ? FLOOR | ((int) Math.round(top * 16) << 8) : 0);
             }
             cache.put(k, v);
             return v;
         }
 
+        private boolean has(int x, int y, int z, int flag) {
+            return (look(x, y, z) & flag) != 0;
+        }
+
         @Override
         public boolean solid(int x, int y, int z) {
-            return (look(x, y, z) & SOLID) != 0;
+            return has(x, y, z, SOLID);
         }
 
         @Override
         public boolean avoid(int x, int y, int z) {
-            return (look(x, y, z) & AVOID) != 0;
+            return has(x, y, z, AVOID);
         }
 
         @Override
         public boolean floor(int x, int y, int z) {
-            return (look(x, y, z) & FLOOR) != 0;
+            return has(x, y, z, FLOOR);
+        }
+
+        @Override
+        public boolean water(int x, int y, int z) {
+            return has(x, y, z, WATER);
+        }
+
+        @Override
+        public boolean climbable(int x, int y, int z) {
+            return has(x, y, z, CLIMB);
+        }
+
+        @Override
+        public int doorAxis(int x, int y, int z) {
+            int v = look(x, y, z);
+            return (v & DOOR_X) != 0 ? 0 : (v & DOOR_Z) != 0 ? 1 : -1;
         }
 
         @Override
@@ -506,8 +612,13 @@ public final class AutopilotModule extends Module {
             double cost = 0;
             for (int[] d : SIDES) {
                 int nx = x + d[0], nz = z + d[1];
-                if (((look(nx, y, nz) | look(nx, y - 1, nz)) & HARM) != 0) cost += 3;
-                else if (!solid(nx, y, nz) && !solid(nx, y - 1, nz) && !solid(nx, y - 2, nz) && !solid(nx, y - 3, nz) && !solid(nx, y - 4, nz)) cost += 0.5;
+                if (((look(nx, y, nz) | look(nx, y - 1, nz)) & HARM) != 0) {
+                    cost += 3;
+                    continue;
+                }
+                boolean held = false;
+                for (int k = 0; k <= 4 && !held; k++) held = has(nx, y - k, nz, SOLID | WATER | CLIMB | DOOR_X | DOOR_Z);
+                if (!held) cost += 0.5;
             }
             return cost;
         }

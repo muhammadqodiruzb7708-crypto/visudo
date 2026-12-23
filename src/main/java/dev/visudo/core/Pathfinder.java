@@ -9,9 +9,9 @@ import java.util.PriorityQueue;
 
 /**
  * Finds a walking route over a block grid with A*. A cell (x, y, z) is where the player's feet are (on a slab: the cell
- * above the slab); the player is two cells tall. Moves: a step to one of the four neighbours on the same level, a step
- * up (needs room to jump), a drop, and a diagonal step on the same level when both corners are free. Water, lava, fire
- * and the like are never entered. Contains no game classes.
+ * above the slab); the player is two cells tall. Moves: to a neighbour on the same level, one up or a drop (straight or
+ * diagonal), a jump over a one block gap, up and down ladders and vines, along the surface of water, a high drop into
+ * water, and through doors. Lava, fire and the like are never entered. Contains no game classes.
  */
 public final class Pathfinder {
     /** The world as the pathfinder sees it. Cells outside the loaded world should report {@code solid}. */
@@ -19,7 +19,7 @@ public final class Pathfinder {
         /** True when the cell blocks the body (a block with collision). */
         boolean solid(int x, int y, int z);
 
-        /** True when the cell must never be entered: lava, water, fire, cactus... */
+        /** True when the cell must never be entered: lava, fire, cactus... */
         boolean avoid(int x, int y, int z);
 
         /** True when the block in this cell can be stood on. */
@@ -36,6 +36,21 @@ public final class Pathfinder {
         default double penalty(int x, int y, int z) {
             return 0;
         }
+
+        /** Water that can be swum in. */
+        default boolean water(int x, int y, int z) {
+            return false;
+        }
+
+        /** A ladder or vine: it holds the player without a floor. */
+        default boolean climbable(int x, int y, int z) {
+            return false;
+        }
+
+        /** For a door or gate that opens by hand: 0 when it is passed along x, 1 along z. Otherwise -1. */
+        default int doorAxis(int x, int y, int z) {
+            return -1;
+        }
     }
 
     public record Node(int x, int y, int z) {
@@ -45,54 +60,91 @@ public final class Pathfinder {
     public record Result(List<Node> path, boolean complete, int visited) {
     }
 
-    /** {@code maxDrop}: the highest fall in blocks. {@code jump}: whether steps that need a jump are allowed. */
-    public record Options(int maxDrop, boolean jump) {
+    /** {@code maxDrop}: the highest fall onto ground. {@code jump}: jumps allowed. {@code swim}: water allowed. */
+    public record Options(int maxDrop, boolean jump, boolean swim) {
+        public Options(int maxDrop, boolean jump) {
+            this(maxDrop, jump, true);
+        }
     }
 
     public static final int MAX_DROP = 3;
-    public static final Options DEFAULT = new Options(MAX_DROP, true);
+    public static final int MAX_WATER_DROP = 20;
+    public static final Options DEFAULT = new Options(MAX_DROP, true, true);
 
     private Pathfinder() {
     }
 
-    private static boolean free(Terrain t, int x, int y, int z) {
-        return !t.solid(x, y, z) && !t.avoid(x, y, z);
+    private static boolean free(Terrain t, int x, int y, int z, Options o) {
+        return !t.solid(x, y, z) && !t.avoid(x, y, z) && (o.swim() || !t.water(x, y, z));
     }
 
-    /** Can the player stand here: body room, safe, and a floor below. */
+    /** Can the player be here: body room, safe, head above water, and something holds them up. */
     public static boolean standable(Terrain t, int x, int y, int z) {
-        return free(t, x, y, z) && free(t, x, y + 1, z) && t.floor(x, y - 1, z);
+        return standable(t, x, y, z, DEFAULT);
+    }
+
+    private static boolean standable(Terrain t, int x, int y, int z, Options o) {
+        return free(t, x, y, z, o) && free(t, x, y + 1, z, o) && !t.water(x, y + 1, z)
+            && (t.floor(x, y - 1, z) || t.climbable(x, y, z) || t.water(x, y, z));
     }
 
     private static double surface(Terrain t, Node n) {
         return n.y() - 1 + t.top(n.x(), n.y() - 1, n.z());
     }
 
-    /** Whether one step between two neighbouring cells is allowed. For tests and for checking a route. */
+    private static boolean door(Terrain t, int x, int y, int z) {
+        return t.doorAxis(x, y, z) >= 0;
+    }
+
+    /** Whether one move between two cells is allowed. For tests and for checking a route. */
     public static boolean legalMove(Terrain t, Node a, Node b) {
         return legalMove(t, a, b, DEFAULT);
     }
 
-    public static boolean legalMove(Terrain t, Node a, Node b, Options opt) {
+    public static boolean legalMove(Terrain t, Node a, Node b, Options o) {
         int dx = b.x() - a.x(), dz = b.z() - a.z(), dy = b.y() - a.y();
-        if (Math.abs(dx) > 1 || Math.abs(dz) > 1 || (dx == 0 && dz == 0)) return false;
-        if (!standable(t, b.x(), b.y(), b.z())) return false;
-        if (surface(t, b) - surface(t, a) > (opt.jump() ? 1.25 : 0.6)) return false; // too high to get onto
+        if (!standable(t, b.x(), b.y(), b.z(), o)) return false;
+        if (dx == 0 && dz == 0) { // ladders and vines
+            if (dy == 1) return t.climbable(a.x(), a.y(), a.z()) && t.climbable(b.x(), b.y(), b.z());
+            return dy == -1 && t.climbable(b.x(), b.y(), b.z());
+        }
+        if (Math.abs(dx) + Math.abs(dz) == 2 && (dx == 0 || dz == 0)) return gap(t, a, b, o);
+        if (Math.abs(dx) > 1 || Math.abs(dz) > 1) return false;
+        if (surface(t, b) - surface(t, a) > (o.jump() ? 1.25 : 0.6)) return false; // too high to get onto
         boolean diagonal = dx != 0 && dz != 0;
-        if (diagonal) {
-            if (dy != 0) return false;
-            return free(t, a.x() + dx, a.y(), a.z()) && free(t, a.x() + dx, a.y() + 1, a.z())
-                && free(t, a.x(), a.y(), a.z() + dz) && free(t, a.x(), a.y() + 1, a.z() + dz);
+        int axisA = t.doorAxis(a.x(), a.y(), a.z()), axisB = t.doorAxis(b.x(), b.y(), b.z());
+        if (axisA >= 0 || axisB >= 0) {
+            int axis = dx != 0 ? 0 : 1;
+            if (diagonal || (axisA >= 0 && axisA != axis) || (axisB >= 0 && axisB != axis)) return false;
         }
-        if (dy == 0) return true;
-        if (dy == 1) return free(t, a.x(), a.y() + 2, a.z()); // head room to jump
-        if (dy < 0 && dy >= -opt.maxDrop()) {
+        if (dy > 1) return false;
+        if (dy < 0) {
+            int limit = o.swim() && t.water(b.x(), b.y(), b.z()) ? MAX_WATER_DROP : o.maxDrop();
+            if (-dy > limit) return false;
             for (int y = a.y(); y > b.y(); y--) { // the shaft down must be open
-                if (!free(t, b.x(), y, b.z()) || !free(t, b.x(), y + 1, b.z())) return false;
+                if (!free(t, b.x(), y, b.z(), o) || !free(t, b.x(), y + 1, b.z(), o)) return false;
             }
-            return true;
         }
-        return false;
+        if (diagonal) {
+            if (t.climbable(a.x(), a.y(), a.z()) || t.climbable(b.x(), b.y(), b.z())) return false;
+            for (int y = Math.min(a.y(), b.y()); y <= Math.max(a.y(), b.y()) + 1; y++) { // both corners open
+                if (!free(t, a.x() + dx, y, a.z(), o) || !free(t, a.x(), y, a.z() + dz, o)) return false;
+                if (door(t, a.x() + dx, y, a.z()) || door(t, a.x(), y, a.z() + dz)) return false;
+            }
+        }
+        return dy != 1 || free(t, a.x(), a.y() + 2, a.z(), o); // head room to jump
+    }
+
+    /** A jump over one missing floor block, only where going a little too far is harmless. */
+    private static boolean gap(Terrain t, Node a, Node b, Options o) {
+        if (!o.jump() || a.y() != b.y()) return false;
+        int sx = (b.x() - a.x()) / 2, sz = (b.z() - a.z()) / 2, mx = a.x() + sx, mz = a.z() + sz, y = a.y();
+        if (!t.floor(a.x(), y - 1, a.z()) || !t.floor(b.x(), y - 1, b.z()) || t.floor(mx, y - 1, mz)) return false;
+        for (int k = 1; k <= 3; k++) if (t.avoid(mx, y - k, mz)) return false; // never over lava or fire
+        for (int h = 0; h <= 2; h++) if (!free(t, mx, y + h, mz, o) || door(t, mx, y + h, mz)) return false;
+        if (!free(t, a.x(), y + 2, a.z(), o) || !free(t, b.x(), y + 2, b.z(), o)) return false;
+        if (door(t, a.x(), y, a.z()) || door(t, b.x(), y, b.z())) return false;
+        return t.floor(b.x() + sx, y - 1, b.z() + sz) || t.solid(b.x() + sx, y, b.z() + sz);
     }
 
     private static long key(int x, int y, int z) {
@@ -103,7 +155,7 @@ public final class Pathfinder {
         final Node node;
         final int id;
         State parent;
-        double g;
+        double g = Double.MAX_VALUE;
         boolean closed;
 
         State(Node node, int id) {
@@ -149,6 +201,7 @@ public final class Pathfinder {
             this.opt = opt;
             this.anyY = goalY == Integer.MIN_VALUE;
             State s0 = new State(start, 0);
+            s0.g = 0;
             states.put(key(start.x(), start.y(), start.z()), s0);
             byId.add(s0);
             best = s0;
@@ -190,29 +243,45 @@ public final class Pathfinder {
                 bestH = h;
                 best = cur;
             }
-            for (int[] d : DIRS) {
-                int nx = n.x() + d[0], nz = n.z() + d[1];
-                boolean diagonal = d[0] != 0 && d[1] != 0;
-                for (int dy = 1; dy >= -opt.maxDrop(); dy--) {
-                    if (diagonal && dy != 0) continue;
-                    Node m = new Node(nx, n.y() + dy, nz);
-                    if (!legalMove(t, n, m, opt)) continue;
-                    double cost = (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0) + t.penalty(m.x(), m.y(), m.z());
-                    long k = key(m.x(), m.y(), m.z());
-                    State st = states.get(k);
-                    if (st == null) {
-                        st = new State(m, byId.size());
-                        st.g = Double.MAX_VALUE;
-                        states.put(k, st);
-                        byId.add(st);
+            for (int i = 0; i < DIRS.length; i++) {
+                int nx = n.x() + DIRS[i][0], nz = n.z() + DIRS[i][1];
+                for (int dy = 1; dy >= -opt.maxDrop(); dy--) consider(cur, nx, n.y() + dy, nz);
+                if (i >= 4) continue;
+                if (opt.swim()) { // further down, only water may catch the fall
+                    for (int y = n.y() - opt.maxDrop() - 1; y >= n.y() - MAX_WATER_DROP; y--) {
+                        if (t.solid(nx, y, nz)) break;
+                        if (t.water(nx, y, nz)) {
+                            consider(cur, nx, y, nz);
+                            break;
+                        }
                     }
-                    if (st.closed || cur.g + cost >= st.g) continue;
-                    st.g = cur.g + cost;
-                    st.parent = cur;
-                    open.add(new double[] {st.g + heuristic(m, goalX, goalY, goalZ, anyY), st.id});
-                    break; // for a given direction only one level is standable (the first that works)
                 }
+                consider(cur, n.x() + 2 * DIRS[i][0], n.y(), n.z() + 2 * DIRS[i][1]);
             }
+            consider(cur, n.x(), n.y() + 1, n.z());
+            consider(cur, n.x(), n.y() - 1, n.z());
+        }
+
+        private void consider(State cur, int x, int y, int z) {
+            Node n = cur.node, m = new Node(x, y, z);
+            if (!legalMove(t, n, m, opt)) return;
+            int dx = Math.abs(x - n.x()), dz = Math.abs(z - n.z()), dy = y - n.y();
+            double cost;
+            if (dx == 0 && dz == 0) cost = dy > 0 ? 1.5 : 1;
+            else if (dx == 2 || dz == 2) cost = 3;
+            else cost = (dx + dz == 2 ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
+            cost += t.penalty(x, y, z) + (t.water(x, y, z) ? 1 : 0) + (door(t, x, y, z) ? 1 : 0);
+            long k = key(x, y, z);
+            State st = states.get(k);
+            if (st == null) {
+                st = new State(m, byId.size());
+                states.put(k, st);
+                byId.add(st);
+            }
+            if (st.closed || cur.g + cost >= st.g) return;
+            st.g = cur.g + cost;
+            st.parent = cur;
+            open.add(new double[] {st.g + heuristic(m, goalX, goalY, goalZ, anyY), st.id});
         }
     }
 
