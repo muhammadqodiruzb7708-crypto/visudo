@@ -63,6 +63,10 @@ public final class ModuleList {
         add(new AutoPotionModule());
         add(new AutoFarmModule());
         add(new AutoSmeltModule());
+        add(new TargetInfoModule());
+        add(new EffectAlertModule());
+        add(new CombatStatsModule());
+        add(new AutoSortChestModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
