@@ -32,6 +32,7 @@ public final class ModuleList {
         add(new FreecamModule());
         add(new WaypointsModule());
         add(new OreFinderModule());
+        add(new XrayModule());
         add(new NukerModule());
         add(new VeinMinerModule());
         add(new AutoArmorModule());
@@ -42,6 +43,7 @@ public final class ModuleList {
         add(new FpsBoostModule());
         add(new AutopilotModule());
         add(new KillAuraModule());
+        add(new MacePvpModule());
         add(new CrystalAuraModule());
         add(new ScaffoldModule());
         add(new SurroundModule());
