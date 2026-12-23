@@ -39,6 +39,8 @@ final class Bot extends ServerPlayer {
 
     /** True for a bot that plays survival: it gets no starting kit. */
     boolean survival;
+    /** Tick of the last axe hit (the shield of that enemy stays out of use for a while), or -1. */
+    int axeAt = -1;
     private boolean mirrorSleep;
     private boolean mirrorDeep;
     private LivingEntity target;
@@ -364,11 +366,12 @@ final class Bot extends ServerPlayer {
         faceTo(cx, cy, cz);
         if (d2 <= reach * reach) {
             if (d2 > 2.0 * 2.0) zza = 0.5f;
-            if (getAttackStrengthScale(0.5f) >= 1.0f) {
+            if (!Arsenal.strike(this, t, Math.sqrt(d2), reach) && getAttackStrengthScale(0.5f) >= 1.0f) {
                 attack(t);
                 swing(InteractionHand.MAIN_HAND);
             }
         } else {
+            Arsenal.ready(this);
             chase(t);
             faceTo(cx, cy, cz);
         }
