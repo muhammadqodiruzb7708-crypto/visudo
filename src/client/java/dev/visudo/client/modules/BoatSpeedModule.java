@@ -1,56 +1,32 @@
 package dev.visudo.client.modules;
 
 import dev.visudo.core.Category;
+import dev.visudo.core.DoubleSetting;
 import dev.visudo.core.Module;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
-/** Shows the speed of the boat being ridden and the best speed since the module was switched on. */
+/** Makes the boat you are steering faster on water and on the ground while forward is held. Your own world or server. */
 public final class BoatSpeedModule extends Module {
-    private double lastX, lastZ, sum, best;
-    private int ticks;
-    private boolean riding;
+    private final DoubleSetting speed = add(new DoubleSetting("speed", "Tezlik (blok/tik).", 0.6, 0.1, 2.0));
 
     public BoatSpeedModule() {
-        super("boat-speed", "Qayiq tezligi va eng yaxshi natijani ko'rsatadi.", Category.RENDER);
+        super("boat-speed", "Qayiqni tezlashtiradi. Faqat o'z dunyongiz va o'z serveringiz uchun.", Category.MOVEMENT);
     }
 
     @Override
     protected void onTick() {
-        LocalPlayer p = Minecraft.getInstance().player;
-        Entity v = p == null ? null : p.getVehicle();
-        String type = v == null ? "" : v.getType().getDescriptionId();
-        if (!type.endsWith("boat") && !type.endsWith("raft")) {
-            riding = false;
-            return;
-        }
-        if (riding) {
-            sum += Math.hypot(v.getX() - lastX, v.getZ() - lastZ);
-            if (++ticks >= 10) {
-                double speed = sum / ticks * 20;
-                if (speed < 100) best = Math.max(best, speed);
-                p.displayClientMessage(Component.literal("Tezlik " + round(speed) + " blok/s, eng yaxshi " + round(best)), true);
-                sum = 0;
-                ticks = 0;
-            }
-        } else {
-            sum = 0;
-            ticks = 0;
-        }
-        riding = true;
-        lastX = v.getX();
-        lastZ = v.getZ();
-    }
-
-    private static double round(double v) {
-        return Math.round(v * 10) / 10.0;
-    }
-
-    @Override
-    protected void onDisable() {
-        best = 0;
-        riding = false;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p == null || mc.screen != null || !mc.options.keyUp.isDown()) return;
+        Entity v = p.getVehicle();
+        if (v == null || v.getControllingPassenger() != p) return;
+        String id = v.getType().getDescriptionId();
+        if (!id.endsWith("boat") && !id.endsWith("raft")) return;
+        if (v.isNoGravity() || (!v.isInWater() && !v.onGround())) return; // no gravity: boat-fly is steering it
+        double yaw = Math.toRadians(v.getYRot());
+        v.setDeltaMovement(new Vec3(-Math.sin(yaw) * speed.get(), v.getDeltaMovement().y, Math.cos(yaw) * speed.get()));
     }
 }
