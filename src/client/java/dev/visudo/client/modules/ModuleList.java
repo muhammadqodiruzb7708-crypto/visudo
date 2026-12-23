@@ -70,6 +70,8 @@ public final class ModuleList {
         add(new SafeHoleModule());
         add(new CooldownAlertModule());
         add(new TrajectoryModule());
+        add(new BoatSpeedModule());
+        add(new ChestFinderModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
