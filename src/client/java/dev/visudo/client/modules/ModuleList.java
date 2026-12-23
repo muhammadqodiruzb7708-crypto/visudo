@@ -74,6 +74,7 @@ public final class ModuleList {
         add(new TrajectoryModule());
         add(new BoatSpeedModule());
         add(new ChestFinderModule());
+        add(new LandingPreviewModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
