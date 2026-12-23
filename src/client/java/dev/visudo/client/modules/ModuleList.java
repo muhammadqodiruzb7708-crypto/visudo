@@ -51,6 +51,29 @@ public final class ModuleList {
         add(new HighwayBuilderModule());
         add(new NotebotModule());
         add(new ArmyModule());
+        add(new AutoTotemModule());
+        add(new AutoWeaponModule());
+        add(new AutoGappleModule());
+        add(new ArmorAlertModule());
+        add(new AutoDropModule());
+        add(new AutoFishModule());
+        add(new AutoWaterModule());
+        add(new AutoShearModule());
+        add(new AutoMountModule());
+        add(new AutoBreedModule());
+        add(new AutoTorchModule());
+        add(new AutoPotionModule());
+        add(new AutoFarmModule());
+        add(new AutoSmeltModule());
+        add(new TargetInfoModule());
+        add(new EffectAlertModule());
+        add(new CombatStatsModule());
+        add(new AutoSortChestModule());
+        add(new SafeHoleModule());
+        add(new CooldownAlertModule());
+        add(new TrajectoryModule());
+        add(new BoatSpeedModule());
+        add(new ChestFinderModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
