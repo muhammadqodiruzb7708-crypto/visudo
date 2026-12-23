@@ -63,6 +63,9 @@ public final class ModuleList {
         add(new AutoPotionModule());
         add(new AutoFarmModule());
         add(new AutoSmeltModule());
+        add(new ToolSaverModule());
+        add(new HealthAlertModule());
+        add(new LightAlertModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
