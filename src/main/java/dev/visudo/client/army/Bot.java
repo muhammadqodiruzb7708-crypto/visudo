@@ -329,6 +329,7 @@ final class Bot extends ServerPlayer {
         zza = speed;
         setSprinting(sprint && speed > 0.9f && getFoodData().getFoodLevel() > 6);
         if (onGround() && (horizontalCollision || wantY > getY() + 0.55)) setJumping(true);
+        else if (isInWater() && wantY >= getY() - 0.3) setJumping(true); // wading: keep the head above the water
     }
 
     /** Turns head and body to look at a point. */
@@ -379,7 +380,7 @@ final class Bot extends ServerPlayer {
             walkTo(t.getX(), t.getZ(), t.getY(), 1.0f, true);
             return;
         }
-        if (nav.isDone() || tickCount - lastPlan >= 10) {
+        if ((nav.isDone() || tickCount - lastPlan >= 10) && Nav.reserve((ServerLevel) level())) {
             nav.moveTo(t.getX(), t.getY(), t.getZ(), 1.2);
             lastPlan = tickCount;
         }

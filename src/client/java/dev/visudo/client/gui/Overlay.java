@@ -2,7 +2,10 @@ package dev.visudo.client.gui;
 
 import dev.visudo.client.modules.EspModule;
 import dev.visudo.client.modules.NametagsModule;
+import dev.visudo.client.modules.OreFinderModule;
 import dev.visudo.client.modules.TracersModule;
+import dev.visudo.client.modules.XrayModule;
+import dev.visudo.core.Palette;
 import dev.visudo.core.Projection;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,17 +30,20 @@ final class Overlay {
     }
 
     static void render(GuiGraphics g, Minecraft mc, LocalPlayer p, float partial, int devW, int devH, double unit, double gs,
-                       EspModule esp, NametagsModule tags, TracersModule tracers) {
+                       EspModule esp, NametagsModule tags, TracersModule tracers, XrayModule xray) {
         var level = mc.level;
         if (level == null) return;
-        double range = Math.max(esp != null ? esp.range() : 0, Math.max(tags != null ? tags.range() : 0, tracers != null ? tracers.range() : 0));
-        List<Entity> near = View.near(p, level, range);
         Entity cam = mc.getCameraEntity();
         if (cam == null) cam = p;
         Vec3 eye = cam.getEyePosition(partial);
         double yaw = cam.getViewYRot(partial), pitch = cam.getViewXRot(partial);
         double fov = Fov.vertical(mc, p);
 
+        if (xray != null) xray(g, xray, eye, yaw, pitch, fov, devW, devH, unit);
+        if (esp == null && tags == null && tracers == null) return;
+
+        double range = Math.max(esp != null ? esp.range() : 0, Math.max(tags != null ? tags.range() : 0, tracers != null ? tracers.range() : 0));
+        List<Entity> near = View.near(p, level, range);
         List<Seen> seen = new ArrayList<>(near.size());
         for (Entity e : near) {
             if (e.isRemoved() || e == cam) continue;
@@ -54,12 +60,71 @@ final class Overlay {
         if (tags != null) tags(g, mc, tags, seen, yaw, pitch, fov, devW, devH, gs);
     }
 
+    // --- x-ray -------------------------------------------------------------------------------------------------------
+
+    /** Frames around the ores the game has loaded, drawn over everything (so they show through stone). */
+    private static void xray(GuiGraphics g, XrayModule xr, Vec3 eye, double yaw, double pitch, double fov, int devW, int devH, double unit) {
+        int t = Math.max(1, (int) Math.round(unit));
+        int shown = 0, limit = xr.limit();
+        double maxD = Math.max(8, xr.radius());
+        String style = xr.style();
+        boolean wire = XrayModule.WIRE.equals(style), glow = XrayModule.GLOW.equals(style), dot = XrayModule.DOT.equals(style);
+        double secs = (System.nanoTime() / 1_000_000L) / 1000.0;
+        for (OreFinderModule.Find f : xr.finds()) {
+            if (shown >= limit) break;
+            double dx = f.x() + 0.5 - eye.x, dy = f.y() - eye.y, dz = f.z() + 0.5 - eye.z;
+            double d = Math.sqrt(dx * dx + (dy + 0.5) * (dy + 0.5) + dz * dz);
+            if (d > maxD) continue;
+            double phase = ((f.x() * 31 + f.y() * 7 + f.z() * 17) & 127) / 128.0;
+            double alpha = xr.fade() ? 1.0 - 0.55 * (d / maxD) : 1.0;
+            if (xr.pulse()) alpha *= 0.65 + 0.35 * Math.sin(secs * 5.0 + phase * 6.2832);
+            int rgb = xr.rgb(f.kind().color, secs, phase);
+            int color = Palette.argb(rgb, alpha);
+            if (wire) {
+                double[] c = Projection.boxCorners(dx, dy, dz, 0.5, 1.0, yaw, pitch, fov, devW, devH);
+                if (c == null) continue;
+                shown++;
+                for (int[] ed : EDGES) {
+                    if (c[ed[0] * 3 + 2] <= 0.06 || c[ed[1] * 3 + 2] <= 0.06) continue;
+                    double ax = c[ed[0] * 3], ay = c[ed[0] * 3 + 1], bx = c[ed[1] * 3], by = c[ed[1] * 3 + 1];
+                    double ddx = bx - ax, ddy = by - ay, len = Math.sqrt(ddx * ddx + ddy * ddy);
+                    if (len > 1) segment(g, ax, ay, Math.atan2(ddy, ddx), len, t, color);
+                }
+                continue;
+            }
+            Projection.Rect r = Projection.rect(dx, dy, dz, 0.5, 1.0, yaw, pitch, fov, devW, devH);
+            if (r == null || r.x1() < 0 || r.x0() > devW || r.y1() < 0 || r.y0() > devH) continue;
+            shown++;
+            int x0 = (int) Math.round(r.x0()), y0 = (int) Math.round(r.y0()), x1 = (int) Math.round(r.x1()), y1 = (int) Math.round(r.y1());
+            if (dot || x1 - x0 < 5) {
+                int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = Math.max(2 * t, Math.min(5 * t, (x1 - x0) / 3));
+                g.fill(cx - h - 1, cy - h - 1, cx + h + 1, cy + h + 1, Palette.argb(0, 0.55 * alpha));
+                g.fill(cx - h, cy - h, cx + h, cy + h, color);
+                continue;
+            }
+            if (glow) {
+                frame(g, x0 - 3 * t, y0 - 3 * t, x1 + 3 * t, y1 + 3 * t, 3 * t, 0, Palette.argb(rgb, 0.12 * alpha));
+                frame(g, x0 - t, y0 - t, x1 + t, y1 + t, 2 * t, 0, Palette.argb(rgb, 0.30 * alpha));
+            } else {
+                frame(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, t + 2, 0, Palette.argb(0, 0.5 * alpha));
+            }
+            frame(g, x0, y0, x1, y1, t, 0, color);
+        }
+        xr.shown(shown);
+    }
+
     // --- esp ---------------------------------------------------------------------------------------------------------
+
+    private static final int[][] EDGES = {{0, 1}, {1, 5}, {5, 4}, {4, 0}, {2, 3}, {3, 7}, {7, 6}, {6, 2}, {0, 2}, {1, 3}, {4, 6}, {5, 7}};
 
     private static void esp(GuiGraphics g, EspModule esp, List<Seen> seen, double yaw, double pitch, double fov, int devW, int devH, double unit) {
         int shown = 0, limit = esp.count();
         int t = Math.max(1, (int) Math.round(unit));
-        boolean corners = esp.corners();
+        String style = esp.style(), anim = esp.animation();
+        boolean pulse = EspModule.ANIM_PULSE.equals(anim), scan = EspModule.ANIM_SCAN.equals(anim), wave = EspModule.ANIM_WAVE.equals(anim);
+        double secs = (System.nanoTime() / 1_000_000L) / 1000.0;
+        boolean wire = EspModule.WIRE.equals(style), glow = EspModule.GLOW.equals(style), fill = EspModule.FILL.equals(style);
+        boolean corners = EspModule.CORNERS.equals(style);
         for (Seen s : seen) {
             if (shown >= limit) break;
             if (s.dist() > esp.range() || !esp.wants(s.kind())) continue;
@@ -67,7 +132,11 @@ final class Overlay {
             Projection.Rect r = Projection.rect(s.x(), s.y(), s.z(), e.getBbWidth() / 2, e.getBbHeight(), yaw, pitch, fov, devW, devH);
             if (r == null || r.x1() < 0 || r.x0() > devW || r.y1() < 0 || r.y0() > devH) continue;
             shown++;
-            int color = View.color(s.kind());
+            double phase = (e.getId() * 0.137) % 1.0;
+            double hp = e instanceof LivingEntity hl && hl.getMaxHealth() > 0 ? Math.max(0, Math.min(1, hl.getHealth() / hl.getMaxHealth())) : 1.0;
+            int rgb = esp.rgb(s.kind(), hp, secs, phase);
+            double alpha = pulse ? 0.62 + 0.38 * Math.sin(secs * 5.0 + phase * 6.2832) : 1.0;
+            int color = Palette.argb(rgb, alpha);
             int x0 = (int) Math.round(r.x0()), y0 = (int) Math.round(r.y0()), x1 = (int) Math.round(r.x1()), y1 = (int) Math.round(r.y1());
             if (x1 - x0 < 6) { // far away: a small square is all that fits
                 int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = 3 * t;
@@ -75,16 +144,41 @@ final class Overlay {
                 g.fill(cx - h, cy - h, cx + h, cy + h, color);
                 continue;
             }
-            int len = corners ? Math.max(4, Math.min(x1 - x0, y1 - y0) * 28 / 100) : 0;
-            frame(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, t + 2, len, 0xAA000000);
-            frame(g, x0, y0, x1, y1, t, len, color);
+            if (wire) {
+                double[] c = Projection.boxCorners(s.x(), s.y(), s.z(), e.getBbWidth() / 2, e.getBbHeight(), yaw, pitch, fov, devW, devH);
+                if (c != null) {
+                    for (int[] ed : EDGES) {
+                        double ax = c[ed[0] * 3], ay = c[ed[0] * 3 + 1], bx = c[ed[1] * 3], by = c[ed[1] * 3 + 1];
+                        if (c[ed[0] * 3 + 2] <= 0.06 || c[ed[1] * 3 + 2] <= 0.06) continue;
+                        double dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
+                        if (len > 1) segment(g, ax, ay, Math.atan2(dy, dx), len, t + 1, color);
+                    }
+                }
+            } else {
+                if (fill) g.fill(x0, y0, x1, y1, Palette.argb(rgb, 0.16 * alpha));
+                int len = corners ? Math.max(4, Math.min(x1 - x0, y1 - y0) * 28 / 100) : 0;
+                if (corners && wave) len = Math.max(3, (int) Math.round(len * (0.7 + 0.3 * Math.sin(secs * 4.0 + phase * 6.2832))));
+                if (glow) {
+                    frame(g, x0 - 3 * t, y0 - 3 * t, x1 + 3 * t, y1 + 3 * t, 3 * t, 0, Palette.argb(rgb, 0.12 * alpha));
+                    frame(g, x0 - t, y0 - t, x1 + t, y1 + t, 2 * t, 0, Palette.argb(rgb, 0.30 * alpha));
+                } else {
+                    frame(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, t + 2, len, 0xAA000000);
+                }
+                frame(g, x0, y0, x1, y1, t, len, color);
+            }
+            if (scan && y1 - y0 > 8) {
+                double f = (secs * 0.9 + phase) % 1.0;
+                int sy = y0 + (int) Math.round((y1 - y0) * f);
+                g.fill(x0, Math.max(y0, sy - 4 * t), x1, sy, Palette.argb(rgb, 0.12));
+                g.fill(x0, sy, x1, Math.min(y1, sy + 2 * t), Palette.argb(rgb, 0.9));
+            }
             if (esp.health() && e instanceof LivingEntity le && le.getMaxHealth() > 0) {
                 float f = Math.max(0f, Math.min(1f, le.getHealth() / le.getMaxHealth()));
                 int bx1 = x0 - 2 * t - 1, bx0 = bx1 - t - 1, full = y1 - y0;
                 g.fill(bx0 - 1, y0 - 1, bx1 + 1, y1 + 1, 0xAA000000);
-                int fill = Math.max(1, Math.round(full * f));
+                int fillH = Math.max(1, Math.round(full * f));
                 int green = (int) (255 * (1 - f)), red = (int) (255 * Math.min(1f, f * 1.4f));
-                g.fill(bx0, y1 - fill, bx1, y1, 0xFF000000 | (green << 16) | (red << 8) | 0x30);
+                g.fill(bx0, y1 - fillH, bx1, y1, 0xFF000000 | (green << 16) | (red << 8) | 0x30);
             }
         }
         esp.shown(shown);

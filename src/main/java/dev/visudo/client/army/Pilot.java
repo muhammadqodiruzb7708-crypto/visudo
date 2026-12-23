@@ -45,16 +45,17 @@ final class Pilot {
         return lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getX(), p.getZ());
     }
 
-    /** Asks for a path now and then. Far targets are reached in hops of 24 blocks (a path search has a limited range). */
+    /** Asks for a path now and then. Far targets are reached in hops of 40 blocks (a path search has a limited range). */
     static void navTo(Unit u, Bot m, ServerLevel lv, double x, double y, double z, long now) {
         Nav nav = m.getNavigation();
         if (now - u.lastNav < 5) return;
         if (!nav.isDone() && now - u.lastNav < 20) return;
+        if (!Nav.reserve(lv)) return; // too many path searches this tick: try again next tick
         u.lastNav = now;
         double dx = x - m.getX(), dz = z - m.getZ();
         double d = Math.hypot(dx, dz);
-        if (d > 24) {
-            double k = 24 / d;
+        if (d > 40) {
+            double k = 40 / d;
             x = m.getX() + dx * k;
             z = m.getZ() + dz * k;
             y = surfaceY(lv, x, z, m.getY());
