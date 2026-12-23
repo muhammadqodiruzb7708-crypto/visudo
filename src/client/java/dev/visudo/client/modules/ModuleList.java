@@ -74,6 +74,11 @@ public final class ModuleList {
         add(new TrajectoryModule());
         add(new BoatSpeedModule());
         add(new ChestFinderModule());
+        add(new ParticleAuraModule());
+        add(new HitEffectsModule());
+        add(new TreasureHuntModule());
+        add(new BuildChallengeModule());
+        add(new SpeedrunTimerModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
