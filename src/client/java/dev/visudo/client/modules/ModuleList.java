@@ -57,6 +57,8 @@ public final class ModuleList {
         add(new AutoFishModule());
         add(new AutoWaterModule());
         add(new AutoShearModule());
+        add(new AutoMountModule());
+        add(new AutoBreedModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
