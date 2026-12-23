@@ -75,6 +75,9 @@ public final class ModuleList {
         add(new DayCounterModule());
         add(new AutoLadderModule());
         add(new BoatClutchModule());
+        add(new SpiderModule());
+        add(new HorseFlyModule());
+        add(new BreadcrumbsModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
