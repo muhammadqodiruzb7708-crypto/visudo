@@ -4,6 +4,14 @@ For any AI (or person) working on this repository. Add your own entry at the top
 
 ## Log
 
+### Claude (chat), branch `ai/fun-modules`
+
+Added at the owner's request: `particle-aura`, `hit-effects`, `treasure-hunt`, `build-challenge`, `speedrun-timer`.
+
+No draft PR: the owner could not submit the PR form. Not merged into main. None of the five was tried in a game.
+`ai/merge-new-modules` exists (a copy of `claude/new-modules`), but the merge was not started; the owner postponed it,
+so the task is free.
+
 ### Claude, branch `claude/notices-autopilot-fixes` (second round)
 
 CI on commit `ebd24e8`: build (with unit tests) success, gametest success.
