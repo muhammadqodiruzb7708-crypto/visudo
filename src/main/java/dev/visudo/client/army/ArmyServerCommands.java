@@ -9,7 +9,9 @@ import java.util.Locale;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -33,6 +35,11 @@ public final class ArmyServerCommands {
                 .then(Commands.argument("role", StringArgumentType.word())
                     .then(Commands.argument("count", IntegerArgumentType.integer(1, 16))
                         .executes(c -> spawn(c, false, "auto")))))
+            .then(Commands.literal("give")
+                .then(Commands.argument("item", StringArgumentType.word())
+                    .executes(c -> give(c, 1))
+                    .then(Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                        .executes(c -> give(c, IntegerArgumentType.getInteger(c, "count"))))))
             .then(Commands.literal("survive")
                 .then(Commands.argument("role", StringArgumentType.word())
                     .then(Commands.argument("count", IntegerArgumentType.integer(1, 16))
@@ -73,6 +80,24 @@ public final class ArmyServerCommands {
         o.addProperty("survive", survive);
         o.addProperty("goal", goal);
         return run(c, o);
+    }
+
+    /** Hands an item (a mace, a spear, an axe, a shield, food...) to every unit of the army. */
+    private static int give(CommandContext<CommandSourceStack> c, int count) {
+        String name = StringArgumentType.getString(c, "item").toLowerCase(Locale.ROOT);
+        Identifier key = Identifier.tryParse(name.contains(":") ? name : "minecraft:" + name);
+        net.minecraft.world.item.Item item = key == null || !BuiltInRegistries.ITEM.containsKey(key) ? null : BuiltInRegistries.ITEM.getValue(key);
+        if (item == null || item == net.minecraft.world.item.Items.AIR) {
+            c.getSource().sendFailure(Component.literal("[visudo] bunday buyum yo'q: " + name));
+            return 0;
+        }
+        int n = 0;
+        for (ServerPlayer p : c.getSource().getServer().getPlayerList().getPlayers()) {
+            if (!(p instanceof Bot b)) continue;
+            b.getInventory().add(new net.minecraft.world.item.ItemStack(item, count));
+            n++;
+        }
+        return say(c, n + " ta birlikka " + count + " ta " + name + " berildi");
     }
 
     private static int submit(CommandContext<CommandSourceStack> c, String json) {

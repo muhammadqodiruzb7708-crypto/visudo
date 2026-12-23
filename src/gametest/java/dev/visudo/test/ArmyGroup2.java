@@ -262,7 +262,11 @@ final class ArmyGroup2 {
         cmd.accept("effect clear " + me);
         // group 16: units that play survival by themselves (own file)
         String survival = SurvivalGroup.run(context, cmd, ax, ay, az);
-        if (summary.contains("=FAIL") || survival.contains("=FAIL")) throw new AssertionError("army group 2: " + summary + " || survival: " + survival);
+        // group 17: crossing obstacles, mace smash, weapons, the player's mace-pvp module (own file)
+        String combat = CombatGroup.run(context, cmd, ax, ay, az);
+        if (summary.contains("=FAIL") || survival.contains("=FAIL") || combat.contains("=FAIL")) {
+            throw new AssertionError("army group 2: " + summary + " || survival: " + survival + " || combat: " + combat);
+        }
     }
 
     private void submit0(String json) {
