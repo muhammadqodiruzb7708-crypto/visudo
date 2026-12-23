@@ -278,11 +278,26 @@ final class Bot extends ServerPlayer {
             lv.getChunkSource().move(this);
         }
         drive(lv);
+        double y0 = getY();
         try {
             super.tick();
             doTick();
         } catch (NullPointerException ignored) {
             // A piece that only exists for a connected client is missing; a bot does not need it.
+        }
+        trackFall(y0);
+    }
+
+    /**
+     * The game counts a player's fall from the client's movement packets, and a bot sends none, so its fall distance stayed 0
+     * and a mace never got its smash bonus. The distance is counted here the way the game does (no damage is added: bots
+     * have always been spared fall damage).
+     */
+    private void trackFall(double y0) {
+        if (onGround() || isInWater() || isInLava() || onClimbable() || isFallFlying() || isPassenger()) {
+            fallDistance = 0.0;
+        } else if (getY() < y0) {
+            fallDistance += y0 - getY();
         }
     }
 
