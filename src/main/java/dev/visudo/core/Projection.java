@@ -86,6 +86,35 @@ public final class Projection {
         return new Rect(minX, minY, maxX, maxY, centre);
     }
 
+    /**
+     * The eight corners of an upright box on the screen, for drawing its edges. The result has 24 numbers: for corner i
+     * (bit 0 = east side, bit 1 = top, bit 2 = south side) the screen x, the screen y and the depth in front of the
+     * camera; a depth of 0.05 or less means the corner is behind the camera, so an edge that touches it is not drawn.
+     * Null when the whole box is behind the camera. Arguments are as in {@link #rect}.
+     */
+    public static double[] boxCorners(double dx, double dy, double dz, double halfW, double height, double yaw, double pitch, double fov, double w, double h) {
+        double ya = Math.toRadians(yaw), pi = Math.toRadians(pitch);
+        double fx = -Math.sin(ya) * Math.cos(pi), fy = -Math.sin(pi), fz = Math.cos(ya) * Math.cos(pi);
+        double rx = -Math.cos(ya), rz = -Math.sin(ya);
+        double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+        double tanV = Math.tan(Math.toRadians(Math.max(1, Math.min(170, fov))) / 2), tanH = tanV * (w / h);
+        if (dx * fx + (dy + height / 2) * fy + dz * fz < -halfW - height) return null;
+        double[] out = new double[24];
+        boolean any = false;
+        for (int i = 0; i < 8; i++) {
+            double ex = dx + ((i & 1) == 0 ? -halfW : halfW);
+            double ey = dy + ((i & 2) == 0 ? 0 : height);
+            double ez = dz + ((i & 4) == 0 ? -halfW : halfW);
+            double cx = ex * rx + ez * rz, cy = ex * ux + ey * uy + ez * uz, depth = ex * fx + ey * fy + ez * fz;
+            double cz = Math.max(0.05, depth);
+            out[i * 3] = (0.5 + cx / (cz * tanH) * 0.5) * w;
+            out[i * 3 + 1] = (0.5 - cy / (cz * tanV) * 0.5) * h;
+            out[i * 3 + 2] = cz;
+            if (depth > 0.05) any = true;
+        }
+        return any ? out : null;
+    }
+
     private static Point edge(double dirX, double dirY, double w, double h, double mx, double my, boolean behind) {
         if (Math.abs(dirX) < 1e-9 && Math.abs(dirY) < 1e-9) dirY = 1; // straight behind: point down
         double tx = Math.abs(dirX) < 1e-9 ? Double.MAX_VALUE : (w / 2 - mx) / Math.abs(dirX);

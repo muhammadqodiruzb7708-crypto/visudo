@@ -7,6 +7,7 @@ import dev.visudo.core.ChoiceSetting;
 import dev.visudo.core.DoubleSetting;
 import dev.visudo.core.IntSetting;
 import dev.visudo.core.Module;
+import dev.visudo.core.Palette;
 
 /**
  * Draws a frame around creatures on the screen, so you see where they are through walls. It is a picture laid over the
@@ -15,7 +16,8 @@ import dev.visudo.core.Module;
  * your army (UFQ_...) get their own colour.
  */
 public final class EspModule extends Module {
-    public static final String CORNERS = "Burchak", BOX = "Quti";
+    public static final String CORNERS = "Burchak", BOX = "Quti", WIRE = "3D quti", GLOW = "Nur", FILL = "To'ldirish";
+    public static final String ANIM_NONE = "Yo'q", ANIM_PULSE = "Pulsatsiya", ANIM_SCAN = "Skaner", ANIM_WAVE = "To'lqin";
     private final BoolSetting players = add(new BoolSetting("players", "O'yinchilarni ajratib ko'rsatadi.", true));
     private final BoolSetting hostile = add(new BoolSetting("hostile", "Dushman maxluqlarni ajratib ko'rsatadi.", true));
     private final BoolSetting passive = add(new BoolSetting("passive", "Tinch hayvonlarni ajratib ko'rsatadi.", false));
@@ -24,7 +26,15 @@ public final class EspModule extends Module {
     private final DoubleSetting range = add(new DoubleSetting("range", "Eng uzoq masofa (blok). O'yin serveri ko'rsatgan maxluqlargina ko'rinadi.", 128, 8, 256));
     private final IntSetting count = add(new IntSetting("count", "Eng yaqin nechta nishon ajratiladi (kamroq = tezroq).", 40, 1, 100));
     private final BoolSetting health = add(new BoolSetting("health", "Quti yonida jon chizig'ini ko'rsatadi.", true));
-    private final ChoiceSetting style = add(new ChoiceSetting("style", "Ramka ko'rinishi: burchaklar yoki to'liq quti.", CORNERS, CORNERS, BOX));
+    private final ChoiceSetting style = add(new ChoiceSetting("style",
+        "Ko'rinish: burchaklar, quti, 3D quti (qirralari bilan), nur (yorug' hoshiya) yoki to'ldirilgan quti.", CORNERS, CORNERS, BOX, WIRE, GLOW, FILL));
+    private final ChoiceSetting anim = add(new ChoiceSetting("animation",
+        "Harakat: pulsatsiya (yonib-o'chish), skaner (yuqoridan pastga o'tuvchi chiziq) yoki to'lqin (burchaklar nafas oladi).", ANIM_NONE, ANIM_NONE, ANIM_PULSE, ANIM_SCAN, ANIM_WAVE));
+    private final ChoiceSetting colorPlayers = add(new ChoiceSetting("color-players", "O'yinchilar rangi (Kamalak - o'zgarib turadi, Jon - jonga qarab).", Palette.DEFAULT, Palette.NAMES));
+    private final ChoiceSetting colorHostile = add(new ChoiceSetting("color-hostile", "Dushmanlar rangi.", Palette.DEFAULT, Palette.NAMES));
+    private final ChoiceSetting colorPassive = add(new ChoiceSetting("color-passive", "Tinch hayvonlar rangi.", Palette.DEFAULT, Palette.NAMES));
+    private final ChoiceSetting colorItems = add(new ChoiceSetting("color-items", "Buyumlar rangi.", Palette.DEFAULT, Palette.NAMES));
+    private final ChoiceSetting colorArmy = add(new ChoiceSetting("color-army", "Armiya birliklari rangi.", Palette.DEFAULT, Palette.NAMES));
     private int shown;
 
     public EspModule() {
@@ -56,6 +66,35 @@ public final class EspModule extends Module {
 
     public boolean corners() {
         return CORNERS.equals(style.get());
+    }
+
+    /** One of CORNERS, BOX, WIRE, GLOW, FILL. */
+    public String style() {
+        return style.get();
+    }
+
+    /** One of ANIM_NONE, ANIM_PULSE, ANIM_SCAN, ANIM_WAVE. */
+    public String animation() {
+        return anim.get();
+    }
+
+    /**
+     * The colour (0xRRGGBB) of a creature of this kind.
+     *
+     * @param health  0..1 (for the "Jon" colour)
+     * @param seconds animation clock
+     * @param phase   0..1, different for each creature
+     */
+    public int rgb(int kind, double health, double seconds, double phase) {
+        ChoiceSetting c = switch (kind) {
+            case View.PLAYER -> colorPlayers;
+            case View.HOSTILE -> colorHostile;
+            case View.PASSIVE -> colorPassive;
+            case View.ITEM -> colorItems;
+            case View.ALLY -> colorArmy;
+            default -> null;
+        };
+        return Palette.rgb(c == null ? Palette.DEFAULT : c.get(), View.color(kind), seconds, phase, health);
     }
 
     /** How many frames were drawn in the last frame. */

@@ -106,4 +106,29 @@ public class ProjectionTest {
         assertNotNull(r);
         assertTrue(r.x0() > W / 2);
     }
+    @Test
+    public void cornersMatchTheRectAndKnowTheirDepth() {
+        double[] c = Projection.boxCorners(0, -0.9, 5, 0.3, 1.8, 0, 0, 70, W, H);
+        Projection.Rect r = Projection.rect(0, -0.9, 5, 0.3, 1.8, 0, 0, 70, W, H);
+        assertNotNull(c);
+        assertEquals(24, c.length);
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            minX = Math.min(minX, c[i * 3]);
+            maxX = Math.max(maxX, c[i * 3]);
+            minY = Math.min(minY, c[i * 3 + 1]);
+            maxY = Math.max(maxY, c[i * 3 + 1]);
+            assertTrue(c[i * 3 + 2] > 4 && c[i * 3 + 2] < 6);
+        }
+        assertEquals(r.x0(), minX, 1e-6);
+        assertEquals(r.x1(), maxX, 1e-6);
+        assertEquals(r.y0(), minY, 1e-6);
+        assertEquals(r.y1(), maxY, 1e-6);
+        assertTrue("the top is above the bottom on the screen", c[2 * 3 + 1] < c[0 * 3 + 1]);
+    }
+
+    @Test
+    public void cornersOfABoxBehindAreNull() {
+        assertNull(Projection.boxCorners(0, 0, -10, 0.3, 1.8, 0, 0, 70, W, H));
+    }
 }

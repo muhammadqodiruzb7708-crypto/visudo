@@ -9,6 +9,7 @@ import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.client.modules.StatsHudModule;
 import dev.visudo.client.modules.TracersModule;
 import dev.visudo.client.modules.WaypointsModule;
+import dev.visudo.client.modules.XrayModule;
 import dev.visudo.core.Corners;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
@@ -71,6 +72,7 @@ public final class Hud {
         TracersModule tracers = firstPerson ? on("tracers", TracersModule.class) : null;
         EspModule esp = firstPerson ? on("esp", EspModule.class) : null;
         NametagsModule tags = firstPerson ? on("nametags", NametagsModule.class) : null;
+        XrayModule xray = firstPerson ? on("xray", XrayModule.class) : null;
         long nowNs = System.nanoTime();
         fpsFrames++;
         if (nowNs - fpsWindowStart >= 500_000_000L) {
@@ -79,7 +81,7 @@ public final class Hud {
             fpsWindowStart = nowNs;
         }
         List<Notices.Line> notices = Notices.visible(30);
-        if (notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null) return;
+        if (notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null && xray == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -95,7 +97,7 @@ public final class Hud {
 
         g.pose().pushMatrix();
         g.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
-        if (tracers != null || esp != null || tags != null) Overlay.render(g, mc, p, partial, devW, devH, unit, gs, esp, tags, tracers);
+        if (tracers != null || esp != null || tags != null || xray != null) Overlay.render(g, mc, p, partial, devW, devH, unit, gs, esp, tags, tracers, xray);
         if (showBadge) {
             double[] size = HudCard.measureBadge(measure, "visudo");
             int w = (int) Math.ceil(size[0] * unit) + 1, h = (int) Math.ceil(size[1] * unit) + 1;
@@ -158,3 +160,4 @@ public final class Hud {
         COMPASS.show(g, x, y, pw, ph, unit, gfx -> CompassBar.draw(gfx, BAR_MARGIN, BAR_MARGIN, w, yaw, markers));
     }
 }
+
