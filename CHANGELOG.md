@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- `esp`: several box styles and animations, a colour per kind (players, monsters, animals, items, army) chosen from a palette (rainbow and health colours included). Core `Palette` and `Projection.boxCorners` (unit tested).
+- `xray`: an overlay (no world rewriting, no mixins) that outlines ores seen through rock and walls: box, 3D box, glow or dot, a colour per ore, distance fade, pulse, 8 to 64 blocks. It reads only blocks the client already has; `ore-finder` shares its scanner (`OreScan`).
+- `mace-pvp`: three modes. Smash (drop from above and hit while falling), Axe first (a raised shield is broken with an axe, then the mace), and Spear dive (spear charge, then the mace at the last moment). Core `MacePlan` (unit tested).
+- `army` pathing: units walk over slabs and stairs, wade through shallow water, open wooden doors and gates, dig through natural walls when no way round exists (never next to water or lava), re-plan when they leave the route and escalate when stuck. At most 3 route plans per tick over all units.
+- `army` weapons (`Arsenal`): a mace while falling onto the enemy, an axe against a raised shield, otherwise the best of sword, spear, axe and mace. `/army give <item> [count]` hands an item to every unit.
+- 3D map: capsule outline around units, green footprint marks along the walking line of selected units, red attack lines to the nearest enemy.
+- Game test group 17: obstacle course (dirt wall, stream, stone ridge, door), mace smash, weapon choice and the `mace-pvp` module.
 - New modules: `coordinates`, `esp`, `nametags`, `waypoints` (+ `/visudo waypoint`), `ore-finder`, `nuker`, `vein-miner`, `stats`, `keystrokes`, `auto-armor`, `auto-replenish`, `inventory-sort`, `chat-macros` (+ `/visudo macro`), `profiler` (+ `/visudo profile`), `fps-boost`, `tracers`, `freecam`, `autopilot` (+ `/visudo goto`, `/visudo stop`).
 - New `Combat` group. Modules: `kill-aura`, `surround`, `scaffold`, `crystal-aura`. Core: `Targeting`, `Weapons`, `Placement`, `Blast` (explosion damage), `CrystalPlan` (unit tested).
 - `elytra-fly` (control or plain mode, auto take-off, crash guard, auto firework). Core: `ElytraPhysics` (the game's glide rules, solvable backwards), `ElytraControl`, `V3` (unit tested).
@@ -22,3 +29,5 @@
 - Menu drawn as one anti-aliased picture, adapts to every window size, keyboard and mouse.
 - Modules: sprint, fullbright, zoom, flight, step, auto-walk, safe-walk, auto-respawn, auto-eat, auto-tool, watermark.
 - Key binds per module.
+
+successfully downloaded text file (SHA: b44049d3e7dff8270cc298e460ea5f5afe8e83dc)
