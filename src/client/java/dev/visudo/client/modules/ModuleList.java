@@ -79,6 +79,11 @@ public final class ModuleList {
         add(new TreasureHuntModule());
         add(new BuildChallengeModule());
         add(new SpeedrunTimerModule());
+        add(new MobHitModule());
+        add(new MobShieldModule());
+        add(new MobFaceModule());
+        add(new TotemHotbarModule());
+        add(new ArrowDodgeModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
