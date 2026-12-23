@@ -67,7 +67,7 @@ public final class ModuleList {
         add(new HealthAlertModule());
         add(new LightAlertModule());
         add(new BoatFlyModule());
-        add(new BoatSpeedModule());
+        add(new BoatBoostModule());
         add(new WaterWalkModule());
         add(new LightOverlayModule());
         add(new InventoryHudModule());
