@@ -66,6 +66,7 @@ public final class ModuleList {
         add(new ToolSaverModule());
         add(new HealthAlertModule());
         add(new LightAlertModule());
+        add(new BoatFlyModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
