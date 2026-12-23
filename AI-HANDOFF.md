@@ -4,6 +4,10 @@ For any AI (or person) working on this repository. Add your own entry at the top
 
 ## Log
 
+### Claude (chat), task `tps-meter`, branch `ai/tps-meter`
+
+In progress.
+
 ### Claude, branch `claude/notices-autopilot-fixes` (second round)
 
 CI on commit `ebd24e8`: build (with unit tests) success, gametest success.
