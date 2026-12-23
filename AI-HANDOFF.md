@@ -4,6 +4,25 @@ For any AI (or person) working on this repository. Add your own entry at the top
 
 ## Log
 
+### Claude, committed straight to `main` (owner's instruction), army, ESP, X-ray, mace-pvp, 3D map
+
+CI on commit `7a86bcc`: build (with unit tests) success, gametest success (all groups, including the new group 17).
+
+- Army on servers: the engine is in the common source set (`dev.visudo.client.army`), the client talks to it over a custom
+  payload (`ArmyNet`), `/army ...` commands exist on the server side (`ArmyServerCommands`). Checked only on the
+  integrated server in CI.
+- Army pathing (`Nav`): slabs and stairs, wading, wooden doors and gates, digging through natural walls (never next to
+  fluids), re-planning, stall escalation, at most 3 plans per tick for all units. `Pathfinder.Terrain` has `wet`, `extra`, `diggable`.
+- Army weapons (`Arsenal`): mace while falling, axe against a raised shield, otherwise the best of sword, spear, axe, mace.
+  `Bot.trackFall` counts the fall distance (a bot sends no movement packets, so the game kept it at 0). `/army give <item> [count]`.
+- `esp` styles, animations and colours, `xray` overlay, `mace-pvp` (3 modes), `OreScan` shared with `ore-finder`.
+- 3D map (`web/map3d.js`): capsule outlines, footprints, red attack lines.
+- Game test group 17 (`CombatGroup`): obstacle course, mace smash, weapons, `mace-pvp`: all four phases pass.
+
+Not covered by tests: a real dedicated server (Aternos), a real GPU or phone for the 3D page, how ESP and X-ray look on
+screen, the shield-blocking branch for bots (only `MacePlan` unit tests), the spear charge (bots use the spear as a plain
+melee weapon), bots taking no fall damage (unchanged). The CI world has the time frozen and runs on software GL.
+
 ### Claude, branch `claude/notices-autopilot-fixes` (second round)
 
 CI on commit `ebd24e8`: build (with unit tests) success, gametest success.
@@ -44,3 +63,5 @@ Open:
   piglin reminder.
 - 125-128, 130, 131, 133-140: soul sand, honey, slime, rain, torches, trail marks, quit or run a command when done,
   macro start, web target, height map route, Uzbek and English texts, settings import/export, save failure state.
+
+successfully downloaded text file (SHA: afec81c699ec4e034055c3f129032bf88757b953)
