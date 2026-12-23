@@ -74,6 +74,12 @@ public final class ModuleList {
         add(new TrajectoryModule());
         add(new BoatSpeedModule());
         add(new ChestFinderModule());
+        add(new DeathPointModule());
+        add(new InventoryAlertModule());
+        add(new CreeperAlertModule());
+        add(new PortalCalcModule());
+        add(new MeasureModule());
+        add(new AntiAfkModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
