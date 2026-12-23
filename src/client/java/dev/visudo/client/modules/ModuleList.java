@@ -69,6 +69,7 @@ public final class ModuleList {
         add(new AutoSortChestModule());
         add(new SafeHoleModule());
         add(new CooldownAlertModule());
+        add(new TrajectoryModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
