@@ -78,6 +78,9 @@ public final class ModuleList {
         add(new SpiderModule());
         add(new HorseFlyModule());
         add(new BreadcrumbsModule());
+        add(new AutoDoorModule());
+        add(new DeathCoordsModule());
+        add(new ToggleSneakModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
