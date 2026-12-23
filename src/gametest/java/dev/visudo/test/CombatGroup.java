@@ -150,6 +150,7 @@ final class CombatGroup {
     }
 
     private void zombie(double x, double z, String nbt) {
+        cmd.accept("difficulty easy"); // monsters cannot be summoned in peaceful; the nav phase ran peaceful on purpose
         cmd.accept(String.format(Locale.ROOT, "summon minecraft:zombie %.1f %d %.1f {NoAI:1b,PersistenceRequired:1b%s}", x, ay, z, nbt));
     }
 
