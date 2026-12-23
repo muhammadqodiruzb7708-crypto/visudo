@@ -37,6 +37,21 @@ public final class Pathfinder {
             return 0;
         }
 
+        /** True when the cell holds water: it can be waded through (feet in water, head in air) but costs more. */
+        default boolean wet(int x, int y, int z) {
+            return false;
+        }
+
+        /** Extra cost of having this cell as part of the body space (water, or a block that has to be dug out). */
+        default double extra(int x, int y, int z) {
+            return 0;
+        }
+
+        /** True when the cell only counts as open because it can be dug out; a diagonal step must not cut such a corner. */
+        default boolean diggable(int x, int y, int z) {
+            return false;
+        }
+
         /** Water that can be swum in. */
         default boolean water(int x, int y, int z) {
             return false;
@@ -84,8 +99,24 @@ public final class Pathfinder {
     }
 
     private static boolean standable(Terrain t, int x, int y, int z, Options o) {
-        return free(t, x, y, z, o) && free(t, x, y + 1, z, o) && !t.water(x, y + 1, z)
+        return free(t, x, y, z, o) && free(t, x, y + 1, z, o) && !t.water(x, y + 1, z) && !t.wet(x, y + 1, z)
             && (t.floor(x, y - 1, z) || t.climbable(x, y, z) || t.water(x, y, z));
+    }
+
+    private static boolean clean(Terrain t, int x, int y, int z, Options o) {
+        return free(t, x, y, z, o) && !t.diggable(x, y, z);
+    }
+
+    /** Extra cost of the cells a step passes through (wading, digging). */
+    private static double stepExtra(Terrain t, Node a, Node b) {
+        double e = 0;
+        if (b.y() < a.y()) {
+            for (int y = b.y(); y <= a.y() + 1; y++) e += t.extra(b.x(), y, b.z());
+        } else {
+            e += t.extra(b.x(), b.y(), b.z()) + t.extra(b.x(), b.y() + 1, b.z());
+            if (b.y() > a.y()) e += t.extra(a.x(), a.y() + 2, a.z());
+        }
+        return e;
     }
 
     private static double surface(Terrain t, Node n) {
@@ -128,7 +159,7 @@ public final class Pathfinder {
         if (diagonal) {
             if (t.climbable(a.x(), a.y(), a.z()) || t.climbable(b.x(), b.y(), b.z())) return false;
             for (int y = Math.min(a.y(), b.y()); y <= Math.max(a.y(), b.y()) + 1; y++) { // both corners open
-                if (!free(t, a.x() + dx, y, a.z(), o) || !free(t, a.x(), y, a.z() + dz, o)) return false;
+                if (!clean(t, a.x() + dx, y, a.z(), o) || !clean(t, a.x(), y, a.z() + dz, o)) return false;
                 if (door(t, a.x() + dx, y, a.z()) || door(t, a.x(), y, a.z() + dz)) return false;
             }
         }
@@ -270,7 +301,7 @@ public final class Pathfinder {
             if (dx == 0 && dz == 0) cost = dy > 0 ? 1.5 : 1;
             else if (dx == 2 || dz == 2) cost = 3;
             else cost = (dx + dz == 2 ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
-            cost += t.penalty(x, y, z) + (t.water(x, y, z) ? 1 : 0) + (door(t, x, y, z) ? 1 : 0);
+            cost += t.penalty(x, y, z) + (dx <= 1 && dz <= 1 ? stepExtra(t, n, m) : t.extra(x, y, z) + t.extra(x, y + 1, z)) + (t.water(x, y, z) ? 1 : 0) + (door(t, x, y, z) ? 1 : 0);
             long k = key(x, y, z);
             State st = states.get(k);
             if (st == null) {
@@ -302,3 +333,4 @@ public final class Pathfinder {
         return path;
     }
 }
+
