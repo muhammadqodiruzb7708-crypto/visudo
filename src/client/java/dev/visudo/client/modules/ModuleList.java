@@ -70,6 +70,9 @@ public final class ModuleList {
         add(new BoatSpeedModule());
         add(new WaterWalkModule());
         add(new LightOverlayModule());
+        add(new InventoryHudModule());
+        add(new ShulkerViewModule());
+        add(new DayCounterModule());
     }
 
     private static void add(dev.visudo.core.Module m) {

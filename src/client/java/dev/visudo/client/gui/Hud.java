@@ -1,5 +1,6 @@
 package dev.visudo.client.gui;
 
+import dev.visudo.client.modules.CardModule;
 import dev.visudo.client.modules.CoordinatesHudModule;
 import dev.visudo.client.modules.EspModule;
 import dev.visudo.client.modules.NametagsModule;
@@ -33,6 +34,8 @@ public final class Hud {
     private static final HudSurface STATS = new HudSurface("stats");
     private static final HudSurface KEYS = new HudSurface("keys");
     private static final HudSurface PROFILE = new HudSurface("profile");
+    private static final String[] CARD_NAMES = {"inventory-hud", "shulker-view", "day-counter"};
+    private static final HudSurface[] CARDS = {new HudSurface("inventory"), new HudSurface("shulker"), new HudSurface("day")};
     private static long fpsWindowStart;
     private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
@@ -76,7 +79,9 @@ public final class Hud {
             fpsFrames = 0;
             fpsWindowStart = nowNs;
         }
-        if (coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null) return;
+        boolean anyCard = false;
+        for (String name : CARD_NAMES) anyCard |= on(name, Module.class) != null;
+        if (!anyCard && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -111,6 +116,12 @@ public final class Hud {
         }
         if (profiler != null) {
             card(g, PROFILE, measure, unit, devW, devH, margin, stacked, profiler.corner(), "Profiler", profiler.rows());
+        }
+        for (int i = 0; i < CARD_NAMES.length; i++) {
+            if (on(CARD_NAMES[i], Module.class) instanceof CardModule c) {
+                List<HudCard.Row> rows = c.rows();
+                if (!rows.isEmpty()) card(g, CARDS[i], measure, unit, devW, devH, margin, stacked, c.corner(), c.title(), rows);
+            }
         }
         if (keys != null) {
             int w = (int) Math.ceil(HudKeys.WIDTH * unit) + 1, h = (int) Math.ceil(HudKeys.HEIGHT * unit) + 1;
