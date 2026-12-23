@@ -36,6 +36,21 @@ public final class Pathfinder {
         default double penalty(int x, int y, int z) {
             return 0;
         }
+
+        /** True when the cell holds water: it can be waded through (feet in water, head in air) but costs more. */
+        default boolean wet(int x, int y, int z) {
+            return false;
+        }
+
+        /** Extra cost of having this cell as part of the body space (water, or a block that has to be dug out). */
+        default double extra(int x, int y, int z) {
+            return 0;
+        }
+
+        /** True when the cell only counts as open because it can be dug out; a diagonal step must not cut such a corner. */
+        default boolean diggable(int x, int y, int z) {
+            return false;
+        }
     }
 
     public record Node(int x, int y, int z) {
@@ -61,7 +76,23 @@ public final class Pathfinder {
 
     /** Can the player stand here: body room, safe, and a floor below. */
     public static boolean standable(Terrain t, int x, int y, int z) {
-        return free(t, x, y, z) && free(t, x, y + 1, z) && t.floor(x, y - 1, z);
+        return free(t, x, y, z) && free(t, x, y + 1, z) && !t.wet(x, y + 1, z) && t.floor(x, y - 1, z);
+    }
+
+    private static boolean clean(Terrain t, int x, int y, int z) {
+        return free(t, x, y, z) && !t.diggable(x, y, z);
+    }
+
+    /** Extra cost of the cells a step passes through (wading, digging). */
+    private static double stepExtra(Terrain t, Node a, Node b) {
+        double e = 0;
+        if (b.y() < a.y()) {
+            for (int y = b.y(); y <= a.y() + 1; y++) e += t.extra(b.x(), y, b.z());
+        } else {
+            e += t.extra(b.x(), b.y(), b.z()) + t.extra(b.x(), b.y() + 1, b.z());
+            if (b.y() > a.y()) e += t.extra(a.x(), a.y() + 2, a.z());
+        }
+        return e;
     }
 
     private static double surface(Terrain t, Node n) {
@@ -81,8 +112,8 @@ public final class Pathfinder {
         boolean diagonal = dx != 0 && dz != 0;
         if (diagonal) {
             if (dy != 0) return false;
-            return free(t, a.x() + dx, a.y(), a.z()) && free(t, a.x() + dx, a.y() + 1, a.z())
-                && free(t, a.x(), a.y(), a.z() + dz) && free(t, a.x(), a.y() + 1, a.z() + dz);
+            return clean(t, a.x() + dx, a.y(), a.z()) && clean(t, a.x() + dx, a.y() + 1, a.z())
+                && clean(t, a.x(), a.y(), a.z() + dz) && clean(t, a.x(), a.y() + 1, a.z() + dz);
         }
         if (dy == 0) return true;
         if (dy == 1) return free(t, a.x(), a.y() + 2, a.z()); // head room to jump
@@ -197,7 +228,7 @@ public final class Pathfinder {
                     if (diagonal && dy != 0) continue;
                     Node m = new Node(nx, n.y() + dy, nz);
                     if (!legalMove(t, n, m, opt)) continue;
-                    double cost = (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0) + t.penalty(m.x(), m.y(), m.z());
+                    double cost = (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0) + t.penalty(m.x(), m.y(), m.z()) + stepExtra(t, n, m);
                     long k = key(m.x(), m.y(), m.z());
                     State st = states.get(k);
                     if (st == null) {
@@ -233,3 +264,4 @@ public final class Pathfinder {
         return path;
     }
 }
+

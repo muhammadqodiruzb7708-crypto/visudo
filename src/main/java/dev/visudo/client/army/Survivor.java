@@ -695,7 +695,7 @@ final class Survivor {
         return DONE;
     }
 
-    private static void harvest(Bot m, ServerLevel lv, BlockPos pos, BlockState st) {
+    static void harvest(Bot m, ServerLevel lv, BlockPos pos, BlockState st) {
         boolean right = m.hasCorrectToolForDrops(st);
         ItemStack tool = m.getMainHandItem();
         List<ItemStack> drops = right ? Block.getDrops(st, lv, pos, null, m, tool) : List.of();

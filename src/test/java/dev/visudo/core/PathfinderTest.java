@@ -185,4 +185,92 @@ public class PathfinderTest {
             assertLegal(w, r, start, 22, 22);
         }
     }
+
+    /** A world whose wall cells can optionally be dug out and whose water cells can be waded. */
+    private static final class DigWorld implements Terrain {
+        final World base;
+        final Set<Long> diggable = new HashSet<>(), wet = new HashSet<>();
+        final boolean dig;
+
+        DigWorld(World base, boolean dig) {
+            this.base = base;
+            this.dig = dig;
+        }
+
+        @Override
+        public boolean solid(int x, int y, int z) {
+            if (dig && diggable.contains(World.k(x, y, z))) return false;
+            return base.solid(x, y, z);
+        }
+
+        @Override
+        public boolean avoid(int x, int y, int z) {
+            return base.avoid(x, y, z);
+        }
+
+        @Override
+        public boolean floor(int x, int y, int z) {
+            return base.solid(x, y, z) && !base.avoid(x, y, z);
+        }
+
+        @Override
+        public boolean wet(int x, int y, int z) {
+            return wet.contains(World.k(x, y, z));
+        }
+
+        @Override
+        public double extra(int x, int y, int z) {
+            if (dig && diggable.contains(World.k(x, y, z))) return 4;
+            return wet.contains(World.k(x, y, z)) ? 1.2 : 0;
+        }
+
+        @Override
+        public boolean diggable(int x, int y, int z) {
+            return dig && diggable.contains(World.k(x, y, z));
+        }
+    }
+
+    @Test
+    public void wallBlocksUntilItMayBeDug() {
+        World w = new World(-1).wall(3, 0, 40, -60, 60); // a wall too long and too high to go around
+        DigWorld closed = new DigWorld(w, false);
+        Result r = Pathfinder.find(closed, new Node(0, 0, 0), 8, 0, 0, 3000);
+        assertFalse(r.complete());
+        DigWorld open = new DigWorld(w, true);
+        for (int y = 0; y <= 40; y++) for (int z = -60; z <= 60; z++) open.diggable.add(World.k(3, y, z));
+        Result d = Pathfinder.find(open, new Node(0, 0, 0), 8, 0, 0, 3000);
+        assertTrue(d.complete());
+        boolean through = false;
+        for (Node n : d.path()) if (n.x() == 3) through = true;
+        assertTrue("goes through the wall", through);
+        assertTrue("short: straight through", d.path().size() <= 10);
+    }
+
+    @Test
+    public void shallowWaterIsWadedButDeepWaterIsNot() {
+        World w = new World(-1);
+        DigWorld d = new DigWorld(w, false);
+        for (int z = -60; z <= 60; z++) d.wet.add(World.k(3, 0, z)); // one-deep stream, head in air
+        Result r = Pathfinder.find(d, new Node(0, 0, 0), 6, 0, 0, 3000);
+        assertTrue(r.complete());
+        boolean wades = false;
+        for (Node n : r.path()) if (n.x() == 3) wades = true;
+        assertTrue(wades);
+        DigWorld deep = new DigWorld(w, false);
+        for (int z = -60; z <= 60; z++) {
+            deep.wet.add(World.k(3, 0, z));
+            deep.wet.add(World.k(3, 1, z)); // head under water too: not a place to stand
+        }
+        Result r2 = Pathfinder.find(deep, new Node(0, 0, 0), 6, 0, 0, 3000);
+        assertFalse("deep water is not crossed on foot", r2.complete());
+    }
+
+    @Test
+    public void diagonalsDoNotCutDiggableCorners() {
+        World w = new World(-1).block(1, 0, 0).block(1, 1, 0);
+        DigWorld d = new DigWorld(w, true);
+        d.diggable.add(World.k(1, 0, 0));
+        d.diggable.add(World.k(1, 1, 0));
+        assertFalse(Pathfinder.legalMove(d, new Node(0, 0, 0), new Node(1, 0, 1)));
+    }
 }
