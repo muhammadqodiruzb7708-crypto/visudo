@@ -97,9 +97,9 @@ public class PathfinderMoreTest {
     }
 
     private static double cost(Node a, Node b) {
-        int dy = b.y() - a.y();
-        boolean diagonal = a.x() != b.x() && a.z() != b.z();
-        return (diagonal ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
+        int dy = b.y() - a.y(), dx = Math.abs(a.x() - b.x()), dz = Math.abs(a.z() - b.z());
+        if (dx == 2 || dz == 2) return 3;
+        return (dx + dz == 2 ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
     }
 
     /** Plain Dijkstra over all legal moves, to compare with. */
@@ -113,7 +113,7 @@ public class PathfinderMoreTest {
             Node n = e.getValue();
             if (n.equals(goal)) return e.getKey();
             if (e.getKey() > best.get(n)) continue;
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -3; dy <= 1; dy++) {
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -3; dy <= 1; dy++) {
                 Node m = new Node(n.x() + dx, n.y() + dy, n.z() + dz);
                 if (Math.abs(m.x()) > 15 || Math.abs(m.z()) > 15 || !Pathfinder.legalMove(w, n, m)) continue;
                 double g = e.getKey() + cost(n, m);
@@ -131,10 +131,6 @@ public class PathfinderMoreTest {
         Random rnd = new Random(5);
         for (int round = 0; round < 30; round++) {
             World w = new World();
-            for (int x = -15; x <= 15; x++) {
-                w.blocks.add(new Node(x, 0, -15));
-                w.blocks.add(new Node(x, 1, -15));
-            }
             for (int i = 0; i < 80; i++) {
                 int x = rnd.nextInt(20) - 10, z = rnd.nextInt(20) - 10, h = 1 + rnd.nextInt(3);
                 if (x == 0 && z == 0) continue;
