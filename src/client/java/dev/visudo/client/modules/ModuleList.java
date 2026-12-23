@@ -73,6 +73,7 @@ public final class ModuleList {
         add(new InventoryHudModule());
         add(new ShulkerViewModule());
         add(new DayCounterModule());
+        add(new AutoLadderModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
