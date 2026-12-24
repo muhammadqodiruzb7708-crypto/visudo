@@ -98,6 +98,7 @@ public final class ModuleList {
         add(new PortalCalcModule());
         add(new MeasureModule());
         add(new AntiAfkModule());
+        add(new LandingPreviewModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
