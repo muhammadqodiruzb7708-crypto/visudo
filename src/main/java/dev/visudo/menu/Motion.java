@@ -17,8 +17,7 @@ public record Motion(double dx, double dy, double scale, double alpha) {
         return switch (anim) {
             case SLIDE -> new Motion(-(1 - out) * 0.12, 0, 1, fade);
             case DROP -> new Motion(0, -(1 - out) * 0.14, 1, fade);
-            case ZOOM -> new Motion(0, 0, 0.88 + 0.12 * out, fade);
-            case BOUNCE -> new Motion(0, 0, 0.8 + 0.2 * back, fade);
+            case ZOOM -> new Motion(0, 0, 0.85 + 0.15 * back, fade);
             default -> new Motion(0, 0, 1, out);
         };
     }
