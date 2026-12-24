@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * During a fall, looks down, puts a boat (from anywhere in the inventory) on the ground and gets in, which takes the
@@ -26,14 +27,11 @@ public final class BoatClutchModule extends Module {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.gameMode == null || mc.screen != null) return;
-        if (p.getY() > 90 && p.getY() < 115 && p.getX() > 36 && p.getX() < 45) { // temporary trace for the game test
-            org.slf4j.LoggerFactory.getLogger("visudo").info("CLUTCH y={} vy={} fall={} ground={} riding={} hp={} mounting={}",
-                p.getY(), p.getDeltaMovement().y, p.fallDistance, p.onGround(), p.isPassenger(), p.getHealth(), mounting);
-        }
         if (mounting > 0) {
             mounting--;
             if (!p.isPassenger()) mount(mc, p);
             if (p.isPassenger()) mounting = 0;
+            else hold(p);
             return;
         }
         if (p.onGround() || p.isPassenger() || p.getAbilities().flying || p.isFallFlying() || p.fallDistance < 4) {
@@ -47,15 +45,22 @@ public final class BoatClutchModule extends Module {
         if (!near || !fetch.take(mc, BoatClutchModule::isBoat)) return;
         p.setXRot(90);
         InteractionResult r = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
-        org.slf4j.LoggerFactory.getLogger("visudo").info("CLUTCH use y={} result={}", p.getY(), r);
-        if (r instanceof InteractionResult.Success) mounting = 10;
+        if (r instanceof InteractionResult.Success) {
+            mounting = 10;
+            hold(p);
+        }
+    }
+
+    /** The new boat shows up a tick or two later: without this the player hits it first and takes the damage. */
+    private static void hold(LocalPlayer p) {
+        Vec3 v = p.getDeltaMovement();
+        p.setDeltaMovement(v.x, 0, v.z);
     }
 
     private static void mount(Minecraft mc, LocalPlayer p) {
         for (Entity e : mc.level.entitiesForRendering()) {
             String id = e.getType().getDescriptionId();
             if ((id.endsWith("boat") || id.endsWith("raft")) && p.distanceTo(e) <= 4) {
-                org.slf4j.LoggerFactory.getLogger("visudo").info("CLUTCH mount boatY={} y={}", e.getY(), p.getY());
                 mc.gameMode.interact(p, e, InteractionHand.MAIN_HAND);
                 return;
             }
