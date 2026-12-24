@@ -92,6 +92,12 @@ public final class ModuleList {
         add(new AutoDoorModule());
         add(new DeathCoordsModule());
         add(new ToggleSneakModule());
+        add(new DeathPointModule());
+        add(new InventoryAlertModule());
+        add(new CreeperAlertModule());
+        add(new PortalCalcModule());
+        add(new MeasureModule());
+        add(new AntiAfkModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
