@@ -7,6 +7,7 @@
 	"entrypoints": {
 		"fabric-client-gametest": [
 			"dev.visudo.test.SchematicGameTest",
+			"dev.visudo.test.ModuleGameTest",
 			"dev.visudo.test.VisudoClientGameTest"
 		]
 	}
