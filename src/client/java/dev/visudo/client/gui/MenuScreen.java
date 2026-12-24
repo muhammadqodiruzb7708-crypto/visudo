@@ -4,6 +4,9 @@ import dev.visudo.core.Modules;
 import dev.visudo.menu.CanvasGfx;
 import dev.visudo.menu.ClientModel;
 import dev.visudo.menu.MenuCore;
+import dev.visudo.menu.MenuShell;
+import dev.visudo.menu.Style;
+import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,11 +16,13 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-/** The module menu. All layout and input logic lives in {@link MenuCore}; this class only connects it to the game. */
+/** The module menu. Layout and input logic live in {@link MenuShell}; this class only connects it to the game. */
 public final class MenuScreen extends Screen {
     private static final MenuCore.State STATE = new MenuCore.State();
+    private final Path folder = Minecraft.getInstance().gameDirectory.toPath().resolve("visudo");
+    private final Style style = Style.load(folder.resolve("menu.properties"));
     private final ClientModel model = new ClientModel(this::onClose);
-    private final MenuCore core = new MenuCore(model, STATE);
+    private final MenuShell core = new MenuShell(model, STATE, style);
     private double unit = 1;
     private boolean shift;
 
@@ -80,6 +85,7 @@ public final class MenuScreen extends Screen {
         core.draw(gfx, devW / unit, devH / unit, System.currentTimeMillis());
         gfx.flush();
         long t1 = System.nanoTime();
+        Backdrop.draw(graphics, folder.resolve("backgrounds"), style.background, width, height);
         graphics.pose().pushMatrix();
         graphics.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
         canvas.present(graphics, devW, devH, gfx.scrimTop(), gfx.scrimBottom());
