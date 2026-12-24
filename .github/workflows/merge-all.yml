@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 223cace64a686b99aef7d75c44fd58c95c15fe41
+          ref: 35f9c91e344fa37d2a2d9d68f9da5783341b47dc
       - uses: actions/setup-java@v5
         with:
           java-version: '25'
@@ -22,8 +22,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.0 build/libs/visudo-0.1.0.jar \
-            --target 223cace64a686b99aef7d75c44fd58c95c15fe41 \
-            --title "visudo 0.1.0 (beta)" \
-            --notes "Minecraft 1.21.11 (Fabric). 112 modul. Faqat o'z dunyongiz yoki ruxsat berilgan server uchun. Fabric API kerak." \
+          cp build/libs/visudo-0.1.0.jar visudo-0.2.0.jar
+          gh release create v0.2.0 visudo-0.2.0.jar \
+            --target 35f9c91e344fa37d2a2d9d68f9da5783341b47dc \
+            --title "visudo 0.2.0 (beta)" \
+            --notes "Minecraft 1.21.11 (Fabric). Yangi menyu: 3 ko'rinish, ranglar, fon rasmi, til, animatsiyalar va optimizatsiya." \
             --prerelease
