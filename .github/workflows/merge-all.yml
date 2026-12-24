@@ -12,28 +12,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: |
-          set -e
-          git config user.name merge-bot
-          git config user.email merge-bot@users.noreply.github.com
-          for f in CHANGELOG.md AI-HANDOFF.md TASKS.md src/client/java/dev/visudo/client/modules/ModuleList.java src/gametest/resources/fabric.mod.json; do
-            echo "$f merge=union" >> .git/info/attributes
-          done
-          git checkout -q -B ai/merge-all 125626d93d28ffd82c0d9bc9b0d00a5a66ce0b0f
-          H=src/client/java/dev/visudo/client/gui/Hud.java
-          if ! git merge --no-edit da288872826b07c635a5de824defdf750e5c7060; then
-            git show 6dd6cce1a1df87c894c94f6d7aa7fd0d286c999b:$H > $H
-            git add $H
-            git commit --no-edit
+          if [ -f visudo-zip.bundle ]; then
+            git fetch visudo-zip.bundle with-zip
+            git push origin FETCH_HEAD:refs/heads/ai/merge-all-zip
           fi
-          for c in 1fc7c0ae069bede66a1f08ba37bb7250768e49dc \
-            d381ffcbdc856db44239034403196a7240f2ad6d \
-            31f2479aa15cd4145441dc269ec21a8166b60319 \
-            0dd7ebbc981fb754603ab581a1873299adc13885 \
-            c66b0462c5c20a6aa934cc962d119c0f3c0cc10b \
-            5f527f0dc57e8ee564eb65609a243f2987f3a4e6 \
-            f1be94c91ecddc35c674348da3777824e3b1df65 \
-            5bcf797603f14c70852072ccced72c3743bb0cd1; do
-            git merge --no-edit $c
-          done
-          test "$(git rev-parse 'HEAD^{tree}')" = "2f82dfa012b9e86dbff3c6bb58afe93fbeb766ec"
-          git push origin ai/merge-all
