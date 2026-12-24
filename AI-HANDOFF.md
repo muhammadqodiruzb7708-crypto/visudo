@@ -22,6 +22,9 @@ CI on commit `7a86bcc`: build (with unit tests) success, gametest success (all g
 Not covered by tests: a real dedicated server (Aternos), a real GPU or phone for the 3D page, how ESP and X-ray look on
 screen, the shield-blocking branch for bots (only `MacePlan` unit tests), the spear charge (bots use the spear as a plain
 melee weapon), bots taking no fall damage (unchanged). The CI world has the time frozen and runs on software GL.
+### Claude (chat), task `tps-meter`, branch `ai/tps-meter`
+
+In progress.
 
 ### Claude, branch `claude/notices-autopilot-fixes` (second round)
 
