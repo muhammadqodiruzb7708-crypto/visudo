@@ -1,0 +1,300 @@
+[08:53:38] [Render thread/INFO] (Minecraft) [System] [CHAT] UFQ_Archer_7 was killed
+[08:53:40] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Archer_7 items=0 file=yes:908
+[08:53:43] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 death victim=UFQ_Archer_7 units 4->3 tab 4->3 ticks=40
+[08:53:43] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 death OK
+[08:53:43] [Server thread/INFO] (Minecraft) Killed 6 entities
+[08:53:43] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Archer_6 items=6 file=yes:990
+[08:53:43] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_8 items=5 file=yes:1029
+[08:53:43] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_9 items=5 file=yes:1005
+[08:53:45] [Server thread/INFO] (Minecraft) UFQ_Archer_6[local] logged in with entity id 274 at (0.0, 0.0, 0.0)
+[08:53:45] [Server thread/INFO] (Minecraft) UFQ_Archer_6 joined the game
+[08:53:45] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Archer_6 pos=0.0,0.0,0.0 items=0 file=yes:990
+[08:53:45] [Server thread/INFO] (Minecraft) UFQ_Soldier_8[local] logged in with entity id 275 at (0.0, 0.0, 0.0)
+[08:53:45] [Server thread/INFO] (Minecraft) UFQ_Soldier_8 joined the game
+[08:53:45] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Soldier_8 pos=0.0,0.0,0.0 items=0 file=yes:1029
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Soldier_9[local] logged in with entity id 276 at (0.0, 0.0, 0.0)
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Soldier_9 joined the game
+[08:53:46] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Soldier_9 pos=0.0,0.0,0.0 items=0 file=yes:1005
+[08:53:46] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 offOn units=3 tabWhileOff=0 running=false rejoinTicks=10 worstShift=0.0 soldiers=2 archers=1 web=8765
+[08:53:46] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 offOn OK
+[08:53:46] [Server thread/INFO] (Minecraft) No entity was found
+[08:53:46] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, -60.000000, 100.500000
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Worker_10[local] logged in with entity id 280 at (0.0, 0.0, 0.0)
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Worker_10 joined the game
+[08:53:46] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_10 pos=0.0,0.0,0.0 items=0 file=no
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Worker_11[local] logged in with entity id 281 at (0.0, 0.0, 0.0)
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Worker_11 joined the game
+[08:53:46] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_11 pos=0.0,0.0,0.0 items=0 file=no
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Worker_10 has made the advancement [Isn't It Iron Pick]
+[08:53:46] [Server thread/INFO] (Minecraft) UFQ_Worker_11 has made the advancement [Isn't It Iron Pick]
+[08:53:54] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 house ticks=110 floor=9/9 walls=8/8 roof=9/9 mission=done
+[08:53:54] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 house OK
+[08:53:54] [Server thread/INFO] (Minecraft) No entity was found
+[08:53:55] [Server thread/INFO] (Minecraft) Summoned new Husk
+[08:53:55] [Server thread/INFO] (Minecraft) Summoned new Husk
+[08:54:00] [Server thread/INFO] (Minecraft) UFQ_Soldier_9 has made the advancement [Monster Hunter]
+[08:54:04] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 assault huskBefore=2 killedAfter=110 arrivedAfter=20 mission=done alive=5
+[08:54:04] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 assault OK
+[08:54:04] [Server thread/INFO] (Minecraft) No entity was found
+[08:54:11] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 guardPost ticks=120 mission=done units=[6,archer,11.6,-60.0,97.3,idle,true,Kutmoqda,-,UFQ_Archer_6, 8,soldier,9.5,-60.0,102.7,idle,true,Kutmoqda,-,UFQ_Soldier_8, 9,soldier,11.5,-60.0,103.0,idle,true,Kutmoqda,-,UFQ_Soldier_9, 10,worker,-5.8,-60.0,95.3,idle,true,Kutmoqda,-,UFQ_Worker_10, 11,worker,-4.8,-60.0,97.2,idle,true,Kutmoqda,-,UFQ_Worker_11]
+[08:54:11] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 guardPost OK
+[08:54:11] [Server thread/INFO] (Minecraft) No entity was found
+[08:54:11] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, -60.000000, 100.500000
+[08:54:11] [Server thread/INFO] (Minecraft) Gave 1 [Stick] to Player0
+[08:54:11] [Render thread/INFO] (Minecraft) Loaded 112 advancements
+[08:54:17] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 wand slot=4 screenFree=true units=5 selected clear=0 air=5 unitClick=4 airAgain=5 walkTicks=40 near=5
+[08:54:18] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 wand OK
+[08:54:18] [Server thread/INFO] (Minecraft) No entity was found
+[08:54:18] [Server thread/INFO] (Minecraft) Set the time to 13000
+[08:54:18] [Server thread/INFO] (Minecraft) Gamerule advance_time is now set to: true
+[08:54:18] [Server thread/INFO] (Minecraft) Gamerule players_sleeping_percentage is currently set to: 100
+[08:54:18] [Server thread/INFO] (Minecraft) No entity was found
+[08:54:18] [Server thread/INFO] (Minecraft) Changed the block at 2, -60, 100
+[08:54:18] [Server thread/INFO] (Minecraft) Changed the block at 3, -60, 100
+[08:54:18] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, -60.000000, 100.500000
+[08:54:19] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Sweet Dreams]
+[08:54:19] [Render thread/INFO] (Minecraft) [System] [CHAT] Respawn point set
+[08:54:19] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Sweet Dreams]
+[08:54:19] [Render thread/INFO] (Minecraft) Loaded 112 advancements
+[08:54:21] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2003ms or 40 ticks behind
+[08:54:25] [Server thread/INFO] (Minecraft) Set the time to 1000
+[08:54:25] [Server thread/INFO] (Minecraft) Gamerule advance_time is now set to: false
+[08:54:25] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 sleep units=5 ownerInBed=true awakeAfterTicks=80
+[08:54:25] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 sleep OK
+[08:54:25] [Server thread/INFO] (Minecraft) No entity was found
+[08:54:25] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-ARMY2 SUMMARY archer=ok | walkingMob=ok | follow=ok | guard=ok | patrol=ok | death=ok | offOn=ok | house=ok | assault=ok | guardPost=ok | wand=ok | sleep=ok
+[08:54:25] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Archer_6 items=6 file=yes:973
+[08:54:25] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_8 items=5 file=yes:1000
+[08:54:25] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_9 items=5 file=yes:1000
+[08:54:25] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_10 items=2 file=yes:934
+[08:54:25] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_11 items=2 file=yes:931
+[08:54:27] [Server thread/INFO] (Minecraft) Removed every effect from Player0
+[08:54:27] [Server thread/INFO] (Minecraft) No entity was found
+[08:54:27] [Server thread/INFO] (Minecraft) The difficulty has been set to Peaceful
+[08:54:27] [Server thread/INFO] (Minecraft) Removed 231 item(s) from player Player0
+[08:54:27] [Server thread/INFO] (Minecraft) Applied effect Resistance to Player0
+[08:54:27] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, -60.000000, 100.500000
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 1 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 75 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 5 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 63 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 5 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 63 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 5 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 108 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Successfully filled 384 block(s)
+[08:54:28] [Server thread/INFO] (Minecraft) Changed the block at 18, -59, 106
+[08:54:28] [Server thread/INFO] (Minecraft) Changed the block at 18, -59, 105
+[08:54:28] [Server thread/INFO] (Minecraft) Changed the block at 19, -59, 106
+[08:54:30] [Server thread/INFO] (Minecraft) UFQ_Worker_12[local] logged in with entity id 310 at (0.0, 0.0, 0.0)
+[08:54:30] [Server thread/INFO] (Minecraft) UFQ_Worker_12 joined the game
+[08:54:30] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_12 pos=0.0,0.0,0.0 items=0 file=no
+[08:54:31] [Server thread/INFO] (Minecraft) UFQ_Worker_13[local] logged in with entity id 312 at (0.0, 0.0, 0.0)
+[08:54:31] [Server thread/INFO] (Minecraft) UFQ_Worker_13 joined the game
+[08:54:31] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_13 pos=0.0,0.0,0.0 items=0 file=no
+[08:54:32] [Server thread/INFO] (Minecraft) UFQ_Worker_13 has made the advancement [Getting an Upgrade]
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 1 [Stone Pickaxe] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 1 [Stone Axe] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 1 [Stone Sword] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 1 [Crafting Table] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 1 [Furnace] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 8 [Stick] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 16 [Oak Planks] to UFQ_Worker_13
+[08:54:32] [Server thread/INFO] (Minecraft) UFQ_Worker_13 has made the advancement [Stone Age]
+[08:54:32] [Server thread/INFO] (Minecraft) Gave 32 [Cobblestone] to UFQ_Worker_13
+[08:54:33] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV t=0 A 12:survive/wood/Yog'och kesmoqda ms= bag=log=0;plank=0;stick=0;cobble=0;coal=0;raw_iron=0;iron=0;food=0 at 1.2,-60.0,93.6 | B 13:survive/iron/Temir qidirmoqda ms=wood+table+wood_tools+stone+stone_tools+furnace bag=log=0;plank=16;stick=8;cobble=32;coal=0;raw_iron=0;iron=0;food=0 at 0.7,-58.8,94.3 | logs=15 ore=3
+[08:54:48] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV t=300 A 12:survive/stone/Tosh qazimoqda ms=wood+table+wood_tools+furnace bag=log=0;plank=0;stick=8;cobble=0;coal=0;raw_iron=0;iron=0;food=0 at 5.0,-60.0,93.1 | B 13:survive/iron/Temir qidirmoqda ms=wood+table+wood_tools+stone+stone_tools+furnace bag=log=0;plank=16;stick=8;cobble=38;coal=0;raw_iron=0;iron=0;food=0 at 15.7,-60.0,103.7 | logs=10 ore=3
+[08:54:51] [Server thread/INFO] (Minecraft) UFQ_Worker_12 has made the advancement [Stone Age]
+[08:54:52] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV B has iron after 370 ticks: 13:survive/furnace/O'choqqa bormoqda ms=wood+table+wood_tools+stone+stone_tools+furnace+iron bag=log=0;plank=16;stick=8;cobble=38;coal=0;raw_iron=1;iron=0;food=0 at 15.7,-59.8,103.7
+[08:55:02] [Server thread/INFO] (Minecraft) UFQ_Worker_12 has made the advancement [Getting an Upgrade]
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV A has stone tools after 580 ticks: 12:survive/stone/Tosh qazimoqda ms=wood+table+wood_tools+stone+stone_tools+furnace bag=log=0;plank=2;stick=6;cobble=3;coal=0;raw_iron=0;iron=0;food=0 at 5.2,-60.0,92.5
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV ladder end t=580 A=580 B=370 logs 15->10 ore 3->2 A: 12:survive/stone/Tosh qazimoqda ms=wood+table+wood_tools+stone+stone_tools+furnace bag=log=0;plank=2;stick=6;cobble=3;coal=0;raw_iron=0;iron=0;food=0 at 5.5,-60.0,92.5 | B: 13:survive/smelt/Temir eritmoqda (6/10 s) ms=wood+table+wood_tools+stone+stone_tools+furnace+iron bag=log=0;plank=15;stick=8;cobble=38;coal=0;raw_iron=1;iron=0;food=0 at 2.5,-60.0,95.5
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV ladder OK
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV web units=2 surviving=2 chunksInState=57 firstPage=36
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV web OK
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV blocks states=19 blocks=9340 tinted=36
+[08:55:03] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV blocks OK
+[08:55:06] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV rpc over the game connection ok (91667 chars of map)
+[08:55:06] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV rpc OK
+[08:55:06] [Server thread/INFO] (Minecraft) Teleported Player0 to 150.500000, -60.000000, 100.500000
+[08:55:06] [Server thread/INFO] (Minecraft) UFQ_Worker_13 has made the advancement [Acquire Hardware]
+[08:55:11] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV mapGrows chunks 57->87 ver 265->295
+[08:55:11] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, -60.000000, 100.500000
+[08:55:13] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV mapGrows OK
+[08:55:13] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_12 items=8 file=yes:1273
+[08:55:13] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_13 items=8 file=yes:1471
+[08:55:15] [Server thread/INFO] (Minecraft) UFQ_Worker_12[local] logged in with entity id 333 at (0.0, 0.0, 0.0)
+[08:55:15] [Server thread/INFO] (Minecraft) UFQ_Worker_12 joined the game
+[08:55:15] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_12 pos=0.0,0.0,0.0 items=0 file=yes:1273
+[08:55:15] [Server thread/INFO] (Minecraft) UFQ_Worker_13[local] logged in with entity id 334 at (0.0, 0.0, 0.0)
+[08:55:15] [Server thread/INFO] (Minecraft) UFQ_Worker_13 joined the game
+[08:55:15] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_13 pos=0.0,0.0,0.0 items=0 file=yes:1471
+[08:55:16] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV rejoin ticks=10 A=12:survive/wood/Yog'och kesmoqda ms=wood+wood_tools+stone+stone_tools bag=log=0;plank=0;stick=6;cobble=4;coal=0;raw_iron=0;iron=0;food=0 at 12.7,-60.0,95.2 | B=13:survive/smelt/Temir eritmoqda (0/10 s) ms=wood+table+wood_tools+stone+stone_tools+furnace+iron bag=log=0;plank=10;stick=8;cobble=30;coal=0;raw_iron=1;iron=1;food=0 at 22.4,-60.0,104.8 cobbleBefore=3
+[08:55:18] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV rejoin OK
+[08:55:18] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-SURV SUMMARY ladder=ok | web=ok | blocks=ok | rpc=ok | mapGrows=ok | rejoin=ok
+[08:55:18] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_12 items=8 file=yes:987
+[08:55:18] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_13 items=8 file=yes:990
+[08:55:20] [Server thread/INFO] (Minecraft) Removed every effect from Player0
+[08:55:20] [Server thread/INFO] (Minecraft) The difficulty has been set to Normal
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class commands.CommandSourceStack extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m server.permissions.PermissionSet commands.CommandSourceStack.permissions()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m commands.CommandSourceStack commands.CommandSourceStack.withMaximumPermission(server.permissions.PermissionSet)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m commands.CommandSourceStack commands.CommandSourceStack.withPermission(server.permissions.PermissionSet)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class commands.Commands extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.PermissionCheck commands.Commands.LEVEL_ALL
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.PermissionCheck commands.Commands.LEVEL_MODERATORS
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.PermissionCheck commands.Commands.LEVEL_GAMEMASTERS
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.PermissionCheck commands.Commands.LEVEL_ADMINS
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.PermissionCheck commands.Commands.LEVEL_OWNERS
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m static server.permissions.PermissionProviderCheck commands.Commands.hasPermission(server.permissions.PermissionCheck)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class server.level.ServerPlayer extends we.player.Player
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m server.permissions.PermissionSet server.level.ServerPlayer.permissions()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class we.Entity extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class server.players.PlayerList extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m void server.players.PlayerList.op(server.players.NameAndId,Optional,Optional)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m void server.players.PlayerList.op(server.players.NameAndId)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m String[] server.players.PlayerList.getOpNames()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m server.players.ServerOpList server.players.PlayerList.getOps()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean server.players.PlayerList.isOp(server.players.NameAndId)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m private void server.players.PlayerList.sendPlayerPermissionLevel(server.level.ServerPlayer,server.permissions.LevelBasedPermissionSet)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m void server.players.PlayerList.sendPlayerPermissionLevel(server.level.ServerPlayer)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m void server.players.PlayerList.deop(server.players.NameAndId)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class server.permissions.Permissions extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.Permission server.permissions.Permissions.COMMANDS_MODERATOR
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.Permission server.permissions.Permissions.COMMANDS_GAMEMASTER
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.Permission server.permissions.Permissions.COMMANDS_ADMIN
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.Permission server.permissions.Permissions.COMMANDS_OWNER
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  f static final server.permissions.Permission server.permissions.Permissions.COMMANDS_ENTITY_SELECTORS
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class server.permissions.PermissionSet extends -
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m abstract boolean server.permissions.PermissionSet.hasPermission(server.permissions.Permission)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class world.level.block.state.BlockBehaviour$BlockStateBase extends world.level.block.state.StateHolder
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isFaceSturdy(world.level.BlockGetter,core.BlockPos,core.Direction)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isFaceSturdy(world.level.BlockGetter,core.BlockPos,core.Direction,world.level.block.SupportType)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.block.state.BlockBehaviour$BlockStateBase.getLightEmission()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isAir()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isCollisionShapeFullBlock(world.level.BlockGetter,core.BlockPos)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.material.FluidState world.level.block.state.BlockBehaviour$BlockStateBase.getFluidState()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.block.RenderShape world.level.block.state.BlockBehaviour$BlockStateBase.getRenderShape()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.block.state.BlockBehaviour$BlockStateBase.getLightBlock()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isSolidRender()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isRedstoneConductor(world.level.BlockGetter,core.BlockPos)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.isViewBlocking(world.level.BlockGetter,core.BlockPos)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.material.MapColor world.level.block.state.BlockBehaviour$BlockStateBase.getMapColor(world.level.BlockGetter,core.BlockPos)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean world.level.block.state.BlockBehaviour$BlockStateBase.canOcclude()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.block.Block world.level.block.state.BlockBehaviour$BlockStateBase.getBlock()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class world.level.chunk.ChunkAccess extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.chunk.ChunkAccess.getHighestFilledSectionIndex()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.chunk.LevelChunkSection[] world.level.chunk.ChunkAccess.getSections()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.chunk.ChunkAccess.getMinY()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.chunk.ChunkAccess.getHeight(world.level.levelgen.Heightmap$Types,int,int)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.chunk.ChunkAccess.getHeight()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.chunk.LevelChunkSection world.level.chunk.ChunkAccess.getSection(int)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class world.level.biome.Biome extends Object
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.biome.Biome.getGrassColor(double,double)
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m private int world.level.biome.Biome.getBaseGrassColor()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m private int world.level.biome.Biome.getGrassColorFromTexture()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.biome.Biome.getFoliageColor()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m private int world.level.biome.Biome.getFoliageColorFromTexture()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.biome.Biome.getDryFoliageColor()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m private int world.level.biome.Biome.getDryFoliageColorFromTexture()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m world.level.biome.BiomeSpecialEffects world.level.biome.Biome.getSpecialEffects()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m int world.level.biome.Biome.getWaterColor()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class client.Minecraft extends util.thread.ReentrantBlockableEventLoop
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m client.server.IntegratedServer client.Minecraft.getSingleplayerServer()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m server.packs.resources.ResourceManager client.Minecraft.getResourceManager()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m boolean client.Minecraft.isLocalServer()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m client.multiplayer.ServerData client.Minecraft.getCurrentServer()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m network.Connection client.Minecraft.getConnection()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL  m client.multiplayer.ClientPacketListener client.Minecraft.getConnection()
+[08:55:20] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-REFL class server.packs.resources.ResourceManager extends -
+[08:55:20] [Server thread/INFO] (Minecraft) Killed Red Bed
+[08:55:20] [Server thread/INFO] (Minecraft) The difficulty has been set to Peaceful
+[08:55:20] [Server thread/INFO] (Minecraft) Applied effect Resistance to Player0
+[08:55:20] [Server thread/INFO] (Minecraft) No items were found on player Player0
+[08:55:22] [Server thread/INFO] (Minecraft) Teleported Player0 to 2.500000, -60.000000, 100.500000
+[08:55:25] [Server thread/INFO] (Minecraft) UFQ_Soldier_14[local] logged in with entity id 337 at (0.0, 0.0, 0.0)
+[08:55:25] [Server thread/INFO] (Minecraft) UFQ_Soldier_14 joined the game
+[08:55:25] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Soldier_14 pos=0.0,0.0,0.0 items=0 file=no
+[08:55:25] [Server thread/INFO] (Minecraft) UFQ_Soldier_14 has made the advancement [Suit Up]
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 41 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 162 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 81 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 81 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 162 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 243 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 162 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 81 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 324 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Successfully filled 2 block(s)
+[08:55:27] [Server thread/INFO] (Minecraft) Changed the block at -22, -60, 100
+[08:55:27] [Server thread/INFO] (Minecraft) Changed the block at -22, -59, 100
+[08:55:27] [Server thread/INFO] (Minecraft) Teleported UFQ_Soldier_14 to 0.500000, -60.000000, 100.500000
+[08:55:28] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2006ms or 40 ticks behind
+[08:55:31] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT nav t=0 at -2.5,-60.0,86.5 d=28.7 Yurmoqda move
+[08:55:42] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT nav t=200 at -22.5,-60.0,69.2 d=31.7 Yurmoqda move
+[08:55:49] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT nav arrived after 350 ticks; unit 14,soldier,-27.5,-60.0,98.8,idle,true,Kutmoqda,-,UFQ_Soldier_14
+[08:55:49] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT nav OK
+[08:55:49] [Server thread/INFO] (Minecraft) No entity was found
+[08:55:49] [Server thread/INFO] (Minecraft) Teleported Player0 to 40.500000, -60.000000, 104.500000
+[08:55:51] [Server thread/INFO] (Minecraft) No blocks were filled
+[08:55:51] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_14 items=5 file=yes:1015
+[08:55:52] [Server thread/INFO] (Minecraft) UFQ_Soldier_15[local] logged in with entity id 339 at (0.0, 0.0, 0.0)
+[08:55:52] [Server thread/INFO] (Minecraft) UFQ_Soldier_15 joined the game
+[08:55:52] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Soldier_15 pos=0.0,0.0,0.0 items=0 file=no
+[08:55:53] [Server thread/INFO] (Minecraft) UFQ_Soldier_15 has made the advancement [Suit Up]
+[08:55:54] [Server thread/INFO] (Minecraft) Gave 1 [Mace] to UFQ_Soldier_15
+[08:55:55] [Server thread/INFO] (Minecraft) The difficulty has been set to Easy
+[08:55:55] [Server thread/INFO] (Minecraft) Summoned new Zombie
+[08:55:55] [Server thread/INFO] (Minecraft) Teleported UFQ_Soldier_15 to 40.500000, -50.000000, 100.500000
+[08:55:56] [Server thread/INFO] (Minecraft) UFQ_Soldier_15 has made the advancement [Monster Hunter]
+[08:55:56] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT smash zombie dead after 20 ticks, smashes 0->1 hits=29
+[08:55:56] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT smash OK
+[08:55:56] [Server thread/INFO] (Minecraft) Killed 3 entities
+[08:55:56] [Server thread/INFO] (Minecraft) Teleported Player0 to 40.500000, -60.000000, 104.500000
+[08:55:57] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_15 items=6 file=yes:1086
+[08:55:58] [Server thread/INFO] (Minecraft) UFQ_Soldier_16[local] logged in with entity id 353 at (0.0, 0.0, 0.0)
+[08:55:58] [Server thread/INFO] (Minecraft) UFQ_Soldier_16 joined the game
+[08:55:58] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Soldier_16 pos=0.0,0.0,0.0 items=0 file=no
+[08:55:58] [Server thread/INFO] (Minecraft) UFQ_Soldier_16 has made the advancement [Suit Up]
+[08:56:00] [Server thread/INFO] (Minecraft) Gave 1 [Iron Axe] to UFQ_Soldier_16
+[08:56:00] [Server thread/INFO] (Minecraft) Gave 1 [Iron Spear] to UFQ_Soldier_16
+[08:56:00] [Server thread/INFO] (Minecraft) Gave 1 [Iron Sword] to UFQ_Soldier_16
+[08:56:00] [Server thread/INFO] (Minecraft) Teleported UFQ_Soldier_16 to 34.500000, -60.000000, 100.500000
+[08:56:01] [Server thread/INFO] (Minecraft) The difficulty did not change; it is already set to easy
+[08:56:01] [Server thread/INFO] (Minecraft) Summoned new Zombie
+[08:56:03] [Server thread/INFO] (Minecraft) UFQ_Soldier_16 has made the advancement [Monster Hunter]
+[08:56:04] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT weapons zombie dead after 50 ticks, hits 29->33
+[08:56:04] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT weapons OK
+[08:56:04] [Server thread/INFO] (Minecraft) Killed 2 entities
+[08:56:04] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Soldier_16 items=8 file=yes:1063
+[08:56:05] [Server thread/INFO] (Minecraft) Teleported Player0 to 40.500000, -60.000000, 104.500000
+[08:56:06] [Server thread/INFO] (Minecraft) No items were found on player Player0
+[08:56:06] [Server thread/INFO] (Minecraft) Gave 1 [Mace] to Player0
+[08:56:06] [Server thread/INFO] (Minecraft) Replaced a slot on Player0 with [Mace]
+[08:56:06] [Server thread/INFO] (Minecraft) Teleported Player0 to 40.500000, -48.000000, 100.700000
+[08:56:06] [Server thread/INFO] (Minecraft) The difficulty did not change; it is already set to easy
+[08:56:06] [Server thread/INFO] (Minecraft) Summoned new Zombie
+[08:56:07] [Render thread/INFO] (Minecraft) Loaded 112 advancements
+[08:56:07] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT macePvp smash after 10 ticks: hits=2 smashes=2 note=nishon yo'q
+[08:56:07] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT macePvp OK
+[08:56:07] [Server thread/INFO] (Minecraft) Killed 3 entities
+[08:56:07] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-COMBAT SUMMARY nav=ok | smash=ok | weapons=ok | macePvp=ok
+[08:56:09] [Server thread/INFO] (Minecraft) Removed every effect from Player0
+[08:56:09] [Server thread/INFO] (Minecraft) The difficulty has been set to Normal
+[08:56:09] [Server thread/INFO] (Minecraft) Player0 lost connection: Disconnected
+[08:56:09] [Server thread/INFO] (Minecraft) Player0 left the game
+[08:56:09] [Server thread/INFO] (Minecraft) Stopping singleplayer server as player logged out
+[08:56:09] [Server thread/INFO] (Minecraft) Stopping server
+[08:56:09] [Server thread/INFO] (Minecraft) Saving players
+[08:56:09] [Server thread/INFO] (Minecraft) Saving worlds
+[08:56:10] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[08:56:10] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[08:56:10] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[08:56:10] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (New World): All chunks are saved
+[08:56:10] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[08:56:10] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[08:56:10] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[08:56:10] [Render thread/ERROR] (Minecraft) ########## GL ERROR ##########
+[08:56:10] [Render thread/ERROR] (Minecraft) @ Render
+[08:56:10] [Render thread/ERROR] (Minecraft) 65547: X11: Standard cursor shape unavailable
+[08:56:10] [Render thread/INFO] (Minecraft) Stopping!
