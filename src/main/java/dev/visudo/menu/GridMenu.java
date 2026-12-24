@@ -49,6 +49,15 @@ final class GridMenu extends Panel {
         scroll = 0;
     }
 
+    private boolean hovered(double x, double y, double w, double h) {
+        return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    }
+
+    private static void pill(Gfx g, double x, double y, boolean on) {
+        g.round(x, y, 36, 20, 10, on ? 0xFFFFFFFF : 0xFF414057);
+        g.round(x + (on ? 18 : 2), y + 2, 16, 16, 8, on ? ON : 0xFFCDCDDC);
+    }
+
     @Override
     void paint(Gfx g, double w, double h) {
         boolean tiles = style.layout == Style.Layout.TILES;
@@ -62,8 +71,9 @@ final class GridMenu extends Panel {
             }
             topY = 62;
         } else {
-            g.round(8, 8, 162, h - 16, 14, BG);
-            g.text("visudo", 22, 30, 18, TEXT, true);
+            g.round(8, 8, 162, h - 16, 16, BG);
+            g.logo(20, 18, 24);
+            g.text("visudo", 52, 30, 18, TEXT, true);
             double step = Math.min(48, (h - 70) / Math.max(1, cats.size()));
             for (int i = 0; i < cats.size(); i++) {
                 int index = i;
@@ -72,8 +82,8 @@ final class GridMenu extends Panel {
             topY = 12;
         }
         double areaW = w - left - 12;
-        g.round(left, topY, areaW, 34, 10, BG);
-        g.text(query.isEmpty() ? "Qidirish" : query, left + 12, topY + 17, 14, query.isEmpty() ? DIM : TEXT, false);
+        g.round(left, topY, areaW, 34, 17, BG);
+        g.text(query.isEmpty() ? "Qidirish" : query, left + 16, topY + 17, 14, query.isEmpty() ? DIM : TEXT, false);
         double y0 = topY + 42, viewH = h - y0 - 58;
         if (open != null) {
             options(g, left, y0, areaW, viewH, h);
@@ -88,13 +98,19 @@ final class GridMenu extends Panel {
             double x = left + i % columns * (cw + 8), y = y0 + i / columns * (ch + 8) - scroll;
             if (y > y0 + viewH || y + ch < y0) continue;
             button(g, x, y, cw, ch, "", m.active() ? ON : CARD, m::toggle);
-            g.text(m.title(), x + 12, y + (tiles ? ch - 34 : 19), 14, TEXT, true);
-            g.text(m.active() ? "Yoqilgan" : "O'chiq", x + 12, y + (tiles ? ch - 14 : 39), 12, m.active() ? TEXT : DIM, false);
-            button(g, x + cw - 44, y + 6, 38, 38, "", BG, () -> {
+            if (hovered(x, y, cw, ch)) g.stroke(x, y, cw, ch, 10, 1.5, 0x66FFFFFF);
+            g.text(m.title(), x + 14, y + (tiles ? ch - 38 : 19), 14, TEXT, true);
+            if (tiles) {
+                pill(g, x + 14, y + ch - 27, m.active());
+            } else {
+                g.text(m.active() ? "Yoqilgan" : "O'chiq", x + 14, y + 39, 12, m.active() ? TEXT : DIM, false);
+                pill(g, x + cw - 90, y + 18, m.active());
+            }
+            button(g, x + cw - 44, y + 9, 38, 38, "", BG, () -> {
                 open = m;
                 scroll = 0;
             });
-            g.icon(Icons.SLIDERS, x + cw - 34, y + 16, 18, TEXT);
+            g.icon(Icons.SLIDERS, x + cw - 34, y + 19, 18, TEXT);
         }
         endList(g, h);
     }
@@ -118,7 +134,8 @@ final class GridMenu extends Panel {
             g.text(o.title(), x + 12, y + 20, 14, TEXT, false);
             double right = x + w - 8;
             if (o.kind() == Model.Kind.BOOL) {
-                button(g, right - 110, y + 4, 110, 32, o.bool() ? "Yoqilgan" : "O'chiq", o.bool() ? ON : BG, o::flip);
+                button(g, right - 56, y + 4, 56, 32, "", o.bool() ? ON : BG, o::flip);
+                pill(g, right - 46, y + 10, o.bool());
             } else if (o.kind() == Model.Kind.CHOICE) {
                 button(g, right - 170, y + 4, 170, 32, o.value(), BG, () -> o.cycle(1));
             } else if (o.kind() == Model.Kind.NUMBER) {

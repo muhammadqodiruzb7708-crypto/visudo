@@ -3,8 +3,10 @@ package dev.visudo.client.gui;
 import dev.visudo.core.Modules;
 import dev.visudo.menu.CanvasGfx;
 import dev.visudo.menu.ClientModel;
+import dev.visudo.menu.FrameCache;
 import dev.visudo.menu.MenuCore;
 import dev.visudo.menu.MenuShell;
+import dev.visudo.menu.Motion;
 import dev.visudo.menu.Style;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
@@ -80,20 +82,39 @@ public final class MenuScreen extends Screen {
         core.mouseMoved(toDesign(mouseX), toDesign(mouseY));
         long t0 = System.nanoTime();
         MenuCanvas canvas = MenuCanvas.get();
-        canvas.canvas.begin(devW, devH);
         CanvasGfx gfx = new CanvasGfx(canvas.canvas, SmoothText.get(), canvas.logoSource, unit);
-        core.draw(gfx, devW / unit, devH / unit, System.currentTimeMillis());
-        gfx.flush();
+        FrameCache frame = new FrameCache(gfx);
+        core.draw(frame, devW / unit, devH / unit, System.currentTimeMillis());
+        long key = frame.key() * 31 + devW * 65_537L + devH;
+        boolean changed = key != canvas.key;
+        if (changed) {
+            canvas.canvas.begin(devW, devH);
+            frame.replay(gfx);
+            gfx.flush();
+            canvas.key = key;
+            canvas.scrimTop = gfx.scrimTop();
+            canvas.scrimBottom = gfx.scrimBottom();
+        }
         long t1 = System.nanoTime();
+        if (changed) canvas.upload();
+        Motion motion = core.motion();
         Backdrop.draw(graphics, folder.resolve("backgrounds"), style.background, width, height);
         graphics.pose().pushMatrix();
         graphics.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
-        canvas.present(graphics, devW, devH, gfx.scrimTop(), gfx.scrimBottom());
+        graphics.fillGradient(0, 0, devW, devH, fade(canvas.scrimTop, motion.alpha()), fade(canvas.scrimBottom, motion.alpha()));
+        float s = (float) motion.scale();
+        graphics.pose().translate((float) (devW * (motion.dx() + (1 - s) / 2)), (float) (devH * (motion.dy() + (1 - s) / 2)));
+        graphics.pose().scale(s, s);
+        canvas.present(graphics, motion.alpha());
         graphics.pose().popMatrix();
         composeNs += t1 - t0;
         presentNs += System.nanoTime() - t1;
         frames++;
         lastDirty = canvas.canvas.dirty();
+    }
+
+    private static int fade(int argb, double alpha) {
+        return ((int) ((argb >>> 24) * alpha) << 24) | (argb & 0xFFFFFF);
     }
 
     @Override

@@ -17,7 +17,7 @@ import org.lwjgl.system.MemoryUtil;
 
 /**
  * Holds the pixel canvas the menu is composed into and shows it in the game as one texture, drawn 1:1 in device
- * pixels. Because the whole menu is a single picture, the game's own draw ordering and rounding cannot affect it.
+ * pixels. The texture is only written again when the picture changed.
  */
 final class MenuCanvas {
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("visudo", "dyn/menu");
@@ -25,6 +25,9 @@ final class MenuCanvas {
     private static MenuCanvas instance;
 
     final Canvas canvas = new Canvas();
+    /** Fingerprint and dim colours of the picture now in the texture. */
+    long key;
+    int scrimTop, scrimBottom;
     private DynamicTexture texture;
     private int texW, texH;
     private final Map<Integer, int[]> logos = new HashMap<>();
@@ -83,12 +86,8 @@ final class MenuCanvas {
         texH = nh;
     }
 
-    /**
-     * Draws the dim layer over the screen and then the menu picture. The pose must already be scaled so that one unit is
-     * one device pixel.
-     */
-    void present(GuiGraphics g, int devW, int devH, int scrimTop, int scrimBottom) {
-        g.fillGradient(0, 0, devW, devH, scrimTop, scrimBottom);
+    /** Copies what was just painted on the canvas into the texture. */
+    void upload() {
         int[] d = canvas.dirty();
         if (d == null) return;
         int rw = d[2] - d[0], rh = d[3] - d[1];
@@ -105,6 +104,17 @@ final class MenuCanvas {
             }
         }
         texture.upload();
-        g.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, d[0], d[1], 0f, 0f, rw, rh, rw, rh, texW, texH);
+    }
+
+    /**
+     * Draws the menu picture, faded to {@code alpha}. The pose must already be scaled so that one unit is one device
+     * pixel.
+     */
+    void present(GuiGraphics g, double alpha) {
+        int[] d = canvas.dirty();
+        if (d == null || texture == null) return;
+        int rw = d[2] - d[0], rh = d[3] - d[1];
+        int tint = ((int) Math.round(alpha * 255) << 24) | 0xFFFFFF;
+        g.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, d[0], d[1], 0f, 0f, rw, rh, rw, rh, texW, texH, tint);
     }
 }

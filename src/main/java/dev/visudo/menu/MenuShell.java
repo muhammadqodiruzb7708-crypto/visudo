@@ -2,16 +2,15 @@ package dev.visudo.menu;
 
 /** Shows the chosen layout or the menu settings, and passes the input on to it. */
 public final class MenuShell {
-    private static final double ANIM_MS = 240;
-
     private final Model model;
     private final Style style;
     private final MenuCore columns;
     private final GridMenu grid;
     private final StylePanel settings;
-    private boolean inSettings, restart = true;
+    private boolean inSettings, restart = true, primed;
     private long start;
     private double width, height;
+    private Motion motion = Motion.STILL;
 
     public MenuShell(Model model, MenuCore.State state, Style style) {
         this.model = model;
@@ -36,6 +35,11 @@ public final class MenuShell {
         return !inSettings && x >= width - 142 && x < width - 8 && y >= height - 46 && y < height - 8;
     }
 
+    /** How the picture of the last {@link #draw} should be placed. */
+    public Motion motion() {
+        return motion;
+    }
+
     public void draw(Gfx g, double w, double h, long timeMs) {
         width = w;
         height = h;
@@ -43,15 +47,22 @@ public final class MenuShell {
             start = timeMs;
             restart = false;
         }
-        Gfx themed = new ThemedGfx(g, style, w, h, (timeMs - start) / ANIM_MS);
+        motion = Motion.at(style.anim, timeMs - start);
+        Gfx themed = new ThemedGfx(g, style, w, h, 1);
         Panel p = panel();
-        if (p == null) columns.draw(themed, w, h, timeMs);
-        else p.draw(themed, w, h);
+        if (p == null) {
+            // the column menu's own opening animation repaints every frame: start it in the past so it is already over
+            if (!primed) columns.draw(new FrameCache(themed), w, h, timeMs - 10_000);
+            primed = true;
+            columns.draw(themed, w, h, timeMs);
+        } else {
+            p.draw(themed, w, h);
+        }
         if (inSettings) return;
         themed.layer(2);
-        themed.round(w - 142, h - 46, 134, 38, 12, Panel.ON);
-        themed.icon(Icons.SLIDERS, w - 132, h - 36, 18, Panel.TEXT);
-        themed.text("Sozlamalar", w - 108, h - 27, 13, Panel.TEXT, true);
+        themed.round(w - 142, h - 46, 134, 38, 19, Panel.ON);
+        themed.icon(Icons.SLIDERS, w - 130, h - 36, 18, Panel.TEXT);
+        themed.text("Sozlamalar", w - 106, h - 27, 13, Panel.TEXT, true);
     }
 
     public void mouseMoved(double x, double y) {
