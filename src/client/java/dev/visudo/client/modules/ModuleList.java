@@ -22,6 +22,24 @@ public final class ModuleList {
         add(new AutoRespawnModule());
         add(new AutoEatModule());
         add(new AutoToolModule());
+        add(new ToolSaverModule()); // after auto-tool: it has the last word on a worn tool
+        add(new AutoFishModule());
+        add(new AutoFarmModule());
+        add(new AutoBreedModule());
+        add(new LightOverlayModule());
+        add(new PhysicsTwinModule());
+        add(new JitterCompensatorModule());
+        add(new PortalRouterModule());
+        add(new AutoBuilderModule());
+        add(new CollapseMapModule());
+        add(new PearlEscapeModule());
+        add(new CrystalSolverModule());
+        add(new AutoTrapModule());
+        add(new ThreatMatrixModule());
+        add(new CombatAdvisorModule());
+        add(new NetJitterModule());
+        add(new SurvivalOracleModule());
+        add(new PixelArtModule());
         add(new WatermarkModule());
         add(new CoordinatesHudModule());
         add(new StatsHudModule());
@@ -56,14 +74,11 @@ public final class ModuleList {
         add(new AutoGappleModule());
         add(new ArmorAlertModule());
         add(new AutoDropModule());
-        add(new AutoFishModule());
         add(new AutoWaterModule());
         add(new AutoShearModule());
         add(new AutoMountModule());
-        add(new AutoBreedModule());
         add(new AutoTorchModule());
         add(new AutoPotionModule());
-        add(new AutoFarmModule());
         add(new AutoSmeltModule());
         add(new TargetInfoModule());
         add(new EffectAlertModule());
@@ -80,7 +95,6 @@ public final class ModuleList {
         add(new BoatFlyModule());
         add(new BoatBoostModule());
         add(new WaterWalkModule());
-        add(new LightOverlayModule());
         add(new InventoryHudModule());
         add(new ShulkerViewModule());
         add(new DayCounterModule());

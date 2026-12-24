@@ -8,6 +8,14 @@
 - `army` weapons (`Arsenal`): a mace while falling onto the enemy, an axe against a raised shield, otherwise the best of sword, spear, axe and mace. `/army give <item> [count]` hands an item to every unit.
 - 3D map: capsule outline around units, green footprint marks along the walking line of selected units, red attack lines to the nearest enemy.
 - Game test group 17: obstacle course (dirt wall, stream, stone ridge, door), mace smash, weapon choice and the `mace-pvp` module.
+- `auto-builder` walks to blocks out of reach (through `autopilot`). `pixel-art` gains `size` up to 256, `tile` and `part` for building large pictures in parts.
+- New module: `pixel-art` (core `art/PixelArt`, builds PNG images as concrete floor art through `auto-builder`). Unit tested; client game test `VisudoRoadmapPixel`.
+- New module: `survival-oracle` (core `survival/SurvivalOracle`, Monte Carlo advice only). Unit tested; client game test `VisudoRoadmapGameTest`.
+- New modules: `combat-advisor` (core `combat/CombatAdvice`, advice only) and `net-jitter` (core `net/Jitter`, measurement only). Unit tested; client game test `VisudoRoadmapGameTest`.
+- New modules: `crystal-solver` (core `combat/BlastGrid`, `combat/ChainPlanner`), `auto-trap` (core `combat/TrapPlan`), `threat-matrix` (core `combat/ThreatMatrix`). Unit tested; client game test `VisudoRoadmapGameTest`.
+- New modules: `auto-builder` (core `schem/`, `build/BuildPlanner`, `/visudo build`), `collapse-map` (core `physics/Collapse`), `pearl-escape` (core `physics/Ballistics`). All unit tested; client game test `VisudoRoadmapGameTest`.
+- New modules: `physics-twin` (core `sim/PhysicsTwin`), `tps-sync` (core `TickRate`, a mixin on the time packet), `portal-router` (core `route/`, `/visudo route`). Unit tests for them use JUnit 5 (older tests run on the vintage engine); client game test `VisudoRoadmapGameTest`.
+- New modules: `auto-fish`, `auto-farm`, `auto-breed`, `light-overlay`, `tool-saver`. Core: `FishingPlan`, `Cooldowns`, `SpawnRisk`, `ToolWear` (unit tested); its own client game test (`VisudoLifeGameTest`).
 - New modules: `coordinates`, `esp`, `nametags`, `waypoints` (+ `/visudo waypoint`), `ore-finder`, `nuker`, `vein-miner`, `stats`, `keystrokes`, `auto-armor`, `auto-replenish`, `inventory-sort`, `chat-macros` (+ `/visudo macro`), `profiler` (+ `/visudo profile`), `fps-boost`, `tracers`, `freecam`, `autopilot` (+ `/visudo goto`, `/visudo stop`).
 - New `Combat` group. Modules: `kill-aura`, `surround`, `scaffold`, `crystal-aura`. Core: `Targeting`, `Weapons`, `Placement`, `Blast` (explosion damage), `CrystalPlan` (unit tested).
 - `elytra-fly` (control or plain mode, auto take-off, crash guard, auto firework). Core: `ElytraPhysics` (the game's glide rules, solvable backwards), `ElytraControl`, `V3` (unit tested).

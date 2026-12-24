@@ -1,11 +1,23 @@
 package dev.visudo.client.gui;
 
 import dev.visudo.client.modules.CardModule;
+import dev.visudo.client.modules.AutoBuilderModule;
+import dev.visudo.client.modules.CollapseMapModule;
+import dev.visudo.client.modules.CombatAdvisorModule;
+import dev.visudo.client.modules.NetJitterModule;
+import dev.visudo.client.modules.SurvivalOracleModule;
+import dev.visudo.client.modules.CrystalSolverModule;
+import dev.visudo.client.modules.ThreatMatrixModule;
 import dev.visudo.client.modules.CoordinatesHudModule;
 import dev.visudo.client.modules.EspModule;
 import dev.visudo.client.modules.NametagsModule;
 import dev.visudo.client.modules.KeystrokesModule;
+import dev.visudo.client.modules.JitterCompensatorModule;
+import dev.visudo.client.modules.LightOverlayModule;
+import dev.visudo.client.modules.PhysicsTwinModule;
+import dev.visudo.client.modules.PortalRouterModule;
 import dev.visudo.client.modules.OreFinderModule;
+import dev.visudo.client.modules.PearlEscapeModule;
 import dev.visudo.client.modules.ProfilerModule;
 import dev.visudo.client.modules.StatsHudModule;
 import dev.visudo.client.modules.TracersModule;
@@ -39,6 +51,16 @@ public final class Hud {
     private static final HudSurface NOTICES = new HudSurface("notices");
     private static final String[] CARD_NAMES = {"inventory-hud", "shulker-view", "day-counter"};
     private static final HudSurface[] CARDS = {new HudSurface("inventory"), new HudSurface("shulker"), new HudSurface("day")};
+    private static final HudSurface TWIN = new HudSurface("twin");
+    private static final HudSurface TPS = new HudSurface("tps");
+    private static final HudSurface ROUTE = new HudSurface("route");
+    private static final HudSurface BUILD = new HudSurface("build");
+    private static final HudSurface COLLAPSE = new HudSurface("collapse");
+    private static final HudSurface SOLVER = new HudSurface("solver");
+    private static final HudSurface THREAT = new HudSurface("threat");
+    private static final HudSurface ADVISOR = new HudSurface("advisor");
+    private static final HudSurface NET = new HudSurface("net");
+    private static final HudSurface SURVIVAL = new HudSurface("survival");
     private static long fpsWindowStart;
     private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
@@ -76,6 +98,18 @@ public final class Hud {
         EspModule esp = firstPerson ? on("esp", EspModule.class) : null;
         NametagsModule tags = firstPerson ? on("nametags", NametagsModule.class) : null;
         XrayModule xray = firstPerson ? on("xray", XrayModule.class) : null;
+        LightOverlayModule light = firstPerson ? on("light-overlay", LightOverlayModule.class) : null;
+        PhysicsTwinModule twin = on("physics-twin", PhysicsTwinModule.class);
+        JitterCompensatorModule jitter = on("tps-sync", JitterCompensatorModule.class);
+        PortalRouterModule router = on("portal-router", PortalRouterModule.class);
+        AutoBuilderModule builder = on("auto-builder", AutoBuilderModule.class);
+        CollapseMapModule collapse = on("collapse-map", CollapseMapModule.class);
+        PearlEscapeModule pearl = on("pearl-escape", PearlEscapeModule.class);
+        CrystalSolverModule solver = on("crystal-solver", CrystalSolverModule.class);
+        ThreatMatrixModule threat = on("threat-matrix", ThreatMatrixModule.class);
+        CombatAdvisorModule advisor = on("combat-advisor", CombatAdvisorModule.class);
+        NetJitterModule net = on("net-jitter", NetJitterModule.class);
+        SurvivalOracleModule survival = on("survival-oracle", SurvivalOracleModule.class);
         long nowNs = System.nanoTime();
         fpsFrames++;
         if (nowNs - fpsWindowStart >= 500_000_000L) {
@@ -86,7 +120,9 @@ public final class Hud {
         List<Notices.Line> notices = Notices.visible(30);
         boolean anyCard = false;
         for (String name : CARD_NAMES) anyCard |= on(name, Module.class) != null;
-        if (!anyCard && notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null && xray == null) return;
+        if (!anyCard && notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null && xray == null && light == null
+            && twin == null && jitter == null && router == null
+            && builder == null && collapse == null && pearl == null && solver == null && threat == null && advisor == null && net == null && survival == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -102,6 +138,26 @@ public final class Hud {
 
         g.pose().pushMatrix();
         g.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
+        if (twin != null && twin.showLine() && firstPerson) Overlay.path(g, mc, p, partial, devW, devH, unit, twin.path(), twin.length(), twin.landingAt(), twin.damage());
+        if (collapse != null && collapse.showMark() && firstPerson && collapse.weakest() != null) Overlay.block(g, mc, p, partial, devW, devH, unit, collapse.weakest(), 0xF0FF4D4D);
+        if (pearl != null && pearl.aim() != null && firstPerson) Overlay.path(g, mc, p, partial, devW, devH, unit, pearl.flight().path(), pearl.flight().length(), pearl.flight().length(), pearl.aim().top() ? 0 : 1);
+        if (solver != null && solver.showMark() && firstPerson) {
+            var planned = solver.plan().steps();
+            int[] colors = {0xF06BE08A, 0xF0FFD23F, 0xF0FF4D4D};
+            // oxirgi qadam avval chiziladi: bir blok ikki marta ishlatilsa birinchi qadam rangi ustda qoladi
+            for (int i = planned.size() - 1; i >= 0; i--) {
+                var b = planned.get(i).base();
+                Overlay.block(g, mc, p, partial, devW, devH, unit, new net.minecraft.core.BlockPos(b.x(), b.y(), b.z()), colors[i]);
+            }
+        }
+        if (threat != null && firstPerson) {
+            if (threat.length() > 0) Overlay.path(g, mc, p, partial, devW, devH, unit, threat.path(), threat.length(), threat.length(), 0);
+            if (threat.top() != null) {
+                Overlay.block(g, mc, p, partial, devW, devH, unit, threat.top(), 0xF0FF4D4D);
+                Overlay.block(g, mc, p, partial, devW, devH, unit, threat.top().above(), 0xF0FF4D4D);
+            }
+        }
+        if (light != null) Overlay.lights(g, mc, p, partial, devW, devH, unit, light.spots());
         if (tracers != null || esp != null || tags != null || xray != null) Overlay.render(g, mc, p, partial, devW, devH, unit, gs, esp, tags, tracers, xray);
         if (showBadge) {
             double[] size = HudCard.measureBadge(measure, "visudo");
@@ -128,6 +184,16 @@ public final class Hud {
                 if (!rows.isEmpty()) card(g, CARDS[i], measure, unit, devW, devH, margin, stacked, c.corner(), c.title(), rows);
             }
         }
+        if (twin != null && twin.showCard()) card(g, TWIN, measure, unit, devW, devH, margin, stacked, Corners.TOP_LEFT, "Bashorat", twin.rows());
+        if (jitter != null && jitter.showCard()) card(g, TPS, measure, unit, devW, devH, margin, stacked, Corners.TOP_RIGHT, "Server", jitter.rows());
+        if (router != null && router.showCard()) card(g, ROUTE, measure, unit, devW, devH, margin, stacked, Corners.TOP_LEFT, "Yo'l", router.rows());
+        if (builder != null && builder.showCard()) card(g, BUILD, measure, unit, devW, devH, margin, stacked, Corners.TOP_LEFT, "Qurilish", builder.rows(px, py, pz, yaw));
+        if (collapse != null && collapse.showCard()) card(g, COLLAPSE, measure, unit, devW, devH, margin, stacked, Corners.TOP_RIGHT, "Qulash", collapse.rows());
+        if (solver != null && solver.showCard()) card(g, SOLVER, measure, unit, devW, devH, margin, stacked, Corners.TOP_LEFT, "Zanjir", solver.rows());
+        if (advisor != null && advisor.showCard()) card(g, ADVISOR, measure, unit, devW, devH, margin, stacked, Corners.TOP_RIGHT, "Maslahat", advisor.rows());
+        if (survival != null && survival.showCard()) card(g, SURVIVAL, measure, unit, devW, devH, margin, stacked, Corners.TOP_LEFT, "Yashash", survival.rows());
+        if (net != null && net.showCard()) card(g, NET, measure, unit, devW, devH, margin, stacked, Corners.TOP_LEFT, "Tarmoq", net.rows());
+        if (threat != null && threat.showCard()) card(g, THREAT, measure, unit, devW, devH, margin, stacked, Corners.TOP_RIGHT, "Xavf", threat.rows(px, py, pz, yaw));
         if (keys != null) {
             int w = (int) Math.ceil(HudKeys.WIDTH * unit) + 1, h = (int) Math.ceil(HudKeys.HEIGHT * unit) + 1;
             int ci = Corners.index(keys.corner());

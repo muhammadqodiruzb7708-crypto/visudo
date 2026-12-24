@@ -3,3 +3,5 @@ accessWidener v2 named
 accessible method net/minecraft/world/entity/Entity setSharedFlag (IZ)V
 # An army bot is a player without a network connection: its fake connection needs a channel that reports "open".
 accessible field net/minecraft/network/Connection channel Lio/netty/channel/Channel;
+# auto-fish: the bobber knows when a fish bites.
+accessible field net/minecraft/world/entity/projectile/FishingHook biting Z

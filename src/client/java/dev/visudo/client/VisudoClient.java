@@ -99,7 +99,27 @@ public class VisudoClient implements ClientModInitializer {
         }
     }
 
+    /** Portals of the world the player is in; one file per world. */
+    private static volatile Path portalFile;
+
+    static void savePortals() {
+        Path f = portalFile;
+        if (f == null) return;
+        try {
+            dev.visudo.client.modules.PortalRouterModule.book().save(f);
+        } catch (IOException | RuntimeException e) {
+            Game.LOG.warn("Could not save the portals", e);
+        }
+    }
+
     private static void joinedWorld(Minecraft mc) {
+        dev.visudo.core.TickRate.shared().reset();
+        portalFile = FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("portals").resolve(worldKey(mc) + ".json");
+        try {
+            dev.visudo.client.modules.PortalRouterModule.book().load(portalFile);
+        } catch (IOException | RuntimeException e) {
+            Game.LOG.warn("Could not read the portals", e);
+        }
         Path f = FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("waypoints").resolve(worldKey(mc) + ".json");
         waypointFile = f;
         try {
@@ -112,6 +132,10 @@ public class VisudoClient implements ClientModInitializer {
 
     private static void leftWorld() {
         saveWaypoints();
+        savePortals();
+        portalFile = null;
+        dev.visudo.client.modules.PortalRouterModule.book().clear();
+        if (dev.visudo.core.Modules.get("portal-router") instanceof dev.visudo.client.modules.PortalRouterModule r) r.clearTarget();
         waypointFile = null;
         Waypoints.shared().clear();
     }
@@ -162,6 +186,7 @@ public class VisudoClient implements ClientModInitializer {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
             Identifier.fromNamespaceAndPath("visudo", "overlays"), Hud::render);
         dev.visudo.client.modules.WaypointsModule.onListChanged = VisudoClient::saveWaypoints;
+        dev.visudo.client.modules.PortalRouterModule.onBookChanged = VisudoClient::savePortals;
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> joinedWorld(client));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             leftWorld();

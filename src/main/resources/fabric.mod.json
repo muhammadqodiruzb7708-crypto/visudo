@@ -9,6 +9,7 @@
 	],
 	"license": "All-Rights-Reserved",
 	"icon": "assets/visudo/icon.png",
+	"mixins": [{ "config": "visudo.client.mixins.json", "environment": "client" }],
 	"accessWidener": "visudo.accesswidener",
 	"environment": "*",
 	"entrypoints": {

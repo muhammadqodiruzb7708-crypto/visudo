@@ -8,6 +8,8 @@
 		"fabric-client-gametest": [
 			"dev.visudo.test.SchematicGameTest",
 			"dev.visudo.test.ModuleGameTest",
+			"dev.visudo.test.VisudoLifeGameTest",
+			"dev.visudo.test.VisudoRoadmapGameTest",
 			"dev.visudo.test.VisudoClientGameTest"
 		]
 	}
