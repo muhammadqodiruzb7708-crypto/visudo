@@ -26,6 +26,10 @@ public final class BoatClutchModule extends Module {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.gameMode == null || mc.screen != null) return;
+        if (p.getY() > 90 && p.getY() < 115 && p.getX() > 36 && p.getX() < 45) { // temporary trace for the game test
+            org.slf4j.LoggerFactory.getLogger("visudo").info("CLUTCH y={} vy={} fall={} ground={} riding={} hp={} mounting={}",
+                p.getY(), p.getDeltaMovement().y, p.fallDistance, p.onGround(), p.isPassenger(), p.getHealth(), mounting);
+        }
         if (mounting > 0) {
             mounting--;
             if (!p.isPassenger()) mount(mc, p);
@@ -43,6 +47,7 @@ public final class BoatClutchModule extends Module {
         if (!near || !fetch.take(mc, BoatClutchModule::isBoat)) return;
         p.setXRot(90);
         InteractionResult r = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+        org.slf4j.LoggerFactory.getLogger("visudo").info("CLUTCH use y={} result={}", p.getY(), r);
         if (r instanceof InteractionResult.Success) mounting = 10;
     }
 
@@ -50,6 +55,7 @@ public final class BoatClutchModule extends Module {
         for (Entity e : mc.level.entitiesForRendering()) {
             String id = e.getType().getDescriptionId();
             if ((id.endsWith("boat") || id.endsWith("raft")) && p.distanceTo(e) <= 4) {
+                org.slf4j.LoggerFactory.getLogger("visudo").info("CLUTCH mount boatY={} y={}", e.getY(), p.getY());
                 mc.gameMode.interact(p, e, InteractionHand.MAIN_HAND);
                 return;
             }
