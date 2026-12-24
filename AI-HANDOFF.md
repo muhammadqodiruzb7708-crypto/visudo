@@ -34,6 +34,16 @@ success. Merge THIS branch for the route work; `claude/route-commands` is the ol
 - `/visudo route mark|clear|play [short]|spiral <rings>|wander <radius>|mob <type>|bed`.
 - Backlog items covered: 54, 55, 64, 65, 106, 107, 108.
 - Not tried in a real game. The owner wants new code comments in Uzbek.
+### Claude (chat), branch `ai/fun-modules`
+
+Added at the owner's request: `particle-aura`, `hit-effects`, `treasure-hunt`, `build-challenge`, `speedrun-timer`,
+then `auto-hit`, `auto-shield`, `auto-face`, `auto-totem-hotbar`, `arrow-dodge`. `auto-hit`, `auto-face` and
+`arrow-dodge` act on mobs only, on purpose: keep it that way (no automatic combat against players).
+
+No draft PR: the owner could not submit the PR form. Not merged into main. None of these was tried in a game.
+`main` has moved on since this branch started, so expect to merge `ModuleList.java` by keeping every line.
+`ai/merge-new-modules` exists (a copy of `claude/new-modules`), but the merge was not started; the owner postponed it,
+so the task is free.
 
 ### Claude, branch `claude/notices-autopilot-fixes` (second round)
 
