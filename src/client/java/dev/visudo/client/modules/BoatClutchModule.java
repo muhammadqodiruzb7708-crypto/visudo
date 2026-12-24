@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * During a fall, looks down, puts a boat (from anywhere in the inventory) on the ground and gets in, which takes the
@@ -30,6 +31,7 @@ public final class BoatClutchModule extends Module {
             mounting--;
             if (!p.isPassenger()) mount(mc, p);
             if (p.isPassenger()) mounting = 0;
+            else hold(p);
             return;
         }
         if (p.onGround() || p.isPassenger() || p.getAbilities().flying || p.isFallFlying() || p.fallDistance < 4) {
@@ -43,7 +45,16 @@ public final class BoatClutchModule extends Module {
         if (!near || !fetch.take(mc, BoatClutchModule::isBoat)) return;
         p.setXRot(90);
         InteractionResult r = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
-        if (r instanceof InteractionResult.Success) mounting = 10;
+        if (r instanceof InteractionResult.Success) {
+            mounting = 10;
+            hold(p);
+        }
+    }
+
+    /** The new boat shows up a tick or two later: without this the player hits it first and takes the damage. */
+    private static void hold(LocalPlayer p) {
+        Vec3 v = p.getDeltaMovement();
+        p.setDeltaMovement(v.x, 0, v.z);
     }
 
     private static void mount(Minecraft mc, LocalPlayer p) {
