@@ -74,6 +74,24 @@ public final class ModuleList {
         add(new TrajectoryModule());
         add(new BoatSpeedModule());
         add(new ChestFinderModule());
+        add(new ToolSaverModule());
+        add(new HealthAlertModule());
+        add(new LightAlertModule());
+        add(new BoatFlyModule());
+        add(new BoatBoostModule());
+        add(new WaterWalkModule());
+        add(new LightOverlayModule());
+        add(new InventoryHudModule());
+        add(new ShulkerViewModule());
+        add(new DayCounterModule());
+        add(new AutoLadderModule());
+        add(new BoatClutchModule());
+        add(new SpiderModule());
+        add(new HorseFlyModule());
+        add(new BreadcrumbsModule());
+        add(new AutoDoorModule());
+        add(new DeathCoordsModule());
+        add(new ToggleSneakModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
