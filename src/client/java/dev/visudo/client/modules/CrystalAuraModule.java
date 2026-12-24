@@ -117,7 +117,7 @@ public final class CrystalAuraModule extends Module {
     }
 
     /** Total protection factor of the four armor pieces (protection counts 1 per level, blast protection 2), at most 20. */
-    private static double epf(ClientLevel level, LivingEntity e) {
+    static double epf(ClientLevel level, LivingEntity e) {
         try {
             var lookup = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
             Holder<Enchantment> prot = lookup.getOrThrow(Enchantments.PROTECTION);

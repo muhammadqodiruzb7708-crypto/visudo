@@ -6,6 +6,8 @@
 	"environment": "client",
 	"entrypoints": {
 		"fabric-client-gametest": [
+			"dev.visudo.test.VisudoLifeGameTest",
+			"dev.visudo.test.VisudoRoadmapGameTest",
 			"dev.visudo.test.VisudoClientGameTest"
 		]
 	}

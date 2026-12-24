@@ -27,6 +27,8 @@ final class Commands {
             .then(GotoCommands.node())
             .then(GotoCommands.stopNode())
             .then(NotebotCommands.node())
+            .then(RouteCommands.node())
+            .then(BuildCommands.node())
             .then(ArmyCommands.node())
             .then(ClientCommandManager.literal("profile").executes(c -> {
                 for (String line : dev.visudo.client.modules.ProfilerModule.report()) reply(c.getSource(), line);

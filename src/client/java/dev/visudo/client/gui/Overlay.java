@@ -1,9 +1,11 @@
 package dev.visudo.client.gui;
 
 import dev.visudo.client.modules.EspModule;
+import dev.visudo.client.modules.LightOverlayModule;
 import dev.visudo.client.modules.NametagsModule;
 import dev.visudo.client.modules.TracersModule;
 import dev.visudo.core.Projection;
+import dev.visudo.core.SpawnRisk;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -52,6 +54,86 @@ final class Overlay {
         if (tracers != null) tracers(g, tracers, seen, eye, yaw, pitch, fov, devW, devH, unit);
         if (esp != null) esp(g, esp, seen, yaw, pitch, fov, devW, devH, unit);
         if (tags != null) tags(g, mc, tags, seen, yaw, pitch, fov, devW, devH, gs);
+    }
+
+    // --- predicted path ----------------------------------------------------------------------------------------------
+
+    /** The predicted path of the feet as a line, with a mark where the fall ends (red when it will hurt). */
+    static void path(GuiGraphics g, Minecraft mc, LocalPlayer p, float partial, int devW, int devH, double unit,
+                     double[] xyz, int length, int landingAt, int damage) {
+        Entity cam = mc.getCameraEntity() == null ? p : mc.getCameraEntity();
+        Vec3 eye = cam.getEyePosition(partial);
+        double yaw = cam.getViewYRot(partial), pitch = cam.getViewXRot(partial);
+        double fov = Fov.vertical(mc, p);
+        int thick = Math.max(2, (int) Math.round(2 * unit));
+        Projection.Point last = null;
+        for (int i = 0; i < length; i++) {
+            Projection.Point at = Projection.project(xyz[i * 3] - eye.x, xyz[i * 3 + 1] + 0.05 - eye.y, xyz[i * 3 + 2] - eye.z,
+                yaw, pitch, fov, devW, devH, 0);
+            if (last != null && last.onScreen() && at.onScreen()) {
+                double dx = at.x() - last.x(), dy = at.y() - last.y(), len = Math.sqrt(dx * dx + dy * dy);
+                if (len > 0.5) segment(g, last.x(), last.y(), Math.atan2(dy, dx), len + 1, thick, 0xE04FD1FF);
+            }
+            if (i == landingAt - 1 && at.onScreen()) {
+                int r = (int) Math.round(5 * unit), x = (int) Math.round(at.x()), y = (int) Math.round(at.y());
+                g.fill(x - r - 1, y - r - 1, x + r + 1, y + r + 1, 0xAA000000);
+                g.fill(x - r, y - r, x + r, y + r, damage > 0 ? 0xFFFF5C5C : 0xFF6BE08A);
+            }
+            last = at;
+        }
+    }
+
+    // --- one block ---------------------------------------------------------------------------------------------------
+
+    /** The twelve edges of one block; an edge with an end off the screen is left out. */
+    static void block(GuiGraphics g, Minecraft mc, LocalPlayer p, float partial, int devW, int devH, double unit,
+                      net.minecraft.core.BlockPos pos, int color) {
+        Entity cam = mc.getCameraEntity() == null ? p : mc.getCameraEntity();
+        Vec3 eye = cam.getEyePosition(partial);
+        double yaw = cam.getViewYRot(partial), pitch = cam.getViewXRot(partial);
+        double fov = Fov.vertical(mc, p);
+        int thick = Math.max(2, (int) Math.round(2 * unit));
+        Projection.Point[] at = new Projection.Point[8];
+        for (int i = 0; i < 8; i++) {
+            at[i] = Projection.project(pos.getX() + (i & 1) - eye.x, pos.getY() + (i >> 1 & 1) - eye.y, pos.getZ() + (i >> 2 & 1) - eye.z,
+                yaw, pitch, fov, devW, devH, 0);
+        }
+        for (int i = 0; i < 8; i++) {
+            for (int bit = 1; bit < 8; bit <<= 1) {
+                int j = i | bit;
+                if (j == i || !at[i].onScreen() || !at[j].onScreen()) continue;
+                double dx = at[j].x() - at[i].x(), dy = at[j].y() - at[i].y();
+                segment(g, at[i].x(), at[i].y(), Math.atan2(dy, dx), Math.sqrt(dx * dx + dy * dy), thick, color);
+            }
+        }
+    }
+
+    // --- light overlay -----------------------------------------------------------------------------------------------
+
+    /** A cross lying on the ground of every marked spot. A spot that is not wholly on the screen is left out. */
+    static void lights(GuiGraphics g, Minecraft mc, LocalPlayer p, float partial, int devW, int devH, double unit,
+                       List<LightOverlayModule.Spot> spots) {
+        Entity cam = mc.getCameraEntity() == null ? p : mc.getCameraEntity();
+        Vec3 eye = cam.getEyePosition(partial);
+        double yaw = cam.getViewYRot(partial), pitch = cam.getViewXRot(partial);
+        double fov = Fov.vertical(mc, p);
+        int thick = Math.max(1, (int) Math.round(1.5 * unit));
+        double[][] corner = {{0.2, 0.2}, {0.8, 0.8}, {0.8, 0.2}, {0.2, 0.8}};
+        Projection.Point[] at = new Projection.Point[4];
+        for (LightOverlayModule.Spot s : spots) {
+            boolean whole = true;
+            for (int i = 0; i < 4 && whole; i++) {
+                at[i] = Projection.project(s.pos().getX() + corner[i][0] - eye.x, s.pos().getY() + 0.02 - eye.y,
+                    s.pos().getZ() + corner[i][1] - eye.z, yaw, pitch, fov, devW, devH, 0);
+                whole = at[i].onScreen();
+            }
+            if (!whole) continue;
+            int color = s.risk() == SpawnRisk.ALWAYS ? 0xF0FF4D4D : 0xF0FFD23F;
+            for (int i = 0; i < 4; i += 2) {
+                double dx = at[i + 1].x() - at[i].x(), dy = at[i + 1].y() - at[i].y();
+                segment(g, at[i].x(), at[i].y(), Math.atan2(dy, dx), Math.sqrt(dx * dx + dy * dy), thick, color);
+            }
+        }
     }
 
     // --- esp ---------------------------------------------------------------------------------------------------------

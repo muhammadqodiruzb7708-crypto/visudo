@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "dev.visudo.client.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["TimePacketMixin"],
+	"injectors": { "defaultRequire": 1 }
+}
