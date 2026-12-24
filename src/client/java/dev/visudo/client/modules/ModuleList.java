@@ -99,6 +99,7 @@ public final class ModuleList {
         add(new MeasureModule());
         add(new AntiAfkModule());
         add(new LandingPreviewModule());
+        add(new SchematicBuilderModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
