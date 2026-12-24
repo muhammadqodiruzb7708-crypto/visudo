@@ -37,7 +37,7 @@ public final class PortalRouterModule extends Module {
     private int sincePortal;
 
     public PortalRouterModule() {
-        super("portal-router", "Portallarni eslab, Nether orqali eng tez yo'lni hisoblaydi (/visudo route x z).", Category.WORLD);
+        super("portal-router", "Portallarni eslab, Nether orqali eng tez yo'lni hisoblaydi (/visudo portal x z).", Category.WORLD);
     }
 
     public static PortalBook book() {
