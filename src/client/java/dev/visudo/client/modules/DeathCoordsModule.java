@@ -5,7 +5,6 @@ import dev.visudo.core.Module;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 
 /** Writes where you died into your own chat, so that you can go back for your things. Nothing is sent to others. */
 public final class DeathCoordsModule extends Module {
@@ -25,7 +24,7 @@ public final class DeathCoordsModule extends Module {
             told = true;
             BlockPos at = p.blockPosition();
             String where = at.getX() + " " + at.getY() + " " + at.getZ();
-            p.displayClientMessage(Component.literal("O'lgan joyingiz: " + where), false);
+            dev.visudo.client.Chat.info("O'lgan joyingiz: " + where);
         }
     }
 }

@@ -28,7 +28,7 @@ public final class DeathPointModule extends Module {
             if (!dead) {
                 point = p.blockPosition();
                 dimension = here;
-                p.displayClientMessage(Component.literal("O'lim joyi: " + point.getX() + " " + point.getY() + " " + point.getZ()), false);
+                dev.visudo.client.Chat.info("O'lim joyi: " + point.getX() + " " + point.getY() + " " + point.getZ());
             }
             dead = true;
             return;
