@@ -17,8 +17,13 @@ final class Fade implements Gfx {
     }
 
     @Override
-    public void scrim(double w, double h, int top, int bottom) {
-        g.scrim(w, h, top, bottom);
+    public void scrim(double w, double h, int[] stops) {
+        g.scrim(w, h, stops);
+    }
+
+    @Override
+    public void shadow(double x, double y, double w, double h, double r, double spread, int argb) {
+        g.shadow(x, y + dy, w, h, r, spread, a(argb));
     }
 
     @Override
@@ -39,6 +44,13 @@ final class Fade implements Gfx {
     @Override
     public void gradient(double x, double y, double w, double h, double r, int top, int bottom) {
         g.gradient(x, y + dy, w, h, r, a(top), a(bottom));
+    }
+
+    @Override
+    public void gradient(double x, double y, double w, double h, double r, int[] stops) {
+        int[] s = new int[stops.length];
+        for (int i = 0; i < s.length; i++) s[i] = a(stops[i]);
+        g.gradient(x, y + dy, w, h, r, s);
     }
 
     @Override
