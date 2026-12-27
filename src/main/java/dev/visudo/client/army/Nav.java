@@ -15,8 +15,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -30,6 +28,9 @@ final class Nav {
     private static final int PLANS_PER_TICK = 3;
     private static long budgetTick = -1;
     private static int budgetUsed;
+    /** Yo'l qidirishga ketgan vaqt (ns). Har tickda shuncha "to'lanadi", qarz bor paytda yangi qidiruv kutadi: server qotmaydi. */
+    private static final long NANOS_PER_TICK = 4_000_000L;
+    private static long debt;
 
     private final Bot bot;
     private List<Pathfinder.Node> path = List.of();
@@ -39,10 +40,12 @@ final class Nav {
     private double gx, gy, gz;
     private boolean viaDig;
     private boolean forceDig;
+    /** Kovlab o'tish mumkin bo'lmagan kataklar (qurilayotgan bino); null - cheklov yo'q. */
+    java.util.function.Predicate<BlockPos> keep;
     private final Set<Long> banned = new HashSet<>();
     private int lastPlan = -100;
     private int watchTick;
-    private double watchX, watchZ;
+    private double watchX, watchY, watchZ;
     private int stalls;
     private int boost;
     private BlockPos digPos;
@@ -54,14 +57,28 @@ final class Nav {
 
     /** Path searches cost time on the server thread, so only a few are allowed in one tick, over all units. */
     static boolean reserve(ServerLevel lv) {
-        long t = lv.getServer().getTickCount();
-        if (t != budgetTick) {
-            budgetTick = t;
-            budgetUsed = 0;
-        }
-        if (budgetUsed >= PLANS_PER_TICK) return false;
+        roll(lv);
+        if (debt > 0 || budgetUsed >= PLANS_PER_TICK) return false;
         budgetUsed++;
         return true;
+    }
+
+    private static void roll(ServerLevel lv) {
+        long t = lv.getServer().getTickCount();
+        if (t == budgetTick) return;
+        debt = t < budgetTick ? 0 : Math.max(0, debt - NANOS_PER_TICK * (t - budgetTick));
+        budgetTick = t;
+        budgetUsed = 0;
+    }
+
+    /** Shu tickda yo'l qidirishga vaqt qolganmi (qidiruvni bo'lib-bo'lib bajaradiganlar uchun). */
+    static boolean solvent(ServerLevel lv) {
+        roll(lv);
+        return debt < NANOS_PER_TICK;
+    }
+
+    static void charge(long nanos) {
+        debt += nanos;
     }
 
     boolean isDone() {
@@ -96,20 +113,38 @@ final class Nav {
         return plan(!same);
     }
 
+    /** {@code from} da turgan bot (u yerda hali hech narsa bo'lmasa ham) kovlamasdan {@code to} ga yurib bora oladimi. */
+    boolean connects(ServerLevel lv, BlockPos from, BlockPos to) {
+        long t0 = System.nanoTime();
+        boolean ok = Pathfinder.find(new Terr(lv, false, Set.of(), keep), new Pathfinder.Node(from.getX(), from.getY(), from.getZ()),
+            to.getX(), to.getY(), to.getZ(), 3000).complete();
+        debt += System.nanoTime() - t0;
+        return ok;
+    }
+
     /** Plans again from here; {@code freshWatch} restarts the "is it getting anywhere" check. */
     private boolean plan(boolean freshWatch) {
+        long t0 = System.nanoTime();
+        try {
+            return search(freshWatch);
+        } finally {
+            debt += System.nanoTime() - t0;
+        }
+    }
+
+    private boolean search(boolean freshWatch) {
         ServerLevel lv = (ServerLevel) bot.level();
         lastPlan = bot.tickCount;
         Pathfinder.Node start = new Pathfinder.Node(bot.getBlockX(), (int) Math.floor(bot.getY() + 0.05), bot.getBlockZ());
         int ex = (int) Math.floor(gx), ez = (int) Math.floor(gz), ey = (int) Math.floor(gy + 0.05);
         double hd = Math.hypot(gx - bot.getX(), gz - bot.getZ());
         int nodes = (int) Math.min(5000, 2000 + hd * 75);
-        Terr t = new Terr(lv, false, banned);
+        Terr t = new Terr(lv, false, banned, keep);
         int goalY = Pathfinder.standable(t, ex, ey, ez) ? ey : Integer.MIN_VALUE;
         Pathfinder.Result r = Pathfinder.find(t, start, ex, goalY, ez, nodes);
         boolean dug = false;
         if (!r.complete() && (forceDig || hd <= 40)) {
-            Terr d = new Terr(lv, true, banned);
+            Terr d = new Terr(lv, true, banned, keep);
             int dy = Pathfinder.standable(d, ex, ey, ez) ? ey : Integer.MIN_VALUE;
             Pathfinder.Result r2 = Pathfinder.find(d, start, ex, dy, ez, nodes + 1500);
             if (r2.complete() && r2.path().size() > 1) {
@@ -143,6 +178,8 @@ final class Nav {
             Pathfinder.Node n = path.get(idx);
             double dh = Math.hypot(n.x() + 0.5 - bot.getX(), n.z() + 0.5 - bot.getZ());
             boolean last = idx == path.size() - 1;
+            // yuqoriga sakraganda avval qo'nadi: havoda keyingi nuqtaga burilsa, blokning chetidan o'tib yiqiladi
+            if (idx > 0 && n.y() > path.get(idx - 1).y() && !bot.onGround() && !bot.isInWater() && !bot.onClimbable()) break;
             if (dh < (last ? 0.3 : 0.5) && Math.abs(n.y() - bot.getY()) < 1.3) idx++;
             else break;
         }
@@ -162,7 +199,7 @@ final class Nav {
             BlockPos blocker = firstBlocker(lv, prev, n);
             if (blocker != null) {
                 BlockState bs = lv.getBlockState(blocker);
-                if (viaDig && breakable(lv, blocker, bs) && bot.getEyePosition().distanceToSqr(Vec3.atCenterOf(blocker)) < 5.5 * 5.5) {
+                if (viaDig && (keep == null || !keep.test(blocker)) && breakable(lv, blocker, bs) && bot.getEyePosition().distanceToSqr(Vec3.atCenterOf(blocker)) < 5.5 * 5.5) {
                     breakBlock(lv, blocker, bs);
                     watchTick = bot.tickCount;
                     watchX = bot.getX();
@@ -172,11 +209,17 @@ final class Nav {
                 if (bot.tickCount - lastPlan > 10 && reserve(lv)) plan(false);
                 return;
             }
-            openDoors(lv, n);
-            if (idx + 1 < path.size()) openDoors(lv, path.get(idx + 1));
+            Gate.open(bot, lv, n.x(), n.y(), n.z());
+            if (idx + 1 < path.size()) Gate.open(bot, lv, path.get(idx + 1).x(), path.get(idx + 1).y(), path.get(idx + 1).z());
+        }
+        if (!adjacent && idx > 0 && n.y() == prev.y() && Math.abs(n.x() - prev.x()) + Math.abs(n.z() - prev.z()) == 2) { // bir blokli jar: sakrab o'tadi
+            bot.sure = true;
+            if (Math.hypot(prev.x() + 0.5 - bot.getX(), prev.z() + 0.5 - bot.getZ()) > 0.3 && dev > 0.9) bot.hop = true;
         }
         boolean far = path.size() - idx > 6;
         bot.walkTo(n.x() + 0.5, n.z() + 0.5, n.y(), (float) Math.min(1.0, speed), far && speed > 1.1);
+        if (bot.onClimbable() && n.y() > bot.getY() + 0.1) bot.setJumping(true); // narvonda yuqoriga
+        else if (n.x() == prev.x() && n.z() == prev.z() && n.y() < prev.y()) bot.zza = Math.min(bot.zza, 0.2f); // narvondan pastga sirg'aladi
         if (boost > 0) {
             boost--;
             if (bot.onGround()) bot.setJumping(true);
@@ -187,7 +230,8 @@ final class Nav {
     /** Notices a bot that is not getting anywhere: first a jump and a new route, then a route that digs, then it gives up. */
     private void watch(ServerLevel lv) {
         if (bot.tickCount - watchTick < 30) return;
-        double moved = Math.hypot(bot.getX() - watchX, bot.getZ() - watchZ);
+        double moved = Math.hypot(bot.getX() - watchX, bot.getZ() - watchZ) + (bot.onClimbable() ? Math.abs(bot.getY() - watchY) : 0);
+        watchY = bot.getY();
         watchTick = bot.tickCount;
         watchX = bot.getX();
         watchZ = bot.getZ();
@@ -272,22 +316,11 @@ final class Nav {
         if (best != m.getInventory().getSelectedSlot()) m.getInventory().setSelectedSlot(best);
     }
 
-    private void openDoors(ServerLevel lv, Pathfinder.Node n) {
-        for (int dy = 0; dy <= 1; dy++) {
-            BlockPos p = new BlockPos(n.x(), n.y() + dy, n.z());
-            BlockState st = lv.getBlockState(p);
-            if (Terr.openable(st) && !st.getValue(BlockStateProperties.OPEN)) {
-                st.useWithoutItem(lv, bot, new BlockHitResult(Vec3.atCenterOf(p), Direction.UP, p, false));
-                bot.swing(InteractionHand.MAIN_HAND);
-            }
-        }
-    }
-
     // ---- the world as the pathfinder sees it ----
 
     /** The loaded world as the pathfinder sees it. One instance per planning run; looks are cached. */
     static final class Terr implements Pathfinder.Terrain {
-        private static final byte SOLID = 1, AVOID = 2, FLOOR = 4, WET = 8, DIG = 16;
+        private static final byte SOLID = 1, AVOID = 2, FLOOR = 4, WET = 8, DIG = 16, CLIMB = 32;
         private static final double DIG_COST = 3.0, WADE_COST = 1.2;
         private final ServerLevel level;
         private final boolean dig;
@@ -295,8 +328,10 @@ final class Nav {
         private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         private final Map<Long, Byte> cache = new HashMap<>();
         private final Set<Long> banned;
+        private final java.util.function.Predicate<BlockPos> keep;
 
-        Terr(ServerLevel level, boolean dig, Set<Long> banned) {
+        Terr(ServerLevel level, boolean dig, Set<Long> banned, java.util.function.Predicate<BlockPos> keep) {
+            this.keep = keep;
             this.level = level;
             this.dig = dig;
             this.banned = banned;
@@ -306,12 +341,8 @@ final class Nav {
         static boolean harmful(BlockState s) {
             return s.is(Blocks.FIRE) || s.is(Blocks.SOUL_FIRE) || s.is(Blocks.CACTUS) || s.is(Blocks.MAGMA_BLOCK)
                 || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.COBWEB) || s.is(Blocks.POWDER_SNOW) || s.is(Blocks.CAMPFIRE)
-                || s.is(Blocks.SOUL_CAMPFIRE) || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POINTED_DRIPSTONE);
-        }
-
-        /** Wooden doors and fence gates: the bot opens them by hand. */
-        static boolean openable(BlockState s) {
-            return s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.FENCE_GATES);
+                || s.is(Blocks.SOUL_CAMPFIRE) || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POINTED_DRIPSTONE)
+                || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY); // portallar zararsiz, lekin boshqa olamga olib ketadi
         }
 
         static double shapeTop(ServerLevel lv, BlockPos p, BlockState s) {
@@ -321,7 +352,7 @@ final class Nav {
 
         /** True when the cell stops a walking body: a collision more than a step (0.6) high that is not a door. */
         static boolean blocks(ServerLevel lv, BlockPos p, BlockState s) {
-            if (openable(s)) return false;
+            if (s.is(BlockTags.CLIMBABLE) || Gate.opens(lv, p, s)) return false;
             return shapeTop(lv, p, s) > 0.6;
         }
 
@@ -352,15 +383,16 @@ final class Nav {
                 boolean lava = s.getFluidState().is(FluidTags.LAVA);
                 boolean water = s.getFluidState().is(FluidTags.WATER);
                 double top = shapeTop(level, pos, s);
-                boolean solid = !openable(s) && top > 0.6;
+                boolean climb = s.is(BlockTags.CLIMBABLE), solid = !climb && top > 0.6 && !Gate.opens(level, pos, s);
                 boolean avoid = lava || harmful(s);
-                boolean floor = top > 0.05 && top <= 1.0001 && !avoid;
+                boolean floor = top > 0.05 && top <= 1.0001 && !avoid && !climb;
                 int f = 0;
                 if (avoid) f |= AVOID;
                 if (floor) f |= FLOOR;
                 if (water && !avoid) f |= WET;
+                if (climb && !avoid) f |= CLIMB;
                 if (solid) {
-                    if (dig && !avoid && breakable(level, pos.immutable(), s)) f |= DIG;
+                    if (dig && !avoid && (keep == null || !keep.test(pos.immutable())) && breakable(level, pos.immutable(), s)) f |= DIG;
                     else f |= SOLID;
                 }
                 v = (byte) f;
@@ -398,9 +430,26 @@ final class Nav {
             return (look(x, y, z) & WET) != 0;
         }
 
+        /** Chuqur suv ustida suzib o'tiladi. */
+        @Override
+        public boolean water(int x, int y, int z) {
+            return wet(x, y, z);
+        }
+
+        @Override
+        public boolean climbable(int x, int y, int z) {
+            return (look(x, y, z) & CLIMB) != 0;
+        }
+
         @Override
         public boolean diggable(int x, int y, int z) {
             return (look(x, y, z) & DIG) != 0;
+        }
+
+        @Override
+        public int doorAxis(int x, int y, int z) {
+            pos.set(x, y, z);
+            return y < minY || !level.hasChunkAt(pos) ? -1 : Gate.axis(level.getBlockState(pos));
         }
 
         @Override
