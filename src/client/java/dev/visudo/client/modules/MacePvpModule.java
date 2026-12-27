@@ -55,6 +55,10 @@ public final class MacePvpModule extends Module {
 
     public MacePvpModule() {
         super("mace-pvp", "Mace bilan tepadan tushib urish: oddiy, bolta + mace (qalqonga qarshi) va nayza + mace rejimlari.", Category.COMBAT);
+        group("Nishon", players, hostile, passive, range);
+        group("Zarba", dive, ground, rotate, turn);
+        showIf(() -> mode.get().equals(Mode.SPEAR.title), dive);
+        showIf(rotate::get, turn);
     }
 
     /** How many hits were made since the module was switched on. */

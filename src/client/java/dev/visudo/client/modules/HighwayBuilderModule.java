@@ -46,6 +46,8 @@ public final class HighwayBuilderModule extends Module {
 
     public HighwayBuilderModule() {
         super("highway-builder", "Qaragan tomonga to'g'ri yo'l quradi: pol, to'siq va bo'sh joy (qazib, qo'yib, yurib).", Category.WORLD);
+        group("Yo'l", direction, width, height, rails, length);
+        group("Ishlash", mine, walk, any, ahead, delay);
     }
 
     @Override
