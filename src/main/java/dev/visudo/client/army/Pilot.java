@@ -27,6 +27,13 @@ final class Pilot {
             case GUARD -> guard(u, m, lv, now);
             case FOLLOW -> follow(u, m, lv, owner, now);
             case PATROL -> patrol(u, m, lv, now);
+            case FISH -> Skills.fish(u, m, lv, now);
+            case SPEEDRUN -> Runner.tick(u, m, lv, now);
+            case SCOUT -> Surveyor.tick(u, m, lv, now);
+            case GEAR -> Skills.gear(u, m, lv, now);
+            case SPAR -> Skills.spar(u, m, owner);
+            case FARM -> Farmer.tick(u, m, lv, now);
+            case PROTECT -> Guardian.protect(u, m, lv, owner, now);
             default -> {
                 // MINE and BUILD are the worker's
             }
@@ -153,7 +160,13 @@ final class Pilot {
     private static void move(Unit u, Bot m, ServerLevel lv, long now) {
         u.label = OrderKind.MOVE.title;
         if (arrived(m, u.tx, u.ty, u.tz, ARRIVE)) {
+            Wings.fold(m);
             finishLeg(u, now);
+            return;
+        }
+        if (Wings.tick(m, lv, u.tx, u.ty, u.tz, Math.hypot(m.getX() - u.tx, m.getZ() - u.tz) > Wings.FAR, true)) {
+            u.label = "Uchmoqda";
+            u.stuck.reset();
             return;
         }
         navTo(u, m, lv, u.tx, u.ty, u.tz, now);
@@ -246,6 +259,10 @@ final class Pilot {
         }
         u.label = OrderKind.FOLLOW.title;
         double d = Math.hypot(m.getX() - owner.getX(), m.getZ() - owner.getZ());
+        if (d < 200 && Wings.tick(m, lv, owner.getX(), owner.getY(), owner.getZ(), d > 30 || owner.isFallFlying(), !owner.isFallFlying())) {
+            u.label = "Uchmoqda";
+            return;
+        }
         if (d > 64) {
             m.getNavigation().stop();
             m.warp(lv, owner.getX(), owner.getY(), owner.getZ());
