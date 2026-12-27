@@ -38,7 +38,7 @@ final class Units {
         for (LivingEntity e : lv.getEntitiesOfClass(LivingEntity.class, box, x -> isEnemy(x, u.role))) {
             if (e.distanceToSqr(cx, cy, cz) > r * r) continue;
             double d = e.distanceToSqr(m);
-            if (d < bd) {
+            if (d < bd && Sight.notices(m, e, 64)) { // devor ortidagi jim mobni bilmaydi
                 bd = d;
                 best = e;
             }
