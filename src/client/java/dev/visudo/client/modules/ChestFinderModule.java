@@ -1,6 +1,7 @@
 package dev.visudo.client.modules;
 
 import dev.visudo.core.Category;
+import dev.visudo.core.ChoiceSetting;
 import dev.visudo.core.Module;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,23 +15,26 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Remembers what was in each chest and barrel opened while enabled. Holding an item marks the nearest remembered
- * container that has it. Kept in memory only, and cleared when the world changes.
+ * Remembers what was in each chest and barrel opened while enabled, and marks the nearest remembered container
+ * that has the chosen item (or the item in hand). Kept in memory only, and cleared when the world changes.
  */
 public final class ChestFinderModule extends Module {
+    private final ChoiceSetting wanted = add(new ChoiceSetting("item", "Qidiriladigan buyum (hand = qo'ldagi).", "hand",
+        "hand", "diamond", "iron", "gold", "emerald", "netherite"));
     private final Map<BlockPos, Set<Item>> seen = new HashMap<>();
     private Level level;
     private BlockPos looking;
     private int wait;
 
     public ChestFinderModule() {
-        super("chest-finder", "Ochilgan sandiqlarni eslab, qo'ldagi buyum bor sandiqni belgilaydi.", Category.WORLD);
+        super("chest-finder", "Ochilgan sandiqlarni eslab, kerakli buyum bor sandiqni belgilaydi.", Category.WORLD);
     }
 
     @Override
@@ -59,14 +63,22 @@ public final class ChestFinderModule extends Module {
             var block = mc.level.getBlockState(hit.getBlockPos()).getBlock();
             if (block instanceof ChestBlock || block instanceof BarrelBlock) looking = hit.getBlockPos().immutable();
         }
-        ItemStack held = p.getMainHandItem();
-        if (held.isEmpty() || wait-- > 0) return;
+        if (wait-- > 0) return;
         wait = 10;
+        Item item = switch (wanted.get()) {
+            case "diamond" -> Items.DIAMOND;
+            case "iron" -> Items.IRON_INGOT;
+            case "gold" -> Items.GOLD_INGOT;
+            case "emerald" -> Items.EMERALD;
+            case "netherite" -> Items.NETHERITE_INGOT;
+            default -> p.getMainHandItem().getItem();
+        };
+        if (item == Items.AIR) return;
         BlockPos feet = p.blockPosition();
         BlockPos best = null;
         for (Map.Entry<BlockPos, Set<Item>> e : seen.entrySet()) {
             BlockPos pos = e.getKey();
-            if (e.getValue().contains(held.getItem()) && (best == null || pos.distSqr(feet) < best.distSqr(feet))) best = pos;
+            if (e.getValue().contains(item) && (best == null || pos.distSqr(feet) < best.distSqr(feet))) best = pos;
         }
         if (best == null) return;
         for (int i = 1; i <= 8; i++) {

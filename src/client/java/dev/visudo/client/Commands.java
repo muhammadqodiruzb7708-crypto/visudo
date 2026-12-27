@@ -9,7 +9,7 @@ import dev.visudo.core.Setting;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 
-/** /visudo list | menu | toggle <module> | set <module> <setting> <value> | info <module> | waypoint ... | macro ... | goto ... | stop | notebot ... | army ... | profile */
+/** /visudo list | menu | toggle <module> | set <module> <setting> <value> | info <module> | waypoint ... | macro ... | goto ... | route ... | stop | notebot ... | army ... | profile */
 final class Commands {
     private Commands() {
     }
@@ -25,6 +25,7 @@ final class Commands {
             .then(WaypointCommands.node())
             .then(MacroCommands.node())
             .then(GotoCommands.node())
+            .then(RouteCommands.node())
             .then(GotoCommands.stopNode())
             .then(NotebotCommands.node())
             .then(ArmyCommands.node())

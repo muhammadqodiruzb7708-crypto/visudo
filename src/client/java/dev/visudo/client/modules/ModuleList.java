@@ -74,6 +74,42 @@ public final class ModuleList {
         add(new TrajectoryModule());
         add(new BoatSpeedModule());
         add(new ChestFinderModule());
+        add(new ToolSaverModule());
+        add(new HealthAlertModule());
+        add(new LightAlertModule());
+        add(new BoatFlyModule());
+        add(new BoatBoostModule());
+        add(new WaterWalkModule());
+        add(new LightOverlayModule());
+        add(new InventoryHudModule());
+        add(new ShulkerViewModule());
+        add(new DayCounterModule());
+        add(new AutoLadderModule());
+        add(new BoatClutchModule());
+        add(new SpiderModule());
+        add(new HorseFlyModule());
+        add(new BreadcrumbsModule());
+        add(new AutoDoorModule());
+        add(new DeathCoordsModule());
+        add(new ToggleSneakModule());
+        add(new DeathPointModule());
+        add(new InventoryAlertModule());
+        add(new CreeperAlertModule());
+        add(new PortalCalcModule());
+        add(new MeasureModule());
+        add(new AntiAfkModule());
+        add(new LandingPreviewModule());
+        add(new SchematicBuilderModule());
+        add(new ParticleAuraModule());
+        add(new HitEffectsModule());
+        add(new TreasureHuntModule());
+        add(new BuildChallengeModule());
+        add(new SpeedrunTimerModule());
+        add(new MobHitModule());
+        add(new MobShieldModule());
+        add(new MobFaceModule());
+        add(new TotemHotbarModule());
+        add(new ArrowDodgeModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
