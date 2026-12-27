@@ -136,7 +136,7 @@ public final class Arsenal {
         }
         if (pick == null) return false;
         hold(m, pick);
-        if (ready >= 1.0) {
+        if (ready >= 1.0 && !rise(m)) {
             if (pick == Kind.AXE) {
                 m.axeAt = m.tickCount;
                 if (blocking) axeOnShield++;
@@ -144,6 +144,19 @@ public final class Arsenal {
             hit(m, t);
         }
         return true;
+    }
+
+    /** Kritik zarba: sakraydi va tushayotganda uradi. true - hali tushishni kutmoqda. */
+    private static boolean rise(Bot m) {
+        if (m.isInWater() || m.onClimbable()) return false;
+        if (m.onGround()) {
+            if (m.tickCount - m.leapAt < 14 || m.brink()) return false; // shipi past joyda sakrab bo'lmadi yoki jar yonida: oddiy uradi
+            m.leapAt = m.tickCount;
+            m.hop = true;
+            m.setSprinting(false);
+            return true;
+        }
+        return m.getDeltaMovement().y >= 0 && m.tickCount - m.leapAt < 12;
     }
 
     private static void hit(Bot m, LivingEntity t) {
