@@ -110,6 +110,13 @@ public final class ModuleList {
         add(new MobFaceModule());
         add(new TotemHotbarModule());
         add(new ArrowDodgeModule());
+        add(new BuildSaverModule());
+        add(new BlueprintModule());
+        add(new BodyguardModule());
+        add(new BodySwapModule());
+        add(new OfflineBotsModule());
+        add(new dev.visudo.menu.Design());
+        add(new SeedMapModule());
     }
 
     private static void add(dev.visudo.core.Module m) {

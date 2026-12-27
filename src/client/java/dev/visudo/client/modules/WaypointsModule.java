@@ -25,7 +25,7 @@ public final class WaypointsModule extends Module {
     private boolean wasDead;
 
     public WaypointsModule() {
-        super("waypoints", "Saqlangan joylarni kompasda ko'rsatadi (/visudo waypoint add nom).", Category.WORLD);
+        super("waypoints", "Saqlangan joylarni kompasda ko'rsatadi (joyni autopilot modulidagi tugma saqlaydi).", Category.WORLD);
     }
 
     public boolean showCompass() {

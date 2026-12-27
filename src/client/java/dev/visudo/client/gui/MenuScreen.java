@@ -26,6 +26,11 @@ public final class MenuScreen extends Screen {
         STATE.expand(moduleId);
     }
 
+    /** Test helper: the next menu opens on this page (null - the modules). */
+    public static void openForTest(String page) {
+        STATE.open(page);
+    }
+
     /** Test helper: true when the smooth font is loaded (otherwise the menu falls back to the game font). */
     public static boolean smoothFont() {
         return SmoothText.get() != null;
@@ -70,7 +75,9 @@ public final class MenuScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         Minecraft mc = Minecraft.getInstance();
         int devW = mc.getWindow().getWidth(), devH = mc.getWindow().getHeight();
-        unit = MenuCore.unitFor(devW, devH);
+        dev.visudo.menu.Design design = dev.visudo.menu.Design.get();
+        if (design != null) design.apply(System.currentTimeMillis());
+        unit = MenuCore.unitFor(devW, devH) * dev.visudo.menu.Theme.look().scale();
         double gs = guiScale();
         core.mouseMoved(toDesign(mouseX), toDesign(mouseY));
         long t0 = System.nanoTime();
@@ -82,7 +89,7 @@ public final class MenuScreen extends Screen {
         long t1 = System.nanoTime();
         graphics.pose().pushMatrix();
         graphics.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
-        canvas.present(graphics, devW, devH, gfx.scrimTop(), gfx.scrimBottom());
+        canvas.present(graphics, devW, devH, gfx.scrim());
         graphics.pose().popMatrix();
         composeNs += t1 - t0;
         presentNs += System.nanoTime() - t1;

@@ -23,7 +23,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * config/visudo/build.schem faylidagi qurilishni quradi. Modul yoqilgan joy sxemaning burchagi bo'ladi (2 blok narida).
+ * config/visudo/build.schem (u bo'lmasa build.litematic) faylidagi qurilishni quradi. Modul yoqilgan joy sxemaning burchagi bo'ladi (2 blok narida).
  * Faqat hotbardagi oddiy to'liq bloklar qo'yiladi; qolganlari o'tkazib yuboriladi. Yo'nalish saqlanmaydi.
  */
 public final class SchematicBuilderModule extends Module {
@@ -34,11 +34,11 @@ public final class SchematicBuilderModule extends Module {
     private int wait, rounds;
 
     public SchematicBuilderModule() {
-        super("schematic-builder", "config/visudo/build.schem faylini quradi.", Category.WORLD);
+        super("schematic-builder", "config/visudo/build.schem yoki build.litematic faylini quradi.", Category.WORLD);
     }
 
     private static void say(LocalPlayer p, String text) {
-        p.displayClientMessage(Component.literal(text), false);
+        dev.visudo.client.Chat.info(text);
     }
 
     private static String itemName(String state) {
@@ -57,7 +57,9 @@ public final class SchematicBuilderModule extends Module {
 
     private void load(LocalPlayer p) {
         tried = true;
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("visudo").resolve("build.schem");
+        Path dir = FabricLoader.getInstance().getConfigDir().resolve("visudo");
+        Path file = dir.resolve("build.schem");
+        if (!Files.exists(file) && Files.exists(dir.resolve("build.litematic"))) file = dir.resolve("build.litematic");
         try (InputStream in = Files.newInputStream(file)) {
             Schematic schematic = Schematic.read(in);
             origin = p.blockPosition().offset(2, 0, 2);

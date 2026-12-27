@@ -39,6 +39,8 @@ public final class OreFinderModule extends Module {
             boolean on = k != OreCatalog.Kind.COAL && k != OreCatalog.Kind.COPPER && k != OreCatalog.Kind.QUARTZ;
             kinds.put(k, add(new BoolSetting(k.id, k.title + " rudasini qidiradi.", on)));
         }
+        group("Rudalar", kinds.values().toArray(new BoolSetting[0]));
+        showIf(card::get, corner);
     }
 
     public String corner() {
