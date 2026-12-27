@@ -7,6 +7,7 @@ import dev.visudo.army.Stuck;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
 /** One unit of the army: its saved identity plus what it is doing now. Only the server thread touches it. */
@@ -37,6 +38,29 @@ final class Unit {
     long lastNav = -100;
     long lastScan;
     long noEngageUntil;
+    BlockPos farmCell;
+    /** Yo'lda ko'rib qolgan ruda. */
+    BlockPos spare;
+    long spareUntil, gleanAt;
+    /** Ko'mir topilmadi: shu vaqtgacha o'choqqa yog'och yoqiladi. */
+    long noCoalUntil;
+    long farmScan;
+    int farmTicks;
+    Quartermaster.Trip trip;
+    /** Hozir yasalayotgan jihoz va vaqtincha qoldirilganlari (qachongacha). */
+    String tripFor = "";
+    final java.util.Map<String, Long> postponed = new java.util.HashMap<>();
+    /** Dunyoni kezish holati. */
+    final Survivor.State wander = new Survivor.State(dev.visudo.army.Survival.Goal.AUTO);
+    /** Kovlab va ko'prik qo'yib yurish (tabiiy dunyoda). */
+    final Sight sight = new Sight();
+    final Scout scout = new Scout();
+    final Delver delver = new Delver(sight);
+    final Care.State care = new Care.State();
+    Runner.State run = new Runner.State();
+    Surveyor.State survey = new Surveyor.State();
+    /** Sandiqqa hali olib borilmagan ov soni. */
+    int haul;
     String label = "Kutmoqda";
     final Stuck stuck = new Stuck(50, 0.6);
 
@@ -47,6 +71,8 @@ final class Unit {
     com.google.gson.JsonObject bag;
     /** Set when the registry says the unit was playing survival when the world was saved: it carries on after it rejoins. */
     boolean resume;
+    /** Halok bo'lib qaytadan tug'ilgach davom ettiriladigan buyruq. */
+    OrderKind reborn;
 
     int jobId;
     Kind jobKind;
@@ -77,6 +103,15 @@ final class Unit {
         stuck.reset();
         lastNav = -100;
         if (k != OrderKind.MINE && k != OrderKind.BUILD) work = null;
+        trip = null;
+        postponed.clear();
+        delver.reset();
+        scout.reset();
+        farmCell = null;
+        farmTicks = 0;
+        haul = 0;
+        if (bot != null && bot.fishing != null) bot.fishing.discard();
+        if (bot != null) Wings.fold(bot);
         if (k != OrderKind.SURVIVE) resume = false;
         if (bot != null) {
             bot.setTarget(null);
