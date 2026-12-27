@@ -23,11 +23,11 @@ public final class SpeedrunTimerModule extends Module {
         ticks++;
         if (!nether && p.level().dimension() == Level.NETHER) {
             nether = true;
-            p.displayClientMessage(Component.literal("Nether: " + time()), false);
+            dev.visudo.client.Chat.info("Nether: " + time());
         }
         if (!end && p.level().dimension() == Level.END) {
             end = true;
-            p.displayClientMessage(Component.literal("End: " + time()), false);
+            dev.visudo.client.Chat.info("End: " + time());
         }
         if (ticks % 20 == 0) p.displayClientMessage(Component.literal(time()), true);
     }

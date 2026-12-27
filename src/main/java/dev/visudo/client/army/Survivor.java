@@ -1,5 +1,6 @@
 package dev.visudo.client.army;
 
+import dev.visudo.army.OrderKind;
 import dev.visudo.army.Survival;
 import dev.visudo.army.Survival.Act;
 import dev.visudo.army.Survival.Kit;
@@ -20,9 +21,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -66,6 +65,11 @@ final class Survivor {
         double ex, ez;
         boolean hasExplore;
         long exploreSince;
+        /** Yer ostidan chiqadigan joy. */
+        BlockPos up;
+        /** Hozirgina olingan ruda o'rni: tomirning davomi bormi, ichiga qaraydi. */
+        BlockPos peek;
+        long peekUntil;
         final Set<Long> visited = new HashSet<>();
         long nextVisit;
         int exploreFails;
@@ -83,7 +87,7 @@ final class Survivor {
         }
     }
 
-    private static final int WORKING = 0, DONE = 1, FAIL = 2, NEAR = 3;
+    static final int WORKING = 0, DONE = 1, FAIL = 2, NEAR = 3;
     private static final Map<String, Item> PLANKS = new HashMap<>();
 
     static {
@@ -187,7 +191,7 @@ final class Survivor {
         return "oak";
     }
 
-    private static void give(Bot m, ServerLevel lv, ItemStack s) {
+    static void give(Bot m, ServerLevel lv, ItemStack s) {
         ItemStack rest = s.copy();
         m.getInventory().add(rest);
         if (!rest.isEmpty()) Block.popResource(lv, m.blockPosition(), rest);
@@ -375,7 +379,10 @@ final class Survivor {
             s.nextVisit = now + 20;
             s.visited.add(chunkKey(m.getBlockX() >> 4, m.getBlockZ() >> 4));
         }
-        if (fight(u, s, m, lv, now)) return;
+        if (Care.tick(u, m, lv, now)) {
+            s.target = null;
+            return;
+        }
         Act a = Survival.decide(s.goal, s.kit, u.role.fights());
         if (a != s.act) {
             s.act = a;
@@ -427,35 +434,6 @@ final class Survivor {
         }
     }
 
-    // ---- fighting back ----
-
-    private static boolean fight(Unit u, State s, Bot m, ServerLevel lv, long now) {
-        double r = Math.max(7, u.role.aggro);
-        if (now - u.lastScan >= 8 && now >= u.noEngageUntil) {
-            u.lastScan = now;
-            LivingEntity hb = m.getLastHurtByMob();
-            LivingEntity e = null;
-            if (hb != null && hb.isAlive() && !Units.isArmy(hb) && !(hb instanceof net.minecraft.world.entity.player.Player) && m.tickCount - m.getLastHurtByMobTimestamp() < 100) e = hb;
-            if (e == null) e = Units.nearestEnemy(lv, u, m, m.getX(), m.getY(), m.getZ(), r);
-            if (e != null) {
-                u.engaged = e.getUUID();
-                m.setTarget(e);
-            }
-        }
-        if (u.engaged == null) return false;
-        Entity ent = lv.getEntity(u.engaged);
-        if (ent instanceof LivingEntity le && le.isAlive() && le.distanceToSqr(m) <= (r + 10) * (r + 10)) {
-            if (m.getTarget() != le) m.setTarget(le);
-            hold(m, "sword");
-            u.label = "Jang qilmoqda";
-            s.target = null;
-            return true;
-        }
-        u.engaged = null;
-        m.setTarget(null);
-        return false;
-    }
-
     // ---- gathering ----
 
     private static boolean wanted(int type, BlockState st) {
@@ -468,7 +446,7 @@ final class Survivor {
         };
     }
 
-    private static boolean unsafe(ServerLevel lv, BlockPos p) {
+    static boolean unsafe(ServerLevel lv, BlockPos p) {
         if (!lv.getFluidState(p).isEmpty()) return true;
         for (Direction d : Direction.values()) {
             BlockPos n = p.relative(d);
@@ -477,8 +455,18 @@ final class Survivor {
         return false;
     }
 
+    static boolean lavaNear(ServerLevel lv, BlockPos p) {
+        for (Direction d : Direction.values()) if (lv.getFluidState(p.relative(d)).is(net.minecraft.tags.FluidTags.LAVA)) return true;
+        return false;
+    }
+
+    /** Yer ostida (usti yopiq). */
+    static boolean buried(ServerLevel lv, Bot m) {
+        return m.getY() < Pilot.surfaceY(lv, m.getX(), m.getZ(), m.getY()) - 4;
+    }
+
     /** A log that belongs to a tree (leaves close by), so houses and signs of the owner are left alone. */
-    private static boolean natural(ServerLevel lv, BlockPos p) {
+    static boolean natural(ServerLevel lv, BlockPos p) {
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
                 for (int dy = 0; dy <= 6; dy++) {
@@ -490,7 +478,7 @@ final class Survivor {
         return false;
     }
 
-    private static boolean exposed(ServerLevel lv, BlockPos p) {
+    static boolean exposed(ServerLevel lv, BlockPos p) {
         for (Direction d : Direction.values()) {
             BlockPos n = p.relative(d);
             if (lv.hasChunkAt(n) && lv.getBlockState(n).getCollisionShape(lv, n).isEmpty()) return true;
@@ -498,62 +486,41 @@ final class Survivor {
         return false;
     }
 
-    private static BlockPos findNear(ServerLevel lv, Bot m, State s, int type) {
-        BlockPos c = m.blockPosition();
-        int rxz = type == 0 ? 22 : 16, down = type == 0 ? 6 : 10, up = type == 0 ? 10 : 6;
-        BlockPos best = null;
-        double bs = Double.MAX_VALUE;
-        for (int dx = -rxz; dx <= rxz; dx++) {
-            for (int dz = -rxz; dz <= rxz; dz++) {
-                int x = c.getX() + dx, z = c.getZ() + dz;
-                if (lv.getChunkSource().getChunkNow(x >> 4, z >> 4) == null) continue;
-                for (int dy = -down; dy <= up; dy++) {
-                    BlockPos p = new BlockPos(x, c.getY() + dy, z);
-                    if (lv.isOutsideBuildHeight(p.getY())) continue;
-                    BlockState st = lv.getBlockState(p);
-                    if (!wanted(type, st)) continue;
-                    if (s.bad.contains(posKey(p))) continue;
-                    if (type == 0 && !natural(lv, p)) continue;
-                    double score = dx * dx + dz * dz + 4.0 * dy * dy + (type == 1 && !exposed(lv, p) ? 150 : 0);
-                    if (score < bs) {
-                        bs = score;
-                        best = p;
-                    }
-                }
-            }
-        }
-        return best;
+    /** Atrofidagi olti katakdan nechtasida tosh yo'q. */
+    static int exposedSides(ServerLevel lv, BlockPos p) {
+        int n = 0;
+        for (Direction d : Direction.values()) if (Delver.open(lv, p.relative(d))) n++;
+        return n;
     }
 
-    /** The nearest iron ore in the loaded chunks around the unit, found by asking each 16-block piece if it holds any. */
-    private static BlockPos findOre(ServerLevel lv, Bot m, State s) {
-        Predicate<BlockState> pred = st -> st.is(Blocks.IRON_ORE) || st.is(Blocks.DEEPSLATE_IRON_ORE);
-        int pcx = m.getBlockX() >> 4, pcz = m.getBlockZ() >> 4;
+    /** Ko'zi bilan ko'rib turgan (temir bo'lsa, ilgari ko'rgan ham) eng yaqin kerakli blok. */
+    private static BlockPos findNear(Unit u, ServerLevel lv, Bot m, State s, int type) {
+        BlockPos p = u.sight.find(lv, m, type == 1 ? 24 : 48, st -> wanted(type, st), q -> s.bad.contains(posKey(q)) || type == 0 && !natural(lv, q) ? Double.POSITIVE_INFINITY : 0);
+        if (p != null || type == 1) return p;
+        return u.sight.recall(lv, m.blockPosition(), st -> wanted(type, st), q -> !s.bad.contains(posKey(q)) && (type != 0 || lv.hasChunkAt(q) && natural(lv, q)), 100);
+    }
+
+    /** Yuklangan chunklardagi eng yaqin mos blok ({@code ok} dan o'tgan); balandlik farqi ikki hissa hisoblanadi. */
+    static BlockPos scan(ServerLevel lv, BlockPos from, int chunks, Predicate<BlockState> want, Predicate<BlockPos> ok) {
         BlockPos best = null;
-        double bs = Double.MAX_VALUE;
-        for (int cx = pcx - 3; cx <= pcx + 3; cx++) {
-            for (int cz = pcz - 3; cz <= pcz + 3; cz++) {
+        double score = Double.MAX_VALUE;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int cx = (from.getX() >> 4) - chunks; cx <= (from.getX() >> 4) + chunks; cx++) {
+            for (int cz = (from.getZ() >> 4) - chunks; cz <= (from.getZ() >> 4) + chunks; cz++) {
                 LevelChunk ch = lv.getChunkSource().getChunkNow(cx, cz);
                 if (ch == null) continue;
                 LevelChunkSection[] secs = ch.getSections();
-                for (int i = 0; i < secs.length; i++) {
-                    LevelChunkSection sec = secs[i];
-                    if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(pred)) continue;
-                    int sy = lv.getMinSectionY() + i;
-                    for (int y = 0; y < 16; y++) {
-                        for (int z = 0; z < 16; z++) {
-                            for (int x = 0; x < 16; x++) {
-                                if (!pred.test(sec.getBlockState(x, y, z))) continue;
-                                BlockPos p = new BlockPos((cx << 4) + x, (sy << 4) + y, (cz << 4) + z);
-                                if (s.bad.contains(posKey(p))) continue;
-                                double dx = p.getX() - m.getX(), dz = p.getZ() - m.getZ(), dy = p.getY() - m.getY();
-                                double sc = dx * dx + dz * dz + 2.0 * dy * dy;
-                                if (sc < bs) {
-                                    bs = sc;
-                                    best = p;
-                                }
-                            }
-                        }
+                for (int s = 0; s < secs.length; s++) {
+                    if (secs[s] == null || secs[s].hasOnlyAir() || !secs[s].maybeHas(want)) continue;
+                    int by = (lv.getMinSectionY() + s) << 4;
+                    for (int i = 0; i < 4096; i++) {
+                        int x = i & 15, z = i >> 4 & 15, y = i >> 8;
+                        if (!want.test(secs[s].getBlockState(x, y, z))) continue;
+                        p.set((cx << 4) + x, by + y, (cz << 4) + z);
+                        double dx = p.getX() - from.getX(), dy = p.getY() - from.getY(), dz = p.getZ() - from.getZ(), d = dx * dx + dz * dz + 2 * dy * dy;
+                        if (d >= score || !ok.test(p)) continue;
+                        score = d;
+                        best = p.immutable();
                     }
                 }
             }
@@ -576,21 +543,22 @@ final class Survivor {
             }
         }
         if (s.target == null) {
-            if (now < s.scanAt) {
-                u.label = gatherText(type);
-                return;
+            if (now >= s.scanAt) {
+                s.scanAt = now + 20;
+                s.target = findNear(u, lv, m, s, type);
             }
-            s.scanAt = now + 20;
-            s.target = type == 2 ? findOre(lv, m, s) : findNear(lv, m, s, type);
             s.dig = false;
             s.stand = null;
             s.approach = 0;
             s.digSince = now;
             if (s.target == null) {
+                if (peek(u, s, m, lv, now)) return;
                 u.label = type == 0 ? "Daraxt qidirmoqda" : type == 1 ? "Tosh qidirmoqda" : "Temir qidirmoqda";
-                explore(u, s, m, lv, now);
+                if (type == 0) explore(u, s, m, lv, now);
+                else u.scout.prospect(u, m, lv, type == 1 ? (int) Pilot.surfaceY(lv, m.getX(), m.getZ(), m.getY()) - 9 : 16, now);
                 return;
             }
+            u.scout.reset();
             if (type == 2 && unsafe(lv, s.target)) {
                 s.bad.add(posKey(s.target));
                 s.target = null;
@@ -602,6 +570,7 @@ final class Survivor {
         if (Worker.inReach(m, t)) {
             int r = mine(u, s, m, lv, t, now);
             if (r == DONE) {
+                if (type == 2) dug(s, t, now);
                 s.mined++;
                 s.minedBy.merge(Integer.toString(type), 1, Integer::sum);
                 s.target = null;
@@ -635,7 +604,24 @@ final class Survivor {
         }
     }
 
-    private static int approach(Unit u, State s, Bot m, ServerLevel lv, BlockPos pos, long now) {
+    static void dug(State s, BlockPos ore, long now) {
+        s.peek = ore;
+        s.peekUntil = now + 100;
+    }
+
+    /** Ruda olingan chuqurchaga kirib, ichiga qaraydi: tomirning davomi tashqaridan ko'rinmasligi mumkin. True - hozir shu bilan band. */
+    static boolean peek(Unit u, State s, Bot m, ServerLevel lv, long now) {
+        if (s.peek == null) return false;
+        boolean level = Math.abs(s.peek.getY() - Delver.feet(m).getY()) <= 1;
+        int r = now > s.peekUntil || unsafe(lv, s.peek) ? Delver.FAIL : u.delver.go(u, m, lv, s.peek, level ? 0 : 1, now);
+        if (r == Delver.WORKING) return true;
+        s.peek = null;
+        s.scanAt = 0;
+        if (r == Delver.DONE) u.sight.survey(lv, m, now);
+        return r == Delver.DONE;
+    }
+
+    static int approach(Unit u, State s, Bot m, ServerLevel lv, BlockPos pos, long now) {
         if (s.stand == null || !Worker.standable(lv, s.stand)) {
             s.stand = Worker.findStand(lv, m, pos, null);
             s.approach = 0;
@@ -665,11 +651,15 @@ final class Survivor {
     // ---- mining ----
 
     /** Works on one block from where the unit stands. DONE when it broke, FAIL when it cannot be broken. */
-    private static int mine(Unit u, State s, Bot m, ServerLevel lv, BlockPos pos, long now) {
+    static int mine(Unit u, State s, Bot m, ServerLevel lv, BlockPos pos, long now) {
+        return mine(u, s, m, lv, pos, now, Worker.inReach(m, pos));
+    }
+
+    static int mine(Unit u, State s, Bot m, ServerLevel lv, BlockPos pos, long now, boolean reach) {
         BlockState st = lv.getBlockState(pos);
         if (st.isAir()) return DONE;
         if (st.getDestroySpeed(lv, pos) < 0 || st.hasBlockEntity()) return FAIL;
-        if (!Worker.inReach(m, pos)) return NEAR;
+        if (!reach) return NEAR;
         if (!pos.equals(s.digPos)) {
             s.digPos = pos;
             s.need = 0;
@@ -677,7 +667,8 @@ final class Survivor {
         }
         m.getNavigation().stop();
         m.getLookControl().setLookAt(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-        hold(m, toolFor(st));
+        if (u.order == OrderKind.SURVIVE) hold(m, toolFor(st));
+        else Nav.holdBest(m, lv, pos, st); // tayyor jihozli ishchining asboblari istalgan uyada
         if (s.need == 0) {
             float per = st.getDestroyProgress(m, lv, pos);
             s.need = per <= 0 ? 600 : Math.max(1, (int) Math.ceil(1.0f / per));
@@ -710,7 +701,7 @@ final class Survivor {
      * Digs one more step of a 1x2 tunnel towards the goal (a staircase when the goal is higher or lower) and walks into
      * it. It stops, and the goal is given up, when a cell it would open touches water or lava or has no floor.
      */
-    private static int tunnel(Unit u, State s, Bot m, ServerLevel lv, BlockPos goal, long now) {
+    static int tunnel(Unit u, State s, Bot m, ServerLevel lv, BlockPos goal, long now) {
         BlockPos f = BlockPos.containing(m.getX(), m.getY() + 0.05, m.getZ());
         int dx = goal.getX() - f.getX(), dz = goal.getZ() - f.getZ(), dy = goal.getY() - f.getY();
         int sx = 0, sz = 0;
@@ -792,7 +783,7 @@ final class Survivor {
         return m.getInventory().countItem(it);
     }
 
-    private static void removeItem(Bot m, Item it, int n) {
+    static void removeItem(Bot m, Item it, int n) {
         Inventory inv = m.getInventory();
         for (int i = 0; i < inv.getContainerSize() && n > 0; i++) {
             ItemStack st = inv.getItem(i);
@@ -862,27 +853,32 @@ final class Survivor {
 
     // ---- exploring ----
 
-    private static void explore(Unit u, State s, Bot m, ServerLevel lv, long now) {
+    static void explore(Unit u, State s, Bot m, ServerLevel lv, long now) {
         if (!u.label.startsWith("Daraxt") && !u.label.startsWith("Tosh") && !u.label.startsWith("Temir")) u.label = "Dunyoni kezmoqda";
         double surf = Pilot.surfaceY(lv, m.getX(), m.getZ(), m.getY());
-        if (m.getY() < surf - 8 && s.hasExplore) {
+        if ((s.up != null || m.getY() < surf - 8) && s.hasExplore) { // boshlagan bo'lsa, yuzaga chiqquncha
             // far underground: dig up and out first
-            BlockPos up = new BlockPos(m.getBlockX() + 8, (int) surf, m.getBlockZ());
-            if (tunnel(u, s, m, lv, up, now) != FAIL) return;
+            if (s.up == null || Math.abs(s.up.getX() - m.getBlockX()) + Math.abs(s.up.getZ() - m.getBlockZ()) > 40) {
+                BlockPos at = m.blockPosition().offset(8, 0, 0);
+                s.up = at.atY((int) Pilot.surfaceY(lv, at.getX(), at.getZ(), surf));
+            }
+            if (u.delver.go(u, m, lv, s.up, 2, now) == Delver.WORKING) return;
+            s.up = null;
         }
-        if (!s.hasExplore || now - s.exploreSince > 900 || Pilot.arrived(m, s.ex, Pilot.surfaceY(lv, s.ex, s.ez, m.getY()), s.ez, 3.0)) pickExplore(s, m, now);
+        if (!s.hasExplore || now - s.exploreSince > 900 || Pilot.arrived(m, s.ex, Pilot.surfaceY(lv, s.ex, s.ez, m.getY()), s.ez, 3.0)) pickExplore(s, m, lv, now);
         double ty = Pilot.surfaceY(lv, s.ex, s.ez, m.getY());
         Pilot.navTo(u, m, lv, s.ex, ty, s.ez, now);
         if (u.stuck.check(now, m.getX(), m.getZ())) {
             u.lastNav = -100;
+            if (m.getY() < surf - 2) s.up = BlockPos.containing(m.getX() + 6, surf, m.getZ()); // chuqurda qolgan: kovlab chiqadi
             if (++s.exploreFails >= 3) {
                 s.exploreFails = 0;
-                pickExplore(s, m, now);
+                pickExplore(s, m, lv, now);
             }
         }
     }
 
-    private static void pickExplore(State s, Bot m, long now) {
+    private static void pickExplore(State s, Bot m, ServerLevel lv, long now) {
         double base = ((now * 2654435761L) % 360) * Math.PI / 180.0;
         double bestScore = Double.MAX_VALUE;
         for (int k = 0; k < 8; k++) {
@@ -892,6 +888,11 @@ final class Survivor {
             int cx = (int) Math.floor(x) >> 4, cz = (int) Math.floor(z) >> 4;
             int seen = 0;
             for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (s.visited.contains(chunkKey(cx + dx, cz + dz))) seen++;
+            for (double f = 0.3; f <= 1; f += 0.35) { // dengiz tomonga emas
+                int wx = (int) Math.floor(m.getX() + (x - m.getX()) * f), wz = (int) Math.floor(m.getZ() + (z - m.getZ()) * f);
+                BlockPos w = new BlockPos(wx, 64, wz);
+                if (lv.hasChunkAt(w) && !lv.getFluidState(w.atY(lv.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, wx, wz) - 1)).isEmpty()) seen += 3;
+            }
             if (seen < bestScore) {
                 bestScore = seen;
                 s.ex = x;

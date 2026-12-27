@@ -33,6 +33,14 @@ public final class Palette {
         return base & 0xFFFFFF;
     }
 
+    /** Menyudagi doiracha ranglari: "Standart" - {@code base}, harakatlanuvchi ranglar - gradient. */
+    public static int[] stops(String name, int base) {
+        if (RAINBOW.equals(name)) return new int[] {0xFFFF5C5C, 0xFFFFE03D, 0xFF4DE070, 0xFF42B6F0, 0xFFC765FF};
+        if (HEALTH.equals(name)) return new int[] {0xFF4DE070, 0xFFFFE03D, 0xFFFF4D4D};
+        int c = 0xFF000000 | rgb(name, base, 0, 0, 1);
+        return new int[] {c, c};
+    }
+
     /** Hue 0..1, saturation 0..1, value 0..1 to 0xRRGGBB. */
     public static int hsv(double h, double s, double v) {
         double hh = (h - Math.floor(h)) * 6.0;

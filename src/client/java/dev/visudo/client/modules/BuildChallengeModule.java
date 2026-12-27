@@ -28,12 +28,12 @@ public final class BuildChallengeModule extends Module {
         if (task == null) {
             task = THINGS[random.nextInt(THINGS.length)] + ", " + RULES[random.nextInt(RULES.length)];
             ticks = 12000;
-            p.displayClientMessage(Component.literal("Topshiriq: " + task), false);
+            dev.visudo.client.Chat.info("Topshiriq: " + task);
         }
         if (ticks <= 0) return;
         ticks--;
         if (ticks == 0) {
-            p.displayClientMessage(Component.literal("Vaqt tugadi! Topshiriq: " + task), false);
+            dev.visudo.client.Chat.info("Vaqt tugadi! Topshiriq: " + task);
         } else if (ticks % 1200 == 0 || ticks == 200) {
             p.displayClientMessage(Component.literal("Qolgan vaqt: " + ticks / 20 + " s"), true);
         }

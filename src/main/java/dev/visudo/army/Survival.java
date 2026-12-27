@@ -221,6 +221,7 @@ public final class Survival {
             for (int tier = 3; tier > have; tier--) {
                 // a stone tool is only worth making once the wooden pickaxe exists (stone needs it), iron once the stone pickaxe does
                 if (tier == 3 && k.pick < 2) continue;
+                if (tier == 3 && k.pick < 3 && !kind.equals("pickaxe") && !fighter) continue; // ishchining birinchi temiri cho'kichga
                 if (tier == 2 && k.pick < 1) continue;
                 Recipe t = tool(kind, tier);
                 if (affordable(k, t)) return t;
@@ -291,7 +292,10 @@ public final class Survival {
         if (goal == Goal.STONE) return k.cobble < 128 ? Act.STONE : Act.EXPLORE;
         if (k.cobble < cobbleWanted(k)) return Act.STONE;
         if (!ironDone(k)) {
-            if (k.rawIron > 0 && (k.hasFurnace || k.furnaceItems > 0)) {
+            // bittalab eritib yurmaydi: keyingi buyumga yetgach, birdan eritadi
+            int batch = k.pick < 3 ? 3 - k.iron : Math.min(8, ironWanted(k) - k.iron);
+            boolean enough = k.rawIron >= batch || k.pick < 2 || k.furnaceNear && k.iron > 0; // boshlagan bo'lsa, oxirigacha
+            if (k.rawIron > 0 && enough && (k.hasFurnace || k.furnaceItems > 0)) {
                 if (fuelToUse(k) == null) return Act.WOOD;
                 return k.furnaceNear ? Act.SMELT : Act.GO_FURNACE;
             }
@@ -312,7 +316,7 @@ public final class Survival {
         if (k.cobble > 0 || k.pick >= 2) l.add("stone");
         if (k.pick >= 2) l.add("stone_tools");
         if (k.hasFurnace) l.add("furnace");
-        if (k.iron + k.rawIron > 0 || k.pick >= 3) l.add("iron");
+        if (k.iron + k.rawIron > 0 || k.pick >= 3 || k.axe >= 3 || k.sword >= 3 || k.armorPieces() > 0) l.add("iron");
         if (k.pick >= 3) l.add("iron_tools");
         if (k.armorPieces() > 0) l.add("armor");
         return l;

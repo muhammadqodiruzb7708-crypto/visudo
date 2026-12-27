@@ -27,6 +27,7 @@ public final class Config {
             JsonObject o = new JsonObject();
             if (m.persistEnabled()) o.addProperty("enabled", m.isEnabled());
             if (m.key() >= 0) o.addProperty("key", m.key());
+            if (m.favorite()) o.addProperty("favorite", true);
             JsonObject s = new JsonObject();
             for (Setting<?> st : m.settings()) s.add(st.name, st.toJson());
             o.add("settings", s);
@@ -38,6 +39,11 @@ public final class Config {
 
     /** Applies a saved state. Unknown modules and invalid values are skipped. Returns how many entries were skipped. */
     public static int apply(JsonObject root) {
+        return apply(root, false);
+    }
+
+    /** {@code exact} - faylda "o'chiq" deb yozilgan modullar o'chiriladi ham (profil almashtirish). Tugmalar va sevimlilar unda o'zgarmaydi. */
+    public static int apply(JsonObject root, boolean exact) {
         int skipped = 0;
         JsonElement modsEl = root.get("modules");
         if (modsEl == null || !modsEl.isJsonObject()) return 1;
@@ -56,24 +62,30 @@ public final class Config {
                 }
             }
             JsonElement key = o.get("key");
-            if (key != null && key.isJsonPrimitive() && key.getAsJsonPrimitive().isNumber()) {
+            if (!exact && key != null && key.isJsonPrimitive() && key.getAsJsonPrimitive().isNumber()) {
                 int code = key.getAsInt();
                 if (code >= 0) m.key(code);
                 else skipped++;
             }
+            JsonElement fav = o.get("favorite");
+            if (!exact && fav != null && fav.isJsonPrimitive() && fav.getAsJsonPrimitive().isBoolean()) m.favorite(fav.getAsBoolean());
             JsonElement en = o.get("enabled");
-            if (m.persistEnabled() && en != null && en.isJsonPrimitive() && en.getAsJsonPrimitive().isBoolean() && en.getAsBoolean()) {
-                Modules.setEnabled(m, true);
+            if (m.persistEnabled() && en != null && en.isJsonPrimitive() && en.getAsJsonPrimitive().isBoolean() && (exact || en.getAsBoolean())) {
+                Modules.setEnabled(m, en.getAsBoolean());
             }
         }
         return skipped;
     }
 
     public static void save(Path file) throws IOException {
+        write(file, toJson());
+    }
+
+    static void write(Path file, JsonObject root) throws IOException {
         Path dir = file.toAbsolutePath().getParent();
         if (dir != null) Files.createDirectories(dir);
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(tmp, GSON.toJson(toJson()), StandardCharsets.UTF_8);
+        Files.writeString(tmp, GSON.toJson(root), StandardCharsets.UTF_8);
         try {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {

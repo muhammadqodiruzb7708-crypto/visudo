@@ -89,6 +89,7 @@ final class ArmyCommands {
             "army mission clear <x1 y1 z1 x2 y2 z2> [ishchi]",
             "army mission build <x1 y1 z1 x2 y2 z2> <blok> [solid|hollow|walls|floor|roof] [ishchi]",
             "army mission house <x1 y1 z1 x2 y2 z2> [devor] [pol] [tom]",
+            "army mission schematic <fayl> [x y z] [ishchi] [noclear]  - visudo/schematics dagi .schem yoki .litematic ni quradi",
             "army mission assault <x y z> [askar] [o'qchi]  |  army mission guard <x y z> [radius] [soniya]",
             "army ai <matn>, army confirm, army reject, army cancel <missiya>, army disband [all], army web [off]",
             "Tayoqcha (stick): yerga o'ng tugma = yurish, Shift = hujum bilan yurish, dushman = hujum, birlik = tanlash, havo = hammasini tanlash"}) {
@@ -233,7 +234,7 @@ final class ArmyCommands {
     }
 
     private static void mission(JsonObject o, String[] t, Minecraft mc) {
-        if (t.length == 0) throw new IllegalArgumentException("clear, build, house, assault yoki guard");
+        if (t.length == 0) throw new IllegalArgumentException("clear, build, house, schematic, assault yoki guard");
         String kind = t[0].toLowerCase(Locale.ROOT);
         o.addProperty("type", "mission");
         o.addProperty("preset", kind);
@@ -257,6 +258,21 @@ final class ArmyCommands {
                 if (t.length > 8) o.addProperty("floor", t[8]);
                 if (t.length > 9) o.addProperty("roof", t[9]);
                 o.addProperty("workers", 3);
+            }
+            case "schematic" -> {
+                o.addProperty("file", t.length > 1 ? t[1] : "");
+                int next = 2;
+                if (t.length > 4 && isNum(t[2]) && isNum(t[3]) && isNum(t[4])) {
+                    o.add("at", point(t, 2, 3, mc));
+                    next = 5;
+                } else {
+                    o.add("at", point(new String[] {"~2", "~", "~2"}, 0, 3, mc)); // sizdan ikki blok narida
+                }
+                if (t.length > next && isNum(t[next])) o.addProperty("workers", optInt(t, next++, 2));
+                boolean keep = t.length > next && t[next].equalsIgnoreCase("noclear");
+                if (keep) next++;
+                if (t.length > next) throw new IllegalArgumentException("tushunarsiz: " + t[next] + " (schematic <fayl> [x y z] [ishchi] [noclear])");
+                o.addProperty("clear", !keep);
             }
             case "assault" -> {
                 if (t.length < 4) throw new IllegalArgumentException("assault <x> <y> <z> [askar] [o'qchi]");

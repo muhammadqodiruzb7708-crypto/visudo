@@ -10,4 +10,8 @@ public final class Chat {
     public static void info(String text) {
         Notices.add(text, false);
     }
+
+    public static void error(String text) {
+        Notices.add(text, true);
+    }
 }

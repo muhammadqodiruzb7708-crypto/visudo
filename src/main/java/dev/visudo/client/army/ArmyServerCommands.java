@@ -35,6 +35,13 @@ public final class ArmyServerCommands {
                 .then(Commands.argument("role", StringArgumentType.word())
                     .then(Commands.argument("count", IntegerArgumentType.integer(1, 16))
                         .executes(c -> spawn(c, false, "auto")))))
+            .then(Commands.literal("schematic")
+                .then(Commands.argument("file", StringArgumentType.string())
+                    .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                        Blueprints.list().stream().map(StringArgumentType::escapeIfRequired), b))
+                    .executes(c -> schematic(c, 2))
+                    .then(Commands.argument("workers", IntegerArgumentType.integer(1, 8))
+                        .executes(c -> schematic(c, IntegerArgumentType.getInteger(c, "workers"))))))
             .then(Commands.literal("give")
                 .then(Commands.argument("item", StringArgumentType.word())
                     .executes(c -> give(c, 1))
@@ -79,6 +86,22 @@ public final class ArmyServerCommands {
         o.addProperty("count", IntegerArgumentType.getInteger(c, "count"));
         o.addProperty("survive", survive);
         o.addProperty("goal", goal);
+        return run(c, o);
+    }
+
+    /** visudo/schematics dagi chizmani buyruq bergan joydan ikki blok narida qurdiradi. */
+    private static int schematic(CommandContext<CommandSourceStack> c, int workers) {
+        JsonObject o = new JsonObject();
+        o.addProperty("type", "mission");
+        o.addProperty("preset", "schematic");
+        o.addProperty("file", StringArgumentType.getString(c, "file"));
+        net.minecraft.world.phys.Vec3 p = c.getSource().getPosition();
+        com.google.gson.JsonArray at = new com.google.gson.JsonArray();
+        at.add(p.x + 2);
+        at.add(p.y);
+        at.add(p.z + 2);
+        o.add("at", at);
+        o.addProperty("workers", workers);
         return run(c, o);
     }
 

@@ -87,8 +87,11 @@ final class MenuCanvas {
      * Draws the dim layer over the screen and then the menu picture. The pose must already be scaled so that one unit is
      * one device pixel.
      */
-    void present(GuiGraphics g, int devW, int devH, int scrimTop, int scrimBottom) {
-        g.fillGradient(0, 0, devW, devH, scrimTop, scrimBottom);
+    void present(GuiGraphics g, int devW, int devH, int[] scrim) {
+        int parts = scrim.length - 1;
+        for (int i = 0; i < parts; i++) {
+            if ((scrim[i] | scrim[i + 1]) >>> 24 != 0) g.fillGradient(0, devH * i / parts, devW, devH * (i + 1) / parts, scrim[i], scrim[i + 1]);
+        }
         int[] d = canvas.dirty();
         if (d == null) return;
         int rw = d[2] - d[0], rh = d[3] - d[1];

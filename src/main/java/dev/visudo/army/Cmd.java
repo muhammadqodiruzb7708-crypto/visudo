@@ -59,6 +59,14 @@ public sealed interface Cmd {
     record Confirm(boolean accept) implements Cmd {
     }
 
+    /** Tanadan tanaga: {@code unit} - birlik raqami, "next", "prev" yoki "back". */
+    record Swap(String unit) implements Cmd {
+    }
+
+    /** Doimiy tansoqchilar. {@code on} false bo'lsa himoya bekor bo'ladi, botlar joyida qoladi. */
+    record Squad(boolean on, int soldiers, int archers, int radius) implements Cmd {
+    }
+
     static Cmd parse(JsonObject o, Limits lim) {
         String type = str(o, "type");
         if (type == null) throw new IllegalArgumentException("buyruq turi yo'q");
@@ -74,7 +82,7 @@ public sealed interface Cmd {
                 if (k == null || k == OrderKind.MINE || k == OrderKind.BUILD) throw new IllegalArgumentException("noma'lum buyruq turi");
                 Sel sel = sel(o.get("units"));
                 double[] at = point(o.get("at"));
-                boolean needsPoint = k == OrderKind.MOVE || k == OrderKind.ATTACK_MOVE || k == OrderKind.GUARD;
+                boolean needsPoint = k == OrderKind.FARM || k == OrderKind.FISH || k == OrderKind.MOVE || k == OrderKind.ATTACK_MOVE || k == OrderKind.GUARD;
                 if (needsPoint && at == null) throw new IllegalArgumentException("nuqta kerak: \"at\": [x, z] yoki [x, y, z]");
                 if (at != null && !lim.near(at[0], at[2])) throw new IllegalArgumentException("nuqta juda uzoqda");
                 String target = k == OrderKind.SURVIVE ? Survival.Goal.parse(str(o, "goal")).key : str(o, "target");
@@ -89,7 +97,7 @@ public sealed interface Cmd {
                     if (pts.size() < 2) throw new IllegalArgumentException("patrul uchun kamida 2 nuqta kerak");
                     if (pts.size() > 12) pts = new ArrayList<>(pts.subList(0, 12));
                 }
-                double radius = Math.max(2, Math.min(32, dnum(o, "radius", 8)));
+                double radius = k == OrderKind.SCOUT ? Math.max(200, Math.min(6000, dnum(o, "radius", 1500))) : Math.max(2, Math.min(32, dnum(o, "radius", 8)));
                 return new Give(sel, k, at != null, at == null ? 0 : at[0], at == null ? 0 : at[1], at == null ? 0 : at[2],
                     at != null && at[3] == 1, radius, target, pts);
             }
@@ -106,6 +114,15 @@ public sealed interface Cmd {
                 if (mode == null) mode = "set";
                 if (!List.of("set", "add", "remove", "toggle", "clear").contains(mode)) throw new IllegalArgumentException("noma'lum tanlash rejimi");
                 return new Select(sel(o.get("units")), mode);
+            }
+            case "swap": {
+                String unit = str(o, "unit");
+                if (unit == null || !unit.matches("[A-Za-z0-9_-]{1,16}")) throw new IllegalArgumentException("birlik raqami kerak");
+                return new Swap(unit);
+            }
+            case "squad": {
+                boolean on = !o.has("on") || o.get("on").getAsBoolean();
+                return new Squad(on, clamp(num(o, "soldiers", 2), 0, 16), clamp(num(o, "archers", 1), 0, 16), clamp(num(o, "radius", 16), 6, 32));
             }
             case "cancel":
                 return new Cancel(num(o, "mission", 0));

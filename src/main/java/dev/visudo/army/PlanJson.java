@@ -186,7 +186,7 @@ public final class PlanJson {
                 return null;
             }
         }
-        if (s.kind() == Kind.BUILD) {
+        if (s.kind() == Kind.BUILD && s.blueprint() == null) {
             block = blockId(block);
             if (block == null || !lim.blockOk().test(block)) {
                 warn.add(label + ": blok \"" + s.block() + "\" ruxsat etilmagan yoki noma'lum, tashlandi");
@@ -201,7 +201,7 @@ public final class PlanJson {
         String id = s.id().isBlank() ? "j" + index : s.id();
         String title = s.title().isBlank() ? defaultTitle(s.kind(), block) : s.title();
         if (title.length() > 60) title = title.substring(0, 60);
-        return new JobSpec(id, title, s.kind(), role, box, s.shape(), block, s.x(), s.y(), s.z(), radius, seconds, parts, s.deps());
+        return new JobSpec(id, title, s.kind(), role, box, s.shape(), block, s.x(), s.y(), s.z(), radius, seconds, parts, s.deps(), s.blueprint(), s.wet());
     }
 
     private static String defaultTitle(Kind k, String block) {

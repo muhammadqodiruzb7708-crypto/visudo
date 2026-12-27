@@ -12,8 +12,9 @@ import java.util.Map;
  */
 public final class Icons {
     public static final int COMBAT = 0, PLAYER = 1, MOVEMENT = 2, RENDER = 3, WORLD = 4, MISC = 5, SLIDERS = 6, STAR = 7,
-        AUTOPILOT = 8, SEARCH = 9, DOWN = 10, RIGHT = 11, CLOSE = 12, CHECK = 13, PLUS = 14, MINUS = 15, LEFT = 16;
-    public static final int COUNT = 17;
+        AUTOPILOT = 8, SEARCH = 9, DOWN = 10, RIGHT = 11, CLOSE = 12, CHECK = 13, PLUS = 14, MINUS = 15, LEFT = 16,
+        PALETTE = 17, SAVE = 18, UNDO = 19, PLACE = 20;
+    public static final int COUNT = 21;
 
     private static final double SW = 1.9;
 
@@ -158,6 +159,16 @@ public final class Icons {
         d = DEFS[PLUS];
         d.paths.add(line(12, 5, 12, 19));
         d.paths.add(line(5, 12, 19, 12));
+        d = DEFS[PALETTE];
+        d.paths.add(new Path().m(12, 3).c(17, 3, 21, 6.6, 21, 11).c(21, 14, 18.6, 15.4, 16, 15.4).c(13.8, 15.4, 13.4, 17, 14, 18.4).c(14.6, 20, 13.6, 21, 12, 21).c(7, 21, 3, 17, 3, 12).c(3, 7, 7, 3, 12, 3).close());
+        for (double[] c : new double[][] {{7.4, 12.4}, {9.6, 7.8}, {14.8, 7.6}}) d.paths.add(ellipse(c[0], c[1], 1.5, 1.5).filled(0));
+        DEFS[SAVE].paths.add(poly(true, 6, 3.5, 18, 3.5, 18, 20.5, 12, 16, 6, 20.5));
+        d = DEFS[UNDO];
+        d.paths.add(poly(false, 8, 4.5, 4, 8.5, 8, 12.5));
+        d.paths.add(new Path().m(4, 8.5).l(14, 8.5).c(18, 8.5, 20.5, 11, 20.5, 14.2).c(20.5, 17.4, 18, 19.8, 14.4, 19.8).l(9, 19.8));
+        d = DEFS[PLACE];
+        d.paths.add(new Path().m(12, 21).c(8, 16.4, 5.5, 13.4, 5.5, 9.8).c(5.5, 6, 8.4, 3, 12, 3).c(15.6, 3, 18.5, 6, 18.5, 9.8).c(18.5, 13.4, 16, 16.4, 12, 21).close());
+        d.paths.add(ellipse(12, 9.8, 2.3, 2.3));
         DEFS[MINUS].paths.add(line(5, 12, 19, 12));
     }
 

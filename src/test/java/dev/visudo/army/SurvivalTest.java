@@ -180,4 +180,35 @@ public class SurvivalTest {
             assertTrue("iron mined is just enough: " + ironMined, ironMined <= 40);
         }
     }
+
+    /** Birinchi temir cho'kichga ketadi, ruda bittalab emas, yetarlicha yig'ilgach eritiladi. */
+    @Test
+    public void firstIronGoesToThePickaxe() {
+        Kit k = new Kit();
+        k.hasTable = k.tableNear = k.hasFurnace = true;
+        k.pick = k.axe = k.sword = 2;
+        k.cobble = 3;
+        k.stick = 5;
+        k.plank = 6;
+        k.rawIron = 1;
+        assertEquals(Act.IRON, Survival.decide(Goal.AUTO, k, false));
+        k.rawIron = 3;
+        assertEquals(Act.GO_FURNACE, Survival.decide(Goal.AUTO, k, false));
+        k.furnaceNear = true;
+        k.rawIron = 1;
+        k.iron = 2;
+        assertEquals(Act.SMELT, Survival.decide(Goal.AUTO, k, false));
+        k.rawIron = 0;
+        k.iron = 3;
+        assertEquals("iron_pickaxe", Survival.nextCraft(k, false).out());
+    }
+
+    /** Temirdan biror narsa yasagan bot "temirga yetgan" hisoblanadi, quymasi qolmagan bo'lsa ham. */
+    @Test
+    public void ironMilestoneStaysAfterCrafting() {
+        Kit k = new Kit();
+        k.pick = 2;
+        k.sword = 3;
+        assertTrue(Survival.milestones(k).contains("iron"));
+    }
 }

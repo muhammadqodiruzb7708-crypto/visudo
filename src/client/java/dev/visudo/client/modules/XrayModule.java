@@ -23,7 +23,7 @@ public final class XrayModule extends Module {
     private final IntSetting radius = add(new IntSetting("radius", "Qidiruv masofasi (blok).", 32, 8, 64));
     private final IntSetting limit = add(new IntSetting("limit", "Bir vaqtda ko'rsatiladigan eng ko'p ruda (kamroq = tezroq).", 120, 10, 400));
     private final ChoiceSetting style = add(new ChoiceSetting("style", "Ko'rinish: quti, 3D quti (qirralari bilan), nur (yorug' hoshiya) yoki nuqta.", BOX, BOX, WIRE, GLOW, DOT));
-    private final ChoiceSetting color = add(new ChoiceSetting("color", "Rang: Standart - har ruda o'z rangida; Kamalak - o'zgarib turadi.", Palette.DEFAULT, Palette.NAMES));
+    private final ChoiceSetting color = add(new ChoiceSetting("color", "Rang: Standart - har ruda o'z rangida; Kamalak - o'zgarib turadi.", Palette.DEFAULT, Palette.NAMES).swatches(n -> Palette.stops(n, 0xC9C9D2)));
     private final BoolSetting fade = add(new BoolSetting("fade", "Uzoqdagi rudalar xiraroq ko'rinadi.", true));
     private final BoolSetting pulse = add(new BoolSetting("pulse", "Ramkalar yonib-o'chib turadi.", false));
     private final EnumMap<OreCatalog.Kind, BoolSetting> kinds = new EnumMap<>(OreCatalog.Kind.class);
@@ -36,6 +36,7 @@ public final class XrayModule extends Module {
             boolean on = k != OreCatalog.Kind.COAL && k != OreCatalog.Kind.COPPER && k != OreCatalog.Kind.QUARTZ;
             kinds.put(k, add(new BoolSetting(k.id, k.title + " rudasini ko'rsatadi.", on)));
         }
+        group("Rudalar", kinds.values().toArray(new BoolSetting[0]));
     }
 
     public List<OreFinderModule.Find> finds() {

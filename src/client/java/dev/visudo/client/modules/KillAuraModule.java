@@ -50,6 +50,9 @@ public final class KillAuraModule extends Module {
 
     public KillAuraModule() {
         super("kill-aura", "Yaqin maxluqlarga o'zi qarab, to'g'ri vaqtda uradi.", Category.COMBAT);
+        group("Nishon", players, hostile, passive, order, range, fov);
+        group("Zarba", cooldown, weapon, rotate, turn);
+        showIf(rotate::get, turn);
     }
 
     /** How many hits were made since the module was switched on. */

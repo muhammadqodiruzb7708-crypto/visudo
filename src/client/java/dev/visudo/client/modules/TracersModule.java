@@ -29,6 +29,7 @@ public final class TracersModule extends Module {
 
     public TracersModule() {
         super("tracers", "Atrofdagi maxluqlarga ekranda chiziq tortadi (dunyoga tegmaydi).", Category.RENDER);
+        group("Kimlar", players, hostile, passive, items, allies);
     }
 
     public boolean wants(int kind) {

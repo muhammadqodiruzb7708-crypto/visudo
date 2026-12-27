@@ -1,6 +1,7 @@
 package dev.visudo.core;
 
 import com.google.gson.JsonElement;
+import java.util.function.BooleanSupplier;
 
 /** One named option of a module. Knows how to read itself from text (commands) and from JSON (the config file). */
 public abstract class Setting<T> {
@@ -8,12 +9,41 @@ public abstract class Setting<T> {
     public final String description;
     public final T defaultValue;
     protected T value;
+    private String group = "";
+    private BooleanSupplier shown = () -> true;
 
     protected Setting(String name, String description, T defaultValue) {
         this.name = name;
         this.description = description;
         this.defaultValue = defaultValue;
         this.value = defaultValue;
+    }
+
+    /** Menyudagi bo'lim nomi; bo'sh bo'lsa eng tepada turadi. */
+    public final String group() {
+        return group;
+    }
+
+    final void group(String title) {
+        group = title;
+    }
+
+    final void shown(BooleanSupplier when) {
+        shown = when;
+    }
+
+    /** Menyuda hozir ko'rinishi kerakmi: boshqa sozlamaga bog'liq qatorlar keraksiz paytda yashirinadi. */
+    public final boolean visible() {
+        try {
+            return shown.getAsBoolean();
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /** Asl qiymatidan o'zgartirilganmi. */
+    public boolean changed() {
+        return !value.equals(defaultValue);
     }
 
     public T get() {

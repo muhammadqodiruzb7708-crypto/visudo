@@ -37,8 +37,9 @@ public final class Hud {
     private static final HudSurface KEYS = new HudSurface("keys");
     private static final HudSurface PROFILE = new HudSurface("profile");
     private static final HudSurface NOTICES = new HudSurface("notices");
-    private static final String[] CARD_NAMES = {"inventory-hud", "shulker-view", "day-counter"};
-    private static final HudSurface[] CARDS = {new HudSurface("inventory"), new HudSurface("shulker"), new HudSurface("day")};
+    private static final String[] CARD_NAMES = {"inventory-hud", "shulker-view", "day-counter", "build-saver", "blueprint", "bodyguard", "body-swap", "offline-bots", "seed-map"};
+    private static final HudSurface[] CARDS = {new HudSurface("inventory"), new HudSurface("shulker"), new HudSurface("day"),
+        new HudSurface("saver"), new HudSurface("blueprint"), new HudSurface("guard"), new HudSurface("swap"), new HudSurface("offline"), new HudSurface("seed")};
     private static long fpsWindowStart;
     private static int fpsFrames, fpsValue;
     private static final double BAR_MAX_W = 560, BAR_MARGIN = 10;
@@ -86,7 +87,8 @@ public final class Hud {
         List<Notices.Line> notices = Notices.visible(30);
         boolean anyCard = false;
         for (String name : CARD_NAMES) anyCard |= on(name, Module.class) != null;
-        if (!anyCard && notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null && xray == null) return;
+        List<dev.visudo.client.modules.BoxModule.Frame> boxes = WorldBoxes.frames();
+        if (!anyCard && boxes.isEmpty() && notices.isEmpty() && coords == null && !showOres && !showBar && !showBadge && stats == null && keys == null && profiler == null && tracers == null && esp == null && tags == null && xray == null) return;
 
         float partial = delta.getGameTimeDeltaPartialTick(false);
         double yaw = p.getViewYRot(partial);
@@ -94,7 +96,9 @@ public final class Hud {
         String dim = dimension(mc.level);
         int devW = mc.getWindow().getWidth(), devH = mc.getWindow().getHeight();
         double gs = mc.getWindow().getGuiScale();
-        double unit = Math.max(0.85, Math.min(3.0, devH / 720.0));
+        dev.visudo.menu.Design design = dev.visudo.menu.Design.get();
+        if (design != null) design.apply(System.currentTimeMillis());
+        double unit = Math.max(0.5, Math.max(0.85, Math.min(3.0, devH / 720.0)) * dev.visudo.menu.Theme.look().hudScale());
         int margin = Math.max(4, (int) Math.round(6 * unit));
         CanvasGfx measure = new CanvasGfx(new dev.visudo.menu.Canvas(), SmoothText.get(), null, unit);
 
@@ -103,6 +107,7 @@ public final class Hud {
         g.pose().pushMatrix();
         g.pose().scale((float) (1.0 / gs), (float) (1.0 / gs));
         if (tracers != null || esp != null || tags != null || xray != null) Overlay.render(g, mc, p, partial, devW, devH, unit, gs, esp, tags, tracers, xray);
+        if (!boxes.isEmpty()) WorldBoxes.render(g, mc, p, boxes, partial, devW, devH, unit);
         if (showBadge) {
             double[] size = HudCard.measureBadge(measure, "visudo");
             int w = (int) Math.ceil(size[0] * unit) + 1, h = (int) Math.ceil(size[1] * unit) + 1;

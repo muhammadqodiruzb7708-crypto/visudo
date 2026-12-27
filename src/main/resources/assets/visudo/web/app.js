@@ -126,13 +126,16 @@ function applyState(s) {
     const serverSel = (s.selected || []).filter((id) => ids.has(id));
     if (serverSel.length !== sel.size || serverSel.some((id) => !sel.has(id))) sel = new Set(serverSel);
   }
+  if (mKind === 'schematic') fillFiles();
   $('chipUnits').textContent = s.units.length + ' birlik';
   const running = s.missions.filter((m) => m.status === 'running').length;
   $('chipMissions').textContent = running + ' missiya';
   $('chipMap').textContent = 'xarita ' + (s.chunks || 0) + ' chunk';
   $('chipOwner').textContent = s.owner ? `${s.owner.name}  ${Math.round(s.owner.x)}, ${Math.round(s.owner.y)}, ${Math.round(s.owner.z)}` : '—';
-  const sig = JSON.stringify([s.units.map((u) => [u.id, u.name, Math.round(u.hp), u.label, u.act, u.surv ? 1 : 0]), Array.from(sel)]);
+  const sig = JSON.stringify([s.units.map((u) => [u.id, u.name, Math.round(u.hp), u.label, u.act, u.surv ? 1 : 0]), Array.from(sel), s.body]);
   if (sig !== lastSig) { lastSig = sig; renderUnits(); }
+  renderHome();
+  renderSeed();
   renderSurv();
   renderCard();
   renderGroups();
@@ -143,6 +146,81 @@ function applyState(s) {
   syncButtons();
   dirty();
 }
+// ---------- sid xaritasi ----------
+let seedKey = '';
+function placeRow(title, x, z, nether, bad) {
+  const li = el('li', bad ? 'bad' : '');
+  const box = el('div');
+  box.appendChild(el('b', '', title));
+  const s = el('span', '', `${x}, ${z}`);
+  if (nether) s.appendChild(el('i', 'net', '  Nether'));
+  else if (state.owner) s.appendChild(document.createTextNode('  ·  ' + Math.round(Math.hypot(x - state.owner.x, z - state.owner.z)) + ' m'));
+  box.appendChild(s);
+  li.appendChild(box);
+  const look = el('button', 'small', "Ko'rish");
+  look.type = 'button';
+  look.addEventListener('click', () => { if (VC.look) VC.look(x, z); });
+  li.appendChild(look);
+  if (!nether) {
+    const go = el('button', 'small', 'Yuborish');
+    go.type = 'button';
+    go.title = 'Tanlangan (yoki hamma) botlar shu yerga boradi';
+    go.addEventListener('click', () => post({ type: 'order', kind: 'move', units: sel.size ? Array.from(sel) : 'all', at: [x + 0.5, 70, z + 0.5] }));
+    li.appendChild(go);
+  }
+  return li;
+}
+function renderSeed() {
+  const a = state.atlas;
+  if (!a) return;
+  const pct = a.progress >= 0 && !a.seed ? Math.round(a.progress * 100) : a.percent;
+  $('seedPct').textContent = pct + '%';
+  $('seedBar').style.width = pct + '%';
+  $('seedStatus').textContent = a.status + (a.biomes ? ` · ${a.biomes} biom belgisi` : '') + (a.open ? ` · ${a.open} joy tekshirilmagan` : '');
+  $('seedNow').hidden = !a.seed;
+  $('seedText').textContent = a.seed || '';
+  const key = JSON.stringify([a.spots, a.relics, state.owner ? [Math.round(state.owner.x / 16), Math.round(state.owner.z / 16)] : 0]);
+  if (key === seedKey) return;
+  seedKey = key;
+  const far = (p) => (state.owner && !p.n ? Math.hypot(p.x - state.owner.x, p.z - state.owner.z) : 1e6);
+  const seen = {};
+  const best = a.spots.slice().sort((p, q) => far(p) - far(q)).filter((p) => (seen[p.k] = (seen[p.k] || 0) + 1) <= 2);
+  const first = ['strongholds', 'fortress'];
+  best.sort((p, q) => (first.includes(q.k) ? 1 : 0) - (first.includes(p.k) ? 1 : 0));
+  $('spotList').replaceChildren(...best.map((p) => placeRow(p.t, p.x, p.z, p.n)));
+  $('spotEmpty').hidden = best.length > 0;
+  $('relicList').replaceChildren(...a.relics.slice().reverse().map((r) => placeRow(r.t, r.x, r.z, r.n, r.bad)));
+  $('relicEmpty').hidden = a.relics.length > 0;
+}
+$('seedCopy').addEventListener('click', () => {
+  const done = () => toast('Sid nusxalandi');
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText($('seedText').textContent).then(done);
+  else { const r = document.createRange(); r.selectNodeContents($('seedText')); const g = getSelection(); g.removeAllRanges(); g.addRange(r); if (document.execCommand('copy')) done(); }
+});
+$('sGo').addEventListener('click', async () => {
+  const v = (id, lo, hi) => clamp(parseInt($(id).value, 10) || lo, lo, hi);
+  if (!await post({ type: 'spawn', role: 'worker', count: v('sCount', 1, 16), survive: $('sSurv').checked }, true)) return;
+  post({ type: 'order', kind: 'scout', units: 'selected', radius: v('sRadius', 200, 6000) });
+});
+
+// ---------- mavzu: o'yindagi menyu bilan bir xil ranglar ----------
+let themeKey = '';
+async function theme() {
+  if (!token || authFailed) return;
+  try {
+    const t = await getJson('/api/theme');
+    const key = JSON.stringify(t);
+    if (!t || key === themeKey) return;
+    themeKey = key;
+    const r = document.documentElement.style;
+    for (const [k, v] of Object.entries(t)) if (k === 'scheme') r.colorScheme = v; else r.setProperty('--' + k, v);
+    VC.accent = t.accent;
+    dirty();
+  } catch (e) { /* eski server: ranglar o'zgarmaydi */ }
+}
+setInterval(theme, 2500);
+setTimeout(theme, 60);
+
 function syncButtons() {
   $('disband').disabled = sel.size === 0;
   $('survGo').disabled = sel.size === 0;
@@ -215,10 +293,79 @@ function renderUnits() {
         if (VC.focus) VC.focus(u);
       }
     });
+    const enter = el('button', 'small enter', state.body === u.name ? 'Qaytish' : 'Kirish');
+    enter.type = 'button';
+    enter.title = state.body === u.name ? "O'z tanamga qaytish" : 'Shu botning tanasiga kirib o\'ynash';
+    enter.addEventListener('click', () => post({ type: 'swap', unit: state.body === u.name ? 'back' : u.id }));
+    li.className = 'unit-row';
     li.appendChild(b);
+    li.appendChild(enter);
     list.appendChild(li);
   }
 }
+
+// ---------- bosh sahifa ----------
+const FARM_TEXT = { 'ferma-shakarqamish.schem': 'Shakarqamish fermasi', 'ferma-dala.schem': "Bug'doy, sabzi, kartoshka", 'ferma-tajriba.schem': 'Tajriba (level) fermasi' };
+let homeFilesKey = null;
+function renderHome() {
+  const by = (role) => state.units.filter((u) => u.role === role).length;
+  $('nSoldier').textContent = by('soldier');
+  $('nArcher').textContent = by('archer');
+  $('nWorker').textContent = by('worker');
+  const max = state.units.reduce((n, u) => n + u.max, 0);
+  $('nHealth').textContent = max ? Math.round(state.units.reduce((n, u) => n + u.hp, 0) / max * 100) + '%' : '–';
+  $('bodyCard').hidden = !state.body;
+  $('bodyName').textContent = state.body || '';
+  $('guardSwitch').setAttribute('aria-checked', state.guards ? 'true' : 'false');
+  const files = state.schematics || [];
+  if (files.join('\n') !== homeFilesKey) {
+    homeFilesKey = files.join('\n');
+    const nice = (f) => FARM_TEXT[f] || f.replace(/\.[^.]+$/, '');
+    $('homeFiles').replaceChildren(...files.slice(0, 12).map((f) => {
+      const b = el('button', 'thumb' + (FARM_TEXT[f] ? ' farm' : ''), nice(f));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        showTab('mission');
+        setKind('schematic');
+        $('mFile').value = f;
+        if (state.owner && num('px') === null) {
+          $('px').value = Math.floor(state.owner.x) + 3;
+          $('py').value = Math.floor(state.owner.y);
+          $('pz').value = Math.floor(state.owner.z) + 3;
+        }
+        $('startMission').scrollIntoView({ block: 'nearest' });
+      });
+      return b;
+    }));
+  }
+  $('homeProgress').replaceChildren(...state.missions.filter((m) => m.status === 'running').map((m) => {
+    const box = el('div', 'progress');
+    box.appendChild(el('span', '', m.title));
+    box.appendChild(el('b', '', m.progress + '%'));
+    const bar = el('div', 'bar');
+    const i = el('i');
+    i.style.width = m.progress + '%';
+    bar.appendChild(i);
+    box.appendChild(bar);
+    return box;
+  }));
+}
+function guard(on) {
+  const v = (id, lo, hi) => clamp(parseInt($(id).value, 10) || 0, lo, hi);
+  return post({ type: 'squad', on, soldiers: v('gSoldiers', 0, 16), archers: v('gArchers', 0, 16), radius: v('gRadius', 6, 32) });
+}
+$('guardSwitch').addEventListener('click', () => guard($('guardSwitch').getAttribute('aria-checked') !== 'true'));
+['gSoldiers', 'gArchers', 'gRadius'].forEach((id) => $(id).addEventListener('change', () => { if (state && state.guards) guard(true); }));
+$('bodyNext').addEventListener('click', () => post({ type: 'swap', unit: 'next' }));
+$('bodyBack').addEventListener('click', () => post({ type: 'swap', unit: 'back' }));
+qa('[data-all]').forEach((b) => b.addEventListener('click', () => {
+  if (!state || !state.units.length) return toast('Avval bot yarating (Botlar bo\'limi)', true);
+  const kind = b.dataset.all;
+  const cmd = { type: 'order', kind, units: kind === 'farm' || kind === 'fish' ? 'role:worker' : 'all' };
+  if (kind === 'farm' || kind === 'fish') { cmd.at = [state.owner.x, state.owner.y, state.owner.z]; cmd.radius = 12; }
+  if (kind === 'survive') cmd.goal = 'auto';
+  post(cmd);
+}));
 
 // ---------- missions ----------
 let missionSig = '';
@@ -454,11 +601,26 @@ function setKind(k) {
   const box = k === 'build' || k === 'clear' || k === 'house';
   $('areaGroup').hidden = !box;
   $('pointGroup').hidden = box;
+  $('pointLabel').textContent = k === 'schematic' ? 'Chizmaning past burchagi (x, y, z)' : 'Nuqta (x, y, z)';
+  $('fileGroup').hidden = k !== 'schematic';
   $('blockGroup').hidden = k !== 'build';
   $('wallGroup').hidden = k !== 'house';
-  $('armyGroup').hidden = box;
+  $('armyGroup').hidden = box || k === 'schematic';
   $('secField').hidden = k !== 'guard';
-  $('workerGroup').hidden = !box;
+  $('workerGroup').hidden = !box && k !== 'schematic';
+  if (k === 'schematic') fillFiles();
+}
+let filesKey = null;
+/** Papkadagi chizmalar ro'yxati; ro'yxat o'zgarmagan bo'lsa tanlov joyida qoladi. */
+function fillFiles() {
+  const files = (state && state.schematics) || [];
+  const key = files.join('\n');
+  if (key === filesKey) return;
+  filesKey = key;
+  const pick = $('mFile'), old = pick.value;
+  pick.replaceChildren(...files.map((f) => new Option(f, f)));
+  if (files.includes(old)) pick.value = old;
+  pick.disabled = !files.length;
 }
 qa('#mKind button').forEach((b) => b.addEventListener('click', () => setKind(b.dataset.kind)));
 
@@ -512,7 +674,10 @@ $('startMission').addEventListener('click', async () => {
     if (x === null || z === null) return toast('Nuqtani kiriting yoki xaritadan tanlang', true);
     const y = num('py') === null ? (state && state.owner ? state.owner.y : 64) : num('py');
     const soldiers = clamp(parseInt($('mSoldiers').value, 10) || 0, 0, 16), archers = clamp(parseInt($('mArchers').value, 10) || 0, 0, 16);
-    cmd = { type: 'mission', preset: mKind, at: [x, y, z], soldiers, archers };
+    if (mKind === 'schematic') {
+      if (!$('mFile').value) return toast('Avval visudo/schematics papkasiga chizma soling', true);
+      cmd = { type: 'mission', preset: 'schematic', file: $('mFile').value, at: [x, y, z], workers, clear: $('fClear').checked, rotate: Number($('mRotate').value) };
+    } else cmd = { type: 'mission', preset: mKind, at: [x, y, z], soldiers, archers };
     if (mKind === 'guard') cmd.seconds = clamp(parseInt($('mSeconds').value, 10) || 120, 5, 1800);
   }
   const r = await post(cmd);
@@ -756,6 +921,8 @@ const VC = window.VC = {
   on(k, f) { hooks[k].push(f); },
   redraw: null,   // set by map3d.js
   focus: null,    // set by map3d.js: (unit) => move the camera there
+  look: null,     // set by map3d.js: (x, z) => move the camera there
+  accent: '#7468ff',
 };
 
 // ---------- start ----------

@@ -27,9 +27,20 @@ public interface Gfx {
 
     void logo(double x, double y, double size);
 
-    /** The dim layer over the whole screen (vertical gradient). Renderers may draw it themselves, outside the menu picture. */
-    default void scrim(double w, double h, int top, int bottom) {
-        gradient(0, 0, w, h, 0, top, bottom);
+    /** The layer behind the menu over the whole screen (vertical gradient through all {@code stops}). Renderers may draw it themselves, outside the menu picture. */
+    default void scrim(double w, double h, int[] stops) {
+        for (int i = 0; i + 1 < stops.length; i++) gradient(0, h * i / (stops.length - 1), w, h / (stops.length - 1), 0, stops[i], stops[i + 1]);
+    }
+
+    /** Ko'p rangli vertikal gradient, burchaklari yumaloq. */
+    void gradient(double x, double y, double w, double h, double r, int[] stops);
+
+    /** Chapdan o'ngga gradient (rang tanlash chiziqlari uchun). */
+    default void ramp(double x, double y, double w, double h, java.util.function.DoubleToIntFunction color) {
+        int n = (int) Math.max(12, Math.ceil(w / 3));
+        round(x, y, h, h, h / 2, color.applyAsInt(0));
+        round(x + w - h, y, h, h, h / 2, color.applyAsInt(1));
+        for (int i = 0; i < n; i++) rect(x + h / 2 + (w - h) * i / n, y, (w - h) / n, h, color.applyAsInt((i + 0.5) / n));
     }
 
     default void rect(double x, double y, double w, double h, int argb) {

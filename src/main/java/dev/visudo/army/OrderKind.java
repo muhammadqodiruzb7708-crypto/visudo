@@ -7,7 +7,8 @@ public enum OrderKind {
     IDLE("idle", "Kutmoqda"), MOVE("move", "Yurmoqda"), ATTACK_MOVE("attack_move", "Hujum bilan yurmoqda"),
     ATTACK("attack", "Hujum qilmoqda"), GUARD("guard", "Qo'riqlamoqda"), FOLLOW("follow", "Ergashmoqda"),
     PATROL("patrol", "Patrul"), MINE("mine", "Qazimoqda"), BUILD("build", "Qurmoqda"),
-    SURVIVE("survive", "Survival");
+    SURVIVE("survive", "Survival"), PROTECT("protect", "Sizni qo'riqlamoqda"),
+    FARM("farm", "Dehqonchilik qilmoqda"), FISH("fish", "Baliq ovlamoqda"), GEAR("gear", "Jihozlanmoqda"), SPAR("spar", "Siz bilan mashq qilmoqda"), SPEEDRUN("speedrun", "Speedrun"), SCOUT("scout", "Razvedkada");
 
     public final String key;
     public final String title;

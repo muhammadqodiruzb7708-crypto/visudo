@@ -30,15 +30,22 @@ public final class EspModule extends Module {
         "Ko'rinish: burchaklar, quti, 3D quti (qirralari bilan), nur (yorug' hoshiya) yoki to'ldirilgan quti.", CORNERS, CORNERS, BOX, WIRE, GLOW, FILL));
     private final ChoiceSetting anim = add(new ChoiceSetting("animation",
         "Harakat: pulsatsiya (yonib-o'chish), skaner (yuqoridan pastga o'tuvchi chiziq) yoki to'lqin (burchaklar nafas oladi).", ANIM_NONE, ANIM_NONE, ANIM_PULSE, ANIM_SCAN, ANIM_WAVE));
-    private final ChoiceSetting colorPlayers = add(new ChoiceSetting("color-players", "O'yinchilar rangi (Kamalak - o'zgarib turadi, Jon - jonga qarab).", Palette.DEFAULT, Palette.NAMES));
-    private final ChoiceSetting colorHostile = add(new ChoiceSetting("color-hostile", "Dushmanlar rangi.", Palette.DEFAULT, Palette.NAMES));
-    private final ChoiceSetting colorPassive = add(new ChoiceSetting("color-passive", "Tinch hayvonlar rangi.", Palette.DEFAULT, Palette.NAMES));
-    private final ChoiceSetting colorItems = add(new ChoiceSetting("color-items", "Buyumlar rangi.", Palette.DEFAULT, Palette.NAMES));
-    private final ChoiceSetting colorArmy = add(new ChoiceSetting("color-army", "Armiya birliklari rangi.", Palette.DEFAULT, Palette.NAMES));
+    private final ChoiceSetting colorPlayers = add(new ChoiceSetting("color-players", "O'yinchilar rangi (Kamalak - o'zgarib turadi, Jon - jonga qarab).", Palette.DEFAULT, Palette.NAMES).swatches(n -> Palette.stops(n, View.color(View.PLAYER))));
+    private final ChoiceSetting colorHostile = add(new ChoiceSetting("color-hostile", "Dushmanlar rangi.", Palette.DEFAULT, Palette.NAMES).swatches(n -> Palette.stops(n, View.color(View.HOSTILE))));
+    private final ChoiceSetting colorPassive = add(new ChoiceSetting("color-passive", "Tinch hayvonlar rangi.", Palette.DEFAULT, Palette.NAMES).swatches(n -> Palette.stops(n, View.color(View.PASSIVE))));
+    private final ChoiceSetting colorItems = add(new ChoiceSetting("color-items", "Buyumlar rangi.", Palette.DEFAULT, Palette.NAMES).swatches(n -> Palette.stops(n, View.color(View.ITEM))));
+    private final ChoiceSetting colorArmy = add(new ChoiceSetting("color-army", "Armiya birliklari rangi.", Palette.DEFAULT, Palette.NAMES).swatches(n -> Palette.stops(n, View.color(View.ALLY))));
     private int shown;
 
     public EspModule() {
         super("esp", "Maxluqlarni devor ortidan ham ramka bilan ajratadi (uzoqdan, FPS'ga yengil).", Category.RENDER);
+        group("Kimlar", players, hostile, passive, items, allies);
+        group("Ranglar", colorPlayers, colorHostile, colorPassive, colorItems, colorArmy);
+        showIf(players::get, colorPlayers);
+        showIf(hostile::get, colorHostile);
+        showIf(passive::get, colorPassive);
+        showIf(items::get, colorItems);
+        showIf(allies::get, colorArmy);
     }
 
     public boolean wants(int kind) {

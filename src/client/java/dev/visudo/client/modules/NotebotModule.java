@@ -59,7 +59,12 @@ public final class NotebotModule extends Module {
     private boolean finished;
 
     public NotebotModule() {
-        super("notebot", "Nota bloklarni sozlab, .nbs qo'shiqni ijro etadi (/visudo notebot play nom).", Category.MISC);
+        super("notebot", "Nota bloklarni sozlab, .nbs qo'shiqni ijro etadi. Fayllar visudo/songs papkasida.", Category.MISC);
+        dev.visudo.core.ListSetting song = add(new dev.visudo.core.ListSetting("qo'shiq", "visudo/songs papkasidagi .nbs fayllar.", "papka bo'sh", NotebotModule::songs));
+        add(new dev.visudo.core.ActionSetting("ijro-etish", "Tanlangan qo'shiqni boshlaydi.", () -> {
+            if (!play(song.get())) throw new IllegalStateException("Boshlanmadi: qo'shiq va yonidagi nota bloklarni tekshiring");
+        }));
+        add(new dev.visudo.core.ActionSetting("to'xtatish", "Ijroni to'xtatadi.", NotebotModule::stop));
     }
 
     @Override
