@@ -13,6 +13,16 @@ loom {
 	splitEnvironmentSourceSets()
 	accessWidenerPath = file("src/main/resources/visudo.accesswidener")
 
+	runs {
+		// Tabiiy dunyoda, ekransiz va tezlashtirilgan sinov (src/gametest, ServerLab). CI da ishlatilmaydi.
+		lab {
+			server()
+			runDir System.getProperty('lab.dir', 'build/run/lab')
+			source 'gametest'
+			System.getProperties().each { k, v -> if (k.toString().startsWith('lab.')) property(k.toString(), v.toString()) }
+		}
+	}
+
 	mods {
 		"visudo" {
 			sourceSet sourceSets.main
