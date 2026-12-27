@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>visudo · Armiya</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/app.css">
@@ -14,11 +14,11 @@
     <div class="brand">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
         <defs>
-          <radialGradient id="pg" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#9d94ff"/><stop offset="1" stop-color="#3f35f0"/></radialGradient>
+          <radialGradient id="pg" cx="35%" cy="30%" r="80%"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></radialGradient>
         </defs>
-        <ellipse cx="16" cy="17" rx="14" ry="5" fill="none" stroke="#7468ff" stroke-width="2" transform="rotate(-18 16 17)"/>
+        <ellipse cx="16" cy="17" rx="14" ry="5" fill="none" class="ring" stroke-width="2" transform="rotate(-18 16 17)"/>
         <circle cx="16" cy="16" r="8" fill="url(#pg)"/>
-        <path d="M5 21c4 3 17 0 22-7" fill="none" stroke="#b9b3ff" stroke-width="2" stroke-linecap="round"/>
+        <path d="M5 21c4 3 17 0 22-7" fill="none" class="arc" stroke-width="2" stroke-linecap="round"/>
       </svg>
       <div class="brand-text"><b>visudo</b><span>Armiya boshqaruvi</span></div>
     </div>
@@ -87,14 +87,60 @@
 
     <aside class="side" aria-label="Boshqaruv paneli">
       <div class="tabs" role="tablist" aria-label="Bo'limlar">
-        <button role="tab" id="tab-units" aria-controls="pane-units" aria-selected="true" data-tab="units">Birlik</button>
+        <button role="tab" id="tab-home" aria-controls="pane-home" aria-selected="true" data-tab="home">Asosiy</button>
+        <button role="tab" id="tab-units" aria-controls="pane-units" aria-selected="false" tabindex="-1" data-tab="units">Botlar</button>
         <button role="tab" id="tab-surv" aria-controls="pane-surv" aria-selected="false" tabindex="-1" data-tab="surv">Survival</button>
         <button role="tab" id="tab-mission" aria-controls="pane-mission" aria-selected="false" tabindex="-1" data-tab="mission">Missiya</button>
+        <button role="tab" id="tab-seed" aria-controls="pane-seed" aria-selected="false" tabindex="-1" data-tab="seed">Sid</button>
         <button role="tab" id="tab-ai" aria-controls="pane-ai" aria-selected="false" tabindex="-1" data-tab="ai">AI</button>
         <button role="tab" id="tab-log" aria-controls="pane-log" aria-selected="false" tabindex="-1" data-tab="log">Jurnal</button>
       </div>
 
-      <section class="pane" id="pane-units" role="tabpanel" aria-labelledby="tab-units">
+      <section class="pane" id="pane-home" role="tabpanel" aria-labelledby="tab-home">
+        <div class="tally" aria-label="Armiya tarkibi">
+          <div><i class="sh sq"></i><b id="nSoldier">0</b><span>askar</span></div>
+          <div><i class="sh tri"></i><b id="nArcher">0</b><span>o'qchi</span></div>
+          <div><i class="sh dia"></i><b id="nWorker">0</b><span>ishchi</span></div>
+          <div><i class="sh heart"></i><b id="nHealth">–</b><span>jon</span></div>
+        </div>
+
+        <div class="card body-card" id="bodyCard" hidden>
+          <h3>Siz hozir <span id="bodyName"></span> tanasidasiz</h3>
+          <div class="row"><button class="primary" id="bodyNext">Keyingi bot</button><button class="danger" id="bodyBack">O'z tanamga qaytish</button></div>
+        </div>
+
+        <div class="card">
+          <header><h3>Meni himoya qilish</h3><button class="switch" id="guardSwitch" role="switch" aria-checked="false" aria-label="Meni himoya qilish"><i></i></button></header>
+          <p class="muted">Jangchilar doim yoningizda yuradi va sizga hujum qilgan moblarni uradi. Halok bo'lgani o'rniga yangisi keladi.</p>
+          <div class="grid3 tight">
+            <label class="mini-field"><span>Askar</span><input type="number" id="gSoldiers" min="0" max="16" value="2"></label>
+            <label class="mini-field"><span>O'qchi</span><input type="number" id="gArchers" min="0" max="16" value="1"></label>
+            <label class="mini-field"><span>Masofa</span><input type="number" id="gRadius" min="6" max="32" value="16"></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <header><h3>Uy yoki ferma qurish</h3></header>
+          <p class="muted" id="homeBuildText">Chizmani tanlang: botlar materialni o'zi topib, quradi.</p>
+          <div class="thumbs" id="homeFiles"></div>
+          <div id="homeProgress"></div>
+        </div>
+
+        <div class="card">
+          <header><h3>Hammaga buyruq</h3></header>
+          <div class="tiles">
+            <button class="tile" data-all="follow"><b>Ortimdan yuring</b><span>hamma sizga ergashadi</span></button>
+            <button class="tile" data-all="farm"><b>Dehqonchilik</b><span>ishchilar atrofingizdagi ekinni yig'adi</span></button>
+            <button class="tile" data-all="gear"><b>Olmosgacha jihozlaning</b><span>noldan hamma asbob va zirhni yasaydi</span></button>
+            <button class="tile" data-all="speedrun"><b>Speedrun</b><span>Nether, End va ajdahogacha o'zi boradi</span></button>
+            <button class="tile" data-all="fish"><b>Baliq ovlang</b><span>ishchilar yaqin suvda baliq tutadi</span></button>
+            <button class="tile" data-all="survive"><b>Survivalga chiqing</b><span>o'zlari yog'och, tosh, temir topadi</span></button>
+            <button class="tile" data-all="stop"><b>To'xtang</b><span>hamma ishini tashlaydi</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane" id="pane-units" role="tabpanel" aria-labelledby="tab-units" hidden>
         <div class="group">
           <div class="row wrap">
             <button class="pill" data-select="all">Hammasi</button>
@@ -156,6 +202,7 @@
             <button role="radio" aria-checked="true" data-kind="build">Qurilish</button>
             <button role="radio" aria-checked="false" data-kind="clear">Tozalash</button>
             <button role="radio" aria-checked="false" data-kind="house">Uy</button>
+            <button role="radio" aria-checked="false" data-kind="schematic">Chizma</button>
             <button role="radio" aria-checked="false" data-kind="assault">Hujum</button>
             <button role="radio" aria-checked="false" data-kind="guard">Post</button>
           </div>
@@ -172,8 +219,14 @@
             <span class="muted" id="areaInfo"></span>
           </div>
         </div>
+        <div class="group" id="fileGroup" hidden>
+          <label class="field"><span>Fayl</span><select id="mFile"></select></label>
+          <p class="muted" id="fileHint">.schem yoki .litematic faylni o'yin papkasidagi visudo/schematics ga soling.</p>
+          <label class="field"><span>Burish</span><select id="mRotate"><option value="0">Burilmasin</option><option value="1">90° (soat mili bo'yicha)</option><option value="2">180°</option><option value="3">270°</option></select></label>
+          <label class="check"><input type="checkbox" id="fClear" checked><span>Avval joyni tozalash</span></label>
+        </div>
         <div class="group" id="pointGroup" hidden>
-          <div class="label">Nuqta (x, y, z)</div>
+          <div class="label" id="pointLabel">Nuqta (x, y, z)</div>
           <div class="grid3">
             <input type="number" id="px" aria-label="x" placeholder="x"><input type="number" id="py" aria-label="y" placeholder="y"><input type="number" id="pz" aria-label="z" placeholder="z">
           </div>
@@ -204,6 +257,31 @@
         <h3 class="sub">Missiyalar</h3>
         <div id="missionList"></div>
         <p class="empty" id="missionsEmpty">Missiya yo'q.</p>
+      </section>
+
+      <section class="pane" id="pane-seed" role="tabpanel" aria-labelledby="tab-seed" hidden>
+        <div class="card">
+          <header><h3>Dunyo sidi</h3><b id="seedPct" class="muted">0%</b></header>
+          <div class="bar" role="img" aria-label="Sidni topish uchun yig'ilgan ma'lumot"><i id="seedBar"></i></div>
+          <div class="seed-now" id="seedNow" hidden><code id="seedText"></code><button class="small" id="seedCopy">Nusxalash</button></div>
+          <p class="muted" id="seedStatus">Inshoot izlanmoqda</p>
+        </div>
+        <div class="card">
+          <header><h3>Razvedka</h3></header>
+          <p class="muted">Botlar atrofingizdagi hududni kezib, kema, portal, qishloq, shaxta va boshqa inshootlarni topadi. Sid shulardan hisoblanadi.</p>
+          <div class="grid3 tight">
+            <label class="mini-field"><span>Botlar</span><input type="number" id="sCount" min="1" max="16" value="4"></label>
+            <label class="mini-field"><span>Radius</span><input type="number" id="sRadius" min="200" max="6000" step="100" value="1500"></label>
+          </div>
+          <label class="check gap"><input type="checkbox" id="sSurv" checked><span>Survival qilsin (qo'li bo'sh)</span></label>
+          <button class="primary" id="sGo">Razvedkaga chiqarish</button>
+        </div>
+        <h3 class="sub">Hisoblangan joylar</h3>
+        <ul class="places" id="spotList"></ul>
+        <p class="empty" id="spotEmpty">Sid topilgach, stronghold, qal'a, qishloq va boshqa joylar shu yerda chiqadi.</p>
+        <h3 class="sub">Botlar ko'rgan inshootlar</h3>
+        <ul class="places" id="relicList"></ul>
+        <p class="empty" id="relicEmpty">Hali hech narsa topilmadi.</p>
       </section>
 
       <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
