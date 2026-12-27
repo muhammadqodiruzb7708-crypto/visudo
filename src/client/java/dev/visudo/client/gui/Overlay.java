@@ -271,7 +271,7 @@ final class Overlay {
     }
 
     /** One straight line as a single rotated rectangle, starting at (x, y). */
-    private static void segment(GuiGraphics g, double x, double y, double angle, double len, int thick, int color) {
+    static void segment(GuiGraphics g, double x, double y, double angle, double len, int thick, int color) {
         g.pose().pushMatrix();
         g.pose().translate((float) x, (float) y);
         g.pose().rotate((float) angle);
