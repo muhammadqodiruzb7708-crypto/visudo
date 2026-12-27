@@ -150,4 +150,45 @@ public class PathfinderMoreTest {
             assertEquals("round " + round, shortest(w, START, goal), total, 1e-6);
         }
     }
+
+    /** Bir blokli jar: tubi yo'q. */
+    private static final class Pit implements Pathfinder.Terrain {
+        @Override
+        public boolean solid(int x, int y, int z) {
+            return y <= -1 && x != 5;
+        }
+
+        @Override
+        public boolean avoid(int x, int y, int z) {
+            return false;
+        }
+    }
+
+    @Test
+    public void gapsAreJumpedOnlyWhenAllowed() {
+        assertTrue(Pathfinder.find(new Pit(), START, 10, 0, 0, 5000, new Options(1, true, true)).complete());
+        assertFalse(Pathfinder.find(new Pit(), START, 10, 0, 0, 5000, new Options(1, true, true, false)).complete());
+    }
+
+    @Test
+    public void withoutGapsStepsUpAreNeverDiagonal() {
+        World w = new World();
+        w.blocks.add(new Node(1, 0, 1));
+        assertTrue(Pathfinder.legalMove(w, START, new Node(1, 1, 1)));
+        assertFalse(Pathfinder.legalMove(w, START, new Node(1, 1, 1), new Options(1, true, true, false)));
+    }
+
+    @Test
+    public void nearIsEnoughAndWeightLooksAtFewerCells() {
+        World w = new World();
+        for (int x = 3; x <= 30; x++) for (int z = -30; z <= 30; z++) if ((x * 7 + z * 13) % 5 == 0) w.costly.add(new Node(x, 0, z));
+        Pathfinder.Search exact = new Pathfinder.Search(w, START, 32, 0, 3, 50000, new Options(3, true)), quick = new Pathfinder.Search(w, START, 32, 0, 3, 50000, new Options(3, true, true), 4, 2);
+        while (!exact.step(100)) { }
+        while (!quick.step(100)) { }
+        Result a = exact.result(), b = quick.result();
+        assertTrue(a.complete() && b.complete());
+        Node end = b.path().get(b.path().size() - 1);
+        assertTrue(Math.abs(end.x() - 32) <= 2 && Math.abs(end.z() - 3) <= 2);
+        assertTrue(b.visited() < a.visited());
+    }
 }
