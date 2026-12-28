@@ -1,29 +1,77 @@
 package dev.visudo.client.modules;
 
+import dev.visudo.client.gui.BlockMarkHud;
+import dev.visudo.client.gui.BlockMarkScreen;
+import dev.visudo.core.ActionSetting;
+import dev.visudo.core.BlockMarks;
+import dev.visudo.core.BoolSetting;
 import dev.visudo.core.Category;
 import dev.visudo.core.Module;
-import dev.visudo.core.Waypoints;
+import java.io.IOException;
+import java.nio.file.Path;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 /**
- * Waypoints mods style block marking: look at a block, sneak and press the pick-block button (middle click) to mark it,
- * again to remove the mark. A mark is an ordinary waypoint: saved per world, listed by /visudo waypoint list and shown
- * on the compass while the waypoints module is on. A beam of particles stands on marked blocks nearby.
+ * Block marks with a name and a colour. Sneak + pick-block (middle click) on any block marks it and opens the list,
+ * where marks are renamed, recoloured and deleted. The labels show through walls while the module is on.
  */
 public final class BlockMarkModule extends Module {
-    private static final String PREFIX = "b-";
+    private static final BlockMarks MARKS = new BlockMarks();
+    private static boolean loaded;
+    private final BoolSetting ask = add(new BoolSetting("ask", "Belgilagandan keyin nom va rang oynasini ochadi.", true));
     private boolean wasDown;
-    private int wait;
 
     public BlockMarkModule() {
-        super("block-mark", "Shift + o'rta tugma bilan qaralayotgan blokni belgilaydi (kompas uchun waypoints ni ham yoqing).", Category.WORLD);
+        super("block-mark", "Shift + o'rta tugma: blokni belgilash. Nom, rang va o'chirish - royxat tugmasida.", Category.WORLD);
+        add(new ActionSetting("royxat", "Belgilar ro'yxati: nom, rang, o'chirish.",
+            () -> Minecraft.getInstance().setScreen(new BlockMarkScreen())));
+        BlockMarkHud.register();
+    }
+
+    private static Path file() {
+        return FabricLoader.getInstance().getConfigDir().resolve("visudo").resolve("block-marks.json");
+    }
+
+    public static BlockMarks marks() {
+        if (!loaded) {
+            loaded = true;
+            try {
+                MARKS.load(file());
+            } catch (IOException e) {
+                say("Belgilar o'qilmadi: " + e.getMessage());
+            }
+        }
+        return MARKS;
+    }
+
+    public static void save() {
+        try {
+            MARKS.save(file());
+        } catch (IOException e) {
+            say("Belgilar saqlanmadi: " + e.getMessage());
+        }
+    }
+
+    private static void say(String text) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p != null) p.displayClientMessage(Component.literal(text), false);
+    }
+
+    /** The name the current world's marks are stored under. */
+    public static String world() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getCurrentServer() != null) return mc.getCurrentServer().ip;
+        return mc.getSingleplayerServer() != null ? mc.getSingleplayerServer().getWorldData().getLevelName() : "";
+    }
+
+    public static String dimension() {
+        return Dim.of(Minecraft.getInstance().level);
     }
 
     @Override
@@ -32,44 +80,23 @@ public final class BlockMarkModule extends Module {
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null) return;
         boolean down = mc.screen == null && p.isShiftKeyDown() && mc.options.keyPickItem.isDown();
-        if (down && !wasDown) toggle(mc, p);
+        if (down && !wasDown) mark(mc, p);
         wasDown = down;
-        if (wait-- > 0) return;
-        wait = 10;
-        String dim = Dim.of(mc.level);
-        for (Waypoints.Point w : Waypoints.shared().inDimension(dim, p.getX(), p.getZ())) {
-            if (!w.name().startsWith(PREFIX)) continue;
-            for (int up = 1; up <= 8; up++) {
-                mc.level.addParticle(ParticleTypes.END_ROD, w.x() + 0.5, w.y() + up * 0.6 + 0.6, w.z() + 0.5, 0, 0, 0);
-            }
-        }
     }
 
-    private void toggle(Minecraft mc, LocalPlayer p) {
+    private void mark(Minecraft mc, LocalPlayer p) {
         HitResult hit = p.pick(128, 1.0f, false);
         if (!(hit instanceof BlockHitResult block) || hit.getType() != HitResult.Type.BLOCK) return;
         BlockPos at = block.getBlockPos();
-        String dim = Dim.of(mc.level);
-        String message = null;
-        for (Waypoints.Point w : Waypoints.shared().inDimension(dim, p.getX(), p.getZ())) {
-            if (w.name().startsWith(PREFIX) && w.x() == at.getX() && w.y() == at.getY() && w.z() == at.getZ()) {
-                Waypoints.shared().remove(w.name());
-                message = "Belgi o'chirildi: " + w.name();
-                break;
-            }
+        BlockMarks.Mark m = marks().at(world(), dimension(), at.getX(), at.getY(), at.getZ());
+        if (m == null) {
+            String name = mc.level.getBlockState(at).getBlock().getName().getString();
+            m = new BlockMarks.Mark(world(), dimension(), at.getX(), at.getY(), at.getZ(),
+                name.substring(0, Math.min(name.length(), BlockMarks.MAX_NAME)), 0xFFC857);
+            marks().all().add(m);
+            save();
+            say("Belgilandi: " + m.name + " (" + m.x + " " + m.y + " " + m.z + ")");
         }
-        if (message == null) {
-            String path = BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(at).getBlock()).getPath();
-            String base = PREFIX + path.substring(0, Math.min(path.length(), 17));
-            int n = 1;
-            while (Waypoints.shared().get(base + "-" + n) != null) n++;
-            String name = base + "-" + n;
-            message = Waypoints.shared().add(name, at.getX(), at.getY(), at.getZ(), dim)
-                ? "Belgilandi: " + name + " (" + at.getX() + " " + at.getY() + " " + at.getZ() + ")"
-                : "Belgi saqlanmadi (ro'yxat to'lgan bo'lishi mumkin)";
-        }
-        Runnable changed = WaypointsModule.onListChanged;
-        if (changed != null) changed.run();
-        p.displayClientMessage(Component.literal(message), true);
+        if (ask.get()) mc.setScreen(new BlockMarkScreen(m));
     }
 }
