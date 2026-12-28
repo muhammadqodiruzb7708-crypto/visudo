@@ -117,6 +117,7 @@ public final class ModuleList {
         add(new OfflineBotsModule());
         add(new dev.visudo.menu.Design());
         add(new SeedMapModule());
+        add(new BlockMarkModule());
     }
 
     private static void add(dev.visudo.core.Module m) {
