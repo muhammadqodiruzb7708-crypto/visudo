@@ -24,6 +24,7 @@ public final class OfflineBotsModule extends Module implements CardModule {
 
     public OfflineBotsModule() {
         super("offline-bots", "Offline akkauntli botlar: siz turgan serverga oddiy o'yinchidek kiradi, mod shart emas (server online-mode=false bo'lsin).", Category.AUTOPILOT);
+        add(new ActionSetting("ismlar", "Har bir botga ism yozing. Botlar qayta yoqilganda qo'llanadi.", this::askNames));
         add(new ActionSetting("ortimdan-yurish", "Hammasi ortingizdan yuradi.", () -> {
             NetSquad.follow();
             Chat.info("Botlar ortingizdan yuradi");
@@ -59,11 +60,19 @@ public final class OfflineBotsModule extends Module implements CardModule {
             throw new IllegalStateException("Avval \"Ruxsatim bor\" ni yoqing: server sizniki bo'lsin yoki egasi botlarga ruxsat bergan bo'lsin");
         }
         NetSquad.start(names.get());
+        if (dev.visudo.core.BotNames.offline().isEmpty()) askNames();
         Chat.info("Botlar kirmoqda: " + count.get() + " ta");
+    }
+
+    private void askNames() {
+        Minecraft.getInstance().setScreen(new dev.visudo.client.gui.BotNameScreen(count.get(),
+            dev.visudo.core.BotNames.offline(), dev.visudo.core.BotNames::setOffline));
     }
 
     @Override
     protected void onTick() {
+        // ismlar yozilayotganda botlar kirmay turadi
+        if (Minecraft.getInstance().screen instanceof dev.visudo.client.gui.BotNameScreen) return;
         NetSquad.guard(guard.get());
         NetSquad.tick(count.get());
     }

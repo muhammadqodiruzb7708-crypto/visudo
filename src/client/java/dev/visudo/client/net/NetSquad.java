@@ -110,7 +110,9 @@ public final class NetSquad {
         }
         while (TEAM.size() < want) {
             int n = TEAM.size() + 1;
-            TEAM.add(new Member(prefix + "_" + n, n));
+            String owner = mc.player.getGameProfile().name();
+            TEAM.add(new Member(dev.visudo.core.BotNames.offline(n - 1, prefix + "_" + n,
+                name -> name.equalsIgnoreCase(owner) || TEAM.stream().anyMatch(m -> m.name.equalsIgnoreCase(name))), n));
         }
         Vec3 owner = mc.player.position();
         for (int i = 0; i < TEAM.size(); i++) {
