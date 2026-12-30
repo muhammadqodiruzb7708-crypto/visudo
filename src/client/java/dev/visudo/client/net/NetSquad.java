@@ -30,6 +30,10 @@ public final class NetSquad {
     /** Yuborilgan joy (null - egasiga ergashadi) va u qaysi olamda. */
     private static Vec3 point;
     private static Object pointLevel;
+    /** Dehqonchilik buyrug'i: {@code point} - dala markazi. */
+    private static boolean farming;
+
+    private static final java.util.Set<net.minecraft.core.BlockPos> claimed = new java.util.HashSet<>();
 
     private NetSquad() {
     }
@@ -40,6 +44,7 @@ public final class NetSquad {
         NetBot bot;
         NetBrain brain;
         int tries, joinAt, playing;
+        final NetFarm farm = new NetFarm();
 
         Member(String name, int number) {
             this.name = name;
@@ -75,6 +80,7 @@ public final class NetSquad {
         prefix = names;
         order = NetBrain.Order.FOLLOW;
         point = null;
+        farming = false;
         lastJoin = ticks - JOIN_EVERY;
     }
 
@@ -115,6 +121,7 @@ public final class NetSquad {
                 name -> name.equalsIgnoreCase(owner) || TEAM.stream().anyMatch(m -> m.name.equalsIgnoreCase(name))), n));
         }
         Vec3 owner = mc.player.position();
+        claimed.clear();
         for (int i = 0; i < TEAM.size(); i++) {
             Member m = TEAM.get((i + ticks) % TEAM.size()); // yo'l qidirish navbati har tickda siljiydi
             if (m.bot == null) join(m);
@@ -146,7 +153,12 @@ public final class NetSquad {
             m.brain.guard = guard;
             boolean sent = point != null && m.brain.order == NetBrain.Order.FOLLOW;
             Object level = sent ? pointLevel : mc.level.dimension();
-            m.brain.tick(level.equals(b.dimension) ? (sent ? point : owner) : null);
+            boolean here = level.equals(b.dimension);
+            boolean farm = farming && sent && here;
+            Vec3 goal = farm ? m.farm.goal(b, point, claimed) : sent ? point : owner;
+            m.brain.tick(here ? goal : null);
+            // jang qilayotgan yoki ovqatlanayotgan bot ekinga tegmaydi
+            if (farm && m.brain.label.equals(NetBrain.Order.FOLLOW.title)) m.farm.act(b);
             b.end();
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger("visudo").warn("Network bot {} failed", m.name, e);
@@ -179,6 +191,7 @@ public final class NetSquad {
     private static int each(NetBrain.Order o, Block block) {
         order = o;
         point = null;
+        farming = false;
         int n = 0;
         for (Member m : TEAM) {
             if (m.brain == null) continue;
@@ -201,6 +214,12 @@ public final class NetSquad {
         pointLevel = Minecraft.getInstance().level.dimension();
     }
 
+    /** Shu dalada pishgan ekinlarni yig'ib, qayta ekadi. */
+    public static void farm(Vec3 center) {
+        moveTo(center);
+        farming = true;
+    }
+
     public static void stay() {
         each(NetBrain.Order.STAY, null);
     }
@@ -220,7 +239,7 @@ public final class NetSquad {
             if (b == null || b.phase != NetBot.Phase.PLAYING) {
                 out.add(new Row(m.name, m.tries < 0 ? "Kira olmadi" : "Kirmoqda", 0, 0, false, 0, 0, 0, 0));
             } else {
-                String label = point != null && m.brain.order == NetBrain.Order.FOLLOW ? "Belgilangan joyda" : m.brain.label;
+                String label = point != null && m.brain.order == NetBrain.Order.FOLLOW ? (farming ? "Dehqonchilik" : "Belgilangan joyda") : m.brain.label;
                 out.add(new Row(m.name, label, Math.round(b.health), b.food, true, b.body.x, b.body.y, b.body.z, m.brain.load()));
             }
         }
