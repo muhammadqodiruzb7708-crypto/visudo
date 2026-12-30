@@ -24,6 +24,7 @@ public final class NametagsModule extends Module {
 
     public NametagsModule() {
         super("nametags", "Maxluqlar tepasida nomi, joni va masofasini ko'rsatadi (uzoqdan ham).", Category.RENDER);
+        group("Kimlar", players, hostile, passive);
     }
 
     public boolean wants(int kind) {

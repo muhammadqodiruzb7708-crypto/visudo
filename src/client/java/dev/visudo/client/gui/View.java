@@ -38,16 +38,9 @@ public final class View {
         return OTHER;
     }
 
-    /** Outline colour of a kind (opaque ARGB). */
+    /** Outline colour of a kind (opaque ARGB); the player picks them on the design page. */
     public static int color(int kind) {
-        return switch (kind) {
-            case PLAYER -> 0xFFB58CFF;
-            case HOSTILE -> 0xFFFF5C5C;
-            case PASSIVE -> 0xFF6BE08A;
-            case ITEM -> 0xFFFFD84A;
-            case ALLY -> 0xFF4FD1FF;
-            default -> 0xFFFFFFFF;
-        };
+        return dev.visudo.menu.Design.mark(kind);
     }
 
     /** Creatures (and items) within {@code r} blocks of the player, refreshed every four ticks. Do not change the list. */

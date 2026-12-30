@@ -89,7 +89,7 @@ public class VisudoClient implements ClientModInitializer {
         return key.length() > 48 ? key.substring(0, 48) : key;
     }
 
-    static void saveWaypoints() {
+    public static void saveWaypoints() {
         Path f = waypointFile;
         if (f == null) return;
         try {
@@ -144,6 +144,16 @@ public class VisudoClient implements ClientModInitializer {
         } catch (RuntimeException e) {
             Game.LOG.error("Modules not registered", e);
         }
+        dev.visudo.core.Profiles.directory(FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("profiles"));
+        dev.visudo.menu.Design design = dev.visudo.menu.Design.get();
+        if (design != null) {
+            design.clipboard(() -> Minecraft.getInstance().keyboardHandler.getClipboard(), s -> Minecraft.getInstance().keyboardHandler.setClipboard(s));
+            ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+                if (mc.level == null) design.surroundings("", false);
+                else design.surroundings(mc.level.dimension() == net.minecraft.world.level.Level.NETHER ? "nether" : mc.level.dimension() == net.minecraft.world.level.Level.END ? "end" : "overworld",
+                    Math.floorMod(mc.level.getDayTime(), 24000L) >= 13000 && Math.floorMod(mc.level.getDayTime(), 24000L) < 23000);
+            });
+        }
         boolean firstRun = !Files.exists(configFile());
         try {
             Config.load(configFile());
@@ -167,6 +177,8 @@ public class VisudoClient implements ClientModInitializer {
             leftWorld();
             dev.visudo.core.Module army = Modules.get("army");
             if (army != null) Modules.setEnabled(army, false);
+            dev.visudo.core.Module net = Modules.get("offline-bots");
+            if (net != null) Modules.setEnabled(net, false);
             dev.visudo.client.army.ClientArmy.stop();
         });
         dev.visudo.client.army.ClientArmy.init();

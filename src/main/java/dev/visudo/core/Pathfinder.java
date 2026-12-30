@@ -76,7 +76,12 @@ public final class Pathfinder {
     }
 
     /** {@code maxDrop}: the highest fall onto ground. {@code jump}: jumps allowed. {@code swim}: water allowed. */
-    public record Options(int maxDrop, boolean jump, boolean swim) {
+    public record Options(int maxDrop, boolean jump, boolean swim, boolean gaps) {
+        /** {@code gaps}: bir blokli jar ustidan sakrash mumkinmi (pastda lava bo'lsa, xavfli). */
+        public Options(int maxDrop, boolean jump, boolean swim) {
+            this(maxDrop, jump, swim, jump);
+        }
+
         public Options(int maxDrop, boolean jump) {
             this(maxDrop, jump, true);
         }
@@ -156,6 +161,7 @@ public final class Pathfinder {
                 if (!free(t, b.x(), y, b.z(), o) || !free(t, b.x(), y + 1, b.z(), o)) return false;
             }
         }
+        if (diagonal && dy != 0 && o.jump() && !o.gaps()) return false; // jar ustida qiyshiq sakrash xavfli
         if (diagonal) {
             if (t.climbable(a.x(), a.y(), a.z()) || t.climbable(b.x(), b.y(), b.z())) return false;
             for (int y = Math.min(a.y(), b.y()); y <= Math.max(a.y(), b.y()) + 1; y++) { // both corners open
@@ -168,7 +174,7 @@ public final class Pathfinder {
 
     /** A jump over one missing floor block, only where going a little too far is harmless. */
     private static boolean gap(Terrain t, Node a, Node b, Options o) {
-        if (!o.jump() || a.y() != b.y()) return false;
+        if (!o.gaps() || a.y() != b.y()) return false;
         int sx = (b.x() - a.x()) / 2, sz = (b.z() - a.z()) / 2, mx = a.x() + sx, mz = a.z() + sz, y = a.y();
         if (!t.floor(a.x(), y - 1, a.z()) || !t.floor(b.x(), y - 1, b.z()) || t.floor(mx, y - 1, mz)) return false;
         for (int k = 1; k <= 3; k++) if (t.avoid(mx, y - k, mz)) return false; // never over lava or fire
@@ -211,6 +217,8 @@ public final class Pathfinder {
         private final int goalX, goalY, goalZ, maxNodes;
         private final boolean anyY;
         private final Options opt;
+        private final double weight;
+        private final int near;
         private final Map<Long, State> states = new HashMap<>();
         private final PriorityQueue<double[]> open = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0])); // {f, id}
         private final List<State> byId = new ArrayList<>();
@@ -224,6 +232,16 @@ public final class Pathfinder {
          * @param maxNodes how many cells may be looked at before giving up
          */
         public Search(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes, Options opt) {
+            this(t, start, goalX, goalY, goalZ, maxNodes, opt, 1, 0);
+        }
+
+        /**
+         * {@code weight} above 1 hurries towards the goal: far fewer cells are looked at where every step is dear (digging), and the
+         * route may cost up to that many times the best one. {@code near}: getting this close to the goal (in every direction) is enough.
+         */
+        public Search(Terrain t, Node start, int goalX, int goalY, int goalZ, int maxNodes, Options opt, double weight, int near) {
+            this.weight = weight;
+            this.near = near;
             this.t = t;
             this.goalX = goalX;
             this.goalY = goalY;
@@ -258,6 +276,10 @@ public final class Pathfinder {
             return result != null;
         }
 
+        public int visited() {
+            return visited;
+        }
+
         /** The route, once {@link #step} has returned true. */
         public Result result() {
             return result;
@@ -265,7 +287,7 @@ public final class Pathfinder {
 
         private void expand(State cur) {
             Node n = cur.node;
-            if (n.x() == goalX && n.z() == goalZ && (anyY || n.y() == goalY)) {
+            if (Math.abs(n.x() - goalX) <= near && Math.abs(n.z() - goalZ) <= near && (anyY || Math.abs(n.y() - goalY) <= near)) {
                 result = new Result(build(cur), true, visited);
                 return;
             }
@@ -312,7 +334,7 @@ public final class Pathfinder {
             if (st.closed || cur.g + cost >= st.g) return;
             st.g = cur.g + cost;
             st.parent = cur;
-            open.add(new double[] {st.g + heuristic(m, goalX, goalY, goalZ, anyY), st.id});
+            open.add(new double[] {st.g + weight * heuristic(m, goalX, goalY, goalZ, anyY), st.id});
         }
     }
 

@@ -74,6 +74,9 @@ public final class CrystalAuraModule extends Module {
 
     public CrystalAuraModule() {
         super("crystal-aura", "End kristalni zarar hisobi bilan qo'yadi va portlatadi (crystal PvP).", Category.COMBAT);
+        group("Nishon", players, hostile, passive, targetRange);
+        group("Zarar", minDamage, maxSelf, facePlace);
+        group("Tezlik va masofa", placeRange, breakRange, placeDelay, breakDelay, switchHand);
     }
 
     public int places() {

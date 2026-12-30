@@ -51,6 +51,11 @@ public final class ElytraFlyModule extends Module {
 
     public ElytraFlyModule() {
         super("elytra-fly", "Elytra bilan tugmalar orqali uchish, avto-uchish va avto-raketa.", Category.MOVEMENT);
+        group("Tugmalar bilan uchish", speed, vspeed, accel, hover, follow);
+        group("Raketa", rockets, rocketSpeed);
+        showIf(() -> mode.get().equals(CONTROL), speed, vspeed, accel, hover, follow);
+        showIf(() -> mode.get().equals(PLAIN), rockets);
+        showIf(() -> mode.get().equals(PLAIN) && rockets.get(), rocketSpeed);
     }
 
     /** Rockets used since the module was switched on. */

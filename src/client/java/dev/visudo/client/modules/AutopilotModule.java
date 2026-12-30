@@ -1,14 +1,20 @@
 package dev.visudo.client.modules;
 
 import dev.visudo.client.Chat;
+import dev.visudo.client.VisudoClient;
+import dev.visudo.core.ActionSetting;
 import dev.visudo.core.BoolSetting;
 import dev.visudo.core.Category;
+import dev.visudo.core.ChoiceSetting;
 import dev.visudo.core.IntSetting;
+import dev.visudo.core.ListSetting;
 import dev.visudo.core.Module;
 import dev.visudo.core.Modules;
 import dev.visudo.core.Pathfinder;
 import dev.visudo.core.Pathfinder.Node;
+import dev.visudo.core.RoutePlan;
 import dev.visudo.core.Trips;
+import dev.visudo.core.Waypoints;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,8 +26,11 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -51,6 +60,15 @@ public final class AutopilotModule extends Module {
     private final IntSetting minHealth = add(new IntSetting("min-health", "Jon shuncha qolsa to'xtaydi (0 = o'chiq).", 6, 0, 19));
     private final BoolSetting sound = add(new BoolSetting("sound", "Yetib borganda ovoz beradi.", true));
 
+    private final ChoiceSetting target = add(new ChoiceSetting("manzil", "Yurish tugmasi qayerga olib boradi.", "qaragan joy",
+        "qaragan joy", "saqlangan joy", "karavotim", "o'lgan joyim", "oldinga", "aylanib chiqish", "tasodifiy", "ortga"));
+    private final ListSetting place = add(new ListSetting("saqlangan-joy", "Belgilangan joylar ro'yxati.", "hali yo'q",
+        () -> Waypoints.shared().all().stream().map(Waypoints.Point::name).toList()));
+    private final IntSetting far = add(new IntSetting("masofa", "Oldinga, aylanib chiqish va tasodifiy manzil uchun necha blok.", 200, 16, 5000));
+    private final ListSetting being = add(new ListSetting("kimga-ergashish", "Yaqindagi mob, hayvon yoki o'yinchilar.", "yaqinda hech kim yo'q", AutopilotModule::beings));
+
+    private Entity followed;
+    private int followAt;
     private ClientLevel level;
     private boolean hasGoal, paused, complete, announced, turned;
     private int goalX, goalY, goalZ;
@@ -61,7 +79,148 @@ public final class AutopilotModule extends Module {
     private double lastX, lastZ, prevX, prevZ, walked, initial;
 
     public AutopilotModule() {
-        super("autopilot", "Belgilangan joyga o'zi yo'l topib yuradi (/visudo goto x y z).", Category.AUTOPILOT);
+        super("autopilot", "Tanlangan joyga o'zi yo'l topib yuradi. Manzilni tanlang va Yurish tugmasini bosing.", Category.AUTOPILOT);
+        showIf(() -> target.get().equals("saqlangan joy"), place);
+        showIf(() -> List.of("oldinga", "aylanib chiqish", "tasodifiy", "ortga").contains(target.get()), far);
+        add(new ActionSetting("yurish", "Tanlangan manzilga yo'l oladi.", () -> travel(false)));
+        add(new ActionSetting("navbatga-qo'shish", "Hozirgi safardan keyin shu manzilga ham boradi.", () -> travel(true)));
+        add(new ActionSetting("ergashish", "Tanlangan mob yoki o'yinchi ortidan yuradi.", this::follow));
+        add(new ActionSetting("patrul", "Navbatdagi nuqtalarni aylanib yuradi (yana bossangiz to'xtaydi).", () -> {
+            if (!active()) throw new IllegalStateException("Avval Yurish va Navbatga qo'shish bilan nuqtalar bering");
+            if (!TRIPS.patrolling() && TRIPS.queued() == 0) throw new IllegalStateException("Patrul uchun navbatga yana nuqta qo'shing");
+            Chat.info(TRIPS.togglePatrol() ? "Patrul yoqildi" : "Patrul o'chirildi");
+        }));
+        add(new ActionSetting("pauza-yoki-davom", "Safarni to'xtatib turadi yoki davom ettiradi.", () -> {
+            if (!setPaused(!paused)) throw new IllegalStateException("Autopilot yurmayapti");
+            Chat.info(paused ? "Pauza" : "Davom etaman");
+        }));
+        add(new ActionSetting("shu-joyni-saqlash", "Turgan joyingiz ro'yxatga qo'shiladi.", AutopilotModule::savePlace));
+        add(new ActionSetting("joyni-o'chirish", "Tanlangan saqlangan joyni ro'yxatdan o'chiradi.", () -> {
+            if (!Waypoints.shared().remove(place.get())) throw new IllegalStateException("Ro'yxat bo'sh");
+            VisudoClient.saveWaypoints();
+        }));
+        group("Yo'l", target, place, far, setting("yurish"), setting("navbatga-qo'shish"), setting("pauza-yoki-davom"), setting("patrul"));
+        group("Ergashish", being, setting("ergashish"));
+        group("Joylar", setting("shu-joyni-saqlash"), setting("joyni-o'chirish"));
+        group("Yurish qoidalari", sprint, jump, maxFall, turn, minHealth, timeout, search, sound);
+    }
+
+    private static LocalPlayer me() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) throw new IllegalStateException("Avval dunyoga kiring");
+        return p;
+    }
+
+    /** Tanlangan manzilning nuqtalari (aylanib chiqish va tasodifiyda bir nechta). */
+    private List<Trips.Goal> goals() {
+        LocalPlayer p = me();
+        ClientLevel lv = Minecraft.getInstance().level;
+        int x = p.getBlockX(), z = p.getBlockZ();
+        switch (target.get()) {
+            case "saqlangan joy": {
+                Waypoints.Point w = Waypoints.shared().get(place.get());
+                if (w == null) throw new IllegalStateException("Avval joy saqlang (Shu joyni saqlash)");
+                return List.of(point(w, lv));
+            }
+            case "o'lgan joyim": {
+                Waypoints.Point w = Waypoints.shared().get("olim");
+                if (w == null) throw new IllegalStateException("O'lgan joyingiz belgilanmagan (waypoints moduli yoqilgan bo'lsin)");
+                return List.of(point(w, lv));
+            }
+            case "karavotim": {
+                BlockPos at = p.blockPosition(), best = null;
+                for (BlockPos q : BlockPos.betweenClosed(at.offset(-48, -16, -48), at.offset(48, 16, 48))) {
+                    if (lv.getBlockState(q).is(BlockTags.BEDS) && (best == null || q.distSqr(at) < best.distSqr(at))) best = q.immutable();
+                }
+                if (best == null) throw new IllegalStateException("48 blok ichida karavot yo'q");
+                return List.of(new Trips.Goal(best.getX(), best.getY() + 1, best.getZ()));
+            }
+            case "oldinga":
+                return List.of(Trips.ahead(p.getX(), p.getZ(), p.getYRot(), far.get(), ANY_LEVEL));
+            case "aylanib chiqish":
+                return RoutePlan.spiral(x, z, Math.max(1, Math.min(5, far.get() / 64)), 32, ANY_LEVEL);
+            case "tasodifiy":
+                return RoutePlan.wander(x, z, Math.min(500, far.get()), 10, new java.util.Random(), ANY_LEVEL);
+            case "ortga": {
+                Trips.Goal g = TRIPS.origin();
+                if (g == null) throw new IllegalStateException("Hali safar bo'lmagan");
+                return List.of(g);
+            }
+            default: {
+                BlockPos at = Aim.spot();
+                return List.of(new Trips.Goal(at.getX(), at.getY(), at.getZ()));
+            }
+        }
+    }
+
+    /** Boshqa olamdagi joy Nether nisbatida hisoblanadi: portalga yaqin nuqta chiqadi. */
+    private static Trips.Goal point(Waypoints.Point w, ClientLevel lv) {
+        String here = lv.dimension() == Level.NETHER ? "nether" : lv.dimension() == Level.OVERWORLD ? "overworld" : "end";
+        if (w.dim().equals(here)) return new Trips.Goal(w.x(), w.y(), w.z());
+        if (w.dim().equals("end") || here.equals("end")) throw new IllegalStateException("Bu joy boshqa olamda: " + w.dim());
+        Chat.info("Joy " + w.dim() + " olamida: unga mos portal nuqtasiga boraman");
+        boolean toNether = here.equals("nether");
+        return new Trips.Goal(Trips.convert(w.x(), toNether), ANY_LEVEL, Trips.convert(w.z(), toNether));
+    }
+
+    private void travel(boolean more) {
+        List<Trips.Goal> all = goals();
+        followed = null;
+        boolean first = !more;
+        for (Trips.Goal g : all) {
+            if (!(first ? goTo(g.x(), g.y(), g.z()) : queue(g.x(), g.y(), g.z()))) throw new IllegalStateException("Autopilot yoqilmadi");
+            first = false;
+        }
+        Chat.info(all.size() > 1 ? "Marshrut: " + all.size() + " nuqta" : (more ? "Navbatga qo'shildi: " : "Yo'lga chiqdim: ") + show(all.get(0)));
+    }
+
+    private static List<String> beings() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return List.of();
+        java.util.TreeSet<String> out = new java.util.TreeSet<>();
+        for (Entity e : mc.level.entitiesForRendering()) if (e != mc.player && e instanceof LivingEntity && e.distanceTo(mc.player) < 96) out.add(e.getName().getString());
+        return List.copyOf(out);
+    }
+
+    private void follow() {
+        LocalPlayer p = me();
+        Entity best = null;
+        for (Entity e : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (e == p || !(e instanceof LivingEntity) || !e.isAlive() || !e.getName().getString().equals(being.get())) continue;
+            if (best == null || e.distanceToSqr(p) < best.distanceToSqr(p)) best = e;
+        }
+        if (best == null) throw new IllegalStateException("Yaqinda hech kim yo'q");
+        if (!goTo(best.getBlockX(), best.getBlockY(), best.getBlockZ())) throw new IllegalStateException("Autopilot yoqilmadi");
+        followed = best;
+        followAt = 0;
+        Chat.info(being.get() + " ortidan yuraman");
+    }
+
+    /** Ergashilayotgan jonzot siljigan bo'lsa, manzilni yangilaydi. true - hozircha yonida turibmiz. */
+    private boolean trail(LocalPlayer p) {
+        if (followed == null) return false;
+        if (followed.isRemoved() || !followed.isAlive()) {
+            followed = null;
+            return false;
+        }
+        boolean near = p.distanceToSqr(followed) < 9;
+        if (!near && ++followAt % 15 == 0 && (Math.abs(followed.getBlockX() - goalX) > 1 || Math.abs(followed.getBlockZ() - goalZ) > 1)) {
+            setGoal(followed.getBlockX(), followed.getBlockY(), followed.getBlockZ());
+        }
+        return near;
+    }
+
+    private static void savePlace() {
+        LocalPlayer p = me();
+        String dim = Minecraft.getInstance().level.dimension() == Level.NETHER ? "nether"
+            : Minecraft.getInstance().level.dimension() == Level.OVERWORLD ? "overworld" : "end";
+        for (int i = 1; ; i++) {
+            if (Waypoints.shared().get("joy-" + i) != null) continue;
+            if (!Waypoints.shared().add("joy-" + i, p.getBlockX(), feet(p), p.getBlockZ(), dim)) throw new IllegalStateException("Ro'yxat to'lgan");
+            VisudoClient.saveWaypoints();
+            Chat.info("Saqlandi: joy-" + i);
+            return;
+        }
     }
 
     @Override
@@ -190,6 +349,7 @@ public final class AutopilotModule extends Module {
             reason = "o'zingiz to'xtatdingiz";
         }
         TRIPS.clear();
+        followed = null;
         hasGoal = false;
         paused = false;
         path = null;
@@ -234,7 +394,11 @@ public final class AutopilotModule extends Module {
             return;
         }
         if (!hasGoal) {
-            finish("failed", "Nishon yo'q. Masalan: /visudo goto 100 64 -20");
+            try {
+                travel(false); // modul tugmasi yoki klavish bilan yoqildi: tanlangan manzilga
+            } catch (IllegalStateException e) {
+                finish("failed", e.getMessage());
+            }
             return;
         }
         if (!p.isAlive()) {
@@ -250,7 +414,11 @@ public final class AutopilotModule extends Module {
         }
         if (moved < 2) walked += moved; // a teleport is not walking
         ticks++;
-        if (timeout.get() > 0 && ticks > timeout.get() * 20) {
+        if (trail(p)) {
+            release(mc);
+            return;
+        }
+        if (timeout.get() > 0 && followed == null && ticks > timeout.get() * 20) {
             fail(p, "Vaqt tugadi, to'xtadim.");
             return;
         }
@@ -259,7 +427,8 @@ public final class AutopilotModule extends Module {
             return;
         }
         if (left(p) < 1.0 && (goalY == ANY_LEVEL || Math.abs(p.getY() - goalY) < 0.75)) {
-            arrive(mc, p);
+            if (followed == null) arrive(mc, p);
+            else release(mc);
             return;
         }
         if (path != null && (offPath(p) || (ticks % 10 == 0 && p.onGround() && blocked(mc)))) {

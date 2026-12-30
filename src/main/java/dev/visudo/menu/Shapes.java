@@ -109,6 +109,11 @@ public final class Shapes {
 
     /** A rounded rectangle filled with a vertical gradient (top colour to bottom colour). */
     public static void gradient(Sink s, double x, double y, double w, double h, double radius, int top, int bottom) {
+        gradient(s, x, y, w, h, radius, t -> lerp(top, bottom, t));
+    }
+
+    /** Rangi balandlik bo'yicha funksiya bilan berilgan yumaloq to'rtburchak ({@code t} - tepadan 0..1). */
+    public static void gradient(Sink s, double x, double y, double w, double h, double radius, java.util.function.DoubleToIntFunction at) {
         int x0 = (int) Math.round(x), y0 = (int) Math.round(y);
         int x1 = (int) Math.round(x + w), y1 = (int) Math.round(y + h);
         int hh = y1 - y0;
@@ -118,7 +123,7 @@ public final class Shapes {
         int runStart = -1, runColor = 0;
         for (int j = 0; j <= hh; j++) {
             boolean inMiddle = j < hh && j >= r && j < hh - r;
-            int color = j < hh ? lerp(top, bottom, (j + 0.5) / hh) : 0;
+            int color = j < hh ? at.applyAsInt((j + 0.5) / hh) : 0;
             if (runStart >= 0 && (!inMiddle || color != runColor)) {
                 quad(s, x0, y0 + runStart, x1 - x0, j - runStart, runColor);
                 runStart = -1;

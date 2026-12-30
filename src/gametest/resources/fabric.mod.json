@@ -3,9 +3,17 @@
 	"id": "visudo-test",
 	"version": "1.0.0",
 	"name": "visudo game tests",
-	"environment": "client",
+	"environment": "*",
 	"entrypoints": {
+		"server": [
+			"dev.visudo.client.army.ServerLab"
+		],
 		"fabric-client-gametest": [
+			"dev.visudo.test.DesignGameTest",
+			"dev.visudo.test.BlueprintGameTest",
+			"dev.visudo.test.CorpsGameTest",
+			"dev.visudo.test.OfflineBotsGameTest",
+			"dev.visudo.test.SpeedrunGameTest",
 			"dev.visudo.test.SchematicGameTest",
 			"dev.visudo.test.ModuleGameTest",
 			"dev.visudo.test.VisudoClientGameTest"

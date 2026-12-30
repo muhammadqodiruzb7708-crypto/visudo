@@ -34,7 +34,7 @@ public final class TreasureHuntModule extends Module {
             last = r;
             ticks = 0;
             hidden = true;
-            p.displayClientMessage(Component.literal("Xazina yashirildi. Toping!"), false);
+            dev.visudo.client.Chat.info("Xazina yashirildi. Toping!");
             return;
         }
         if (++ticks % 10 != 0) return;
@@ -45,7 +45,7 @@ public final class TreasureHuntModule extends Module {
                 mc.level.addParticle(ParticleTypes.HAPPY_VILLAGER, p.getX() + random.nextDouble() * 2 - 1,
                     p.getY() + random.nextDouble() * 2, p.getZ() + random.nextDouble() * 2 - 1, 0, 0, 0);
             }
-            p.displayClientMessage(Component.literal("Topdingiz! Vaqt: " + ticks / 20 + " s. Jami xazina: " + found), false);
+            dev.visudo.client.Chat.info("Topdingiz! Vaqt: " + ticks / 20 + " s. Jami xazina: " + found);
             hidden = false;
             return;
         }

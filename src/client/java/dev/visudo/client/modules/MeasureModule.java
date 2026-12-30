@@ -37,7 +37,7 @@ public final class MeasureModule extends Module {
         }
         int x = Math.abs(pos.getX() - first.getX()) + 1, y = Math.abs(pos.getY() - first.getY()) + 1, z = Math.abs(pos.getZ() - first.getZ()) + 1;
         double distance = Math.round(Math.sqrt(pos.distSqr(first)) * 10) / 10.0;
-        p.displayClientMessage(Component.literal("Masofa " + distance + ", o'lcham " + x + " x " + y + " x " + z + " = " + (long) x * y * z + " blok"), false);
+        dev.visudo.client.Chat.info("Masofa " + distance + ", o'lcham " + x + " x " + y + " x " + z + " = " + (long) x * y * z + " blok");
         first = null;
     }
 

@@ -8,6 +8,7 @@ import dev.visudo.army.AiHttp;
 import dev.visudo.army.AiPlanner;
 import dev.visudo.army.ArmyConfig;
 import dev.visudo.army.ArmyJson;
+import dev.visudo.army.Blueprint;
 import dev.visudo.army.Cells;
 import dev.visudo.army.Cmd;
 import dev.visudo.army.Formation;
@@ -90,30 +91,34 @@ public final class ArmyHub {
     private static MinecraftServer server;
     private static UUID ownerUuid;
     static Scheduler scheduler;
-    private static final Map<String, Unit> units = new LinkedHashMap<>();
-    private static final Set<String> selected = new LinkedHashSet<>();
+    static final Map<String, Unit> units = new LinkedHashMap<>();
+    static final Set<String> selected = new LinkedHashSet<>();
     private static int nextId = 1;
     private static final Queue<Cmd> queue = new ConcurrentLinkedQueue<>();
-    private static ArmyConfig config = ArmyConfig.defaults();
-    private static String worldKey = "world";
+    static ArmyConfig config = ArmyConfig.defaults();
+    static String worldKey = "world";
     private static Path registryFile;
     private static boolean dirty;
-    private static long tick;
+    static long tick;
     /** How many bots may still join the game this tick (joining many at once would stall the server). */
     private static int joinsLeft;
     private static boolean purgePending;
     private static long lastMapTick = -1000;
+    static long lastSchematicList = -1000;
+    static List<String> schematics = List.of();
     private static int errors;
-    private static final Deque<JsonObject> log = new ArrayDeque<>();
+    static final Deque<JsonObject> log = new ArrayDeque<>();
     private static long logSeq, lastSchedSeq;
 
     // published for other threads
-    private static volatile String stateJson = EMPTY_STATE;
-    private static final Explored explored = new Explored();
-    private static volatile Snapshots.Snap snap = Snapshots.Snap.EMPTY;
+    static volatile String stateJson = EMPTY_STATE;
+    static final Explored explored = new Explored();
+    static volatile Snapshots.Snap snap = Snapshots.Snap.EMPTY;
     private static volatile double ownerX, ownerZ;
-    private static volatile List<String> listing = List.of();
-    private static volatile Proposal proposal;
+    /** Egasining ko'rganlari: umumiy daftarga (atlas) u ham qo'shiladi. */
+    private static Sight ownerSight;
+    static volatile List<String> listing = List.of();
+    static volatile Proposal proposal;
     private static volatile int aiSeq;
     private static volatile WebConsole web;
     private static volatile String webNote = "";
@@ -163,8 +168,25 @@ public final class ArmyHub {
         if (installed) return;
         installed = true;
         ServerTickEvents.END_SERVER_TICK.register(ArmyHub::serverTick);
+        // Botlar haqiqiy o'yinchini hech qachon yaralamaydi (o'q yo'lida turib qolsa ham); mashq jangi - egasining o'z so'rovi.
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.ALLOW_DAMAGE.register((hit, source, amount) ->
+            !(source.getEntity() instanceof Bot b) || !(hit instanceof ServerPlayer) || hit instanceof Bot || b.spars(hit));
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((old, now, alive) -> {
+            synchronized (LOCK) {
+                if (running && now.getUUID().equals(ownerUuid)) BodySwap.respawned(now);
+            }
+        });
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((h, s) -> {
+            synchronized (LOCK) {
+                if (h.player.getUUID().equals(ownerUuid) && BodySwap.keeper() != null) BodySwap.back(h.player);
+            }
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
             synchronized (LOCK) {
+                if (s == server) {
+                    Mason.sweepAll(); // missiya saqlanmaydi: ustunlar dunyoda qolib ketmasin
+                    goHome(s);
+                }
                 if (s == server && running) {
                     // the server thread is stopping this very moment: the bags are as they were
                     for (Unit u : units.values()) {
@@ -223,10 +245,20 @@ public final class ArmyHub {
             stateJson = EMPTY_STATE;
             proposal = null;
             loadRegistry();
+            Atlas.open(s, armyDir().resolve("atlas").resolve(worldKey + ".json"));
+            ownerSight = new Sight();
             purgePending = true;
             running = true;
         }
         return null;
+    }
+
+    /** Armiya to'xtashidan oldin egasi, albatta, o'z tanasi va narsalariga qaytadi. */
+    private static void goHome(MinecraftServer s) {
+        Guardian.clear();
+        Quartermaster.releaseAll();
+        ServerPlayer owner = ownerUuid == null ? null : s.getPlayerList().getPlayer(ownerUuid);
+        if (owner != null && BodySwap.keeper() != null) BodySwap.back(owner);
     }
 
     public static void stop() {
@@ -415,14 +447,16 @@ public final class ArmyHub {
 
     /** Checks a JSON command (from the web page or a chat command) and queues it. Throws IllegalArgumentException with a message. */
     public static String submit(JsonObject command) {
-        if (!running) throw new IllegalArgumentException("armiya yoqilmagan (/visudo toggle army)");
-        Cmd cmd = Cmd.parse(command, limits());
+        if (!running) throw new IllegalArgumentException("armiya yoqilmagan (army modulini yoqing)");
+        Cmd cmd = Blueprints.isMission(command) ? Blueprints.mission(command, limits()) : Cmd.parse(command, limits());
         send(cmd);
         return switch (cmd) {
             case Cmd.Spawn s -> s.count() + " ta " + s.role().title.toLowerCase(Locale.ROOT) + " yaratiladi";
             case Cmd.Give g -> "buyruq: " + g.kind().title;
             case Cmd.Mission m -> "missiya navbatga qo'yildi: " + m.plan().title();
             case Cmd.Select s -> "tanlandi";
+            case Cmd.Swap w -> "tana almashmoqda";
+            case Cmd.Squad q -> q.on() ? "tansoqchilar chaqirildi" : "himoya to'xtadi";
             case Cmd.Cancel c -> "missiya bekor qilinadi";
             case Cmd.Disband d -> "birliklar tarqatiladi";
             case Cmd.Ai a -> "AI reja tuzmoqda";
@@ -473,6 +507,16 @@ public final class ArmyHub {
         int maxUnits();
 
         boolean unlimitedSupply();
+
+        /** Yetishmagan materialni ishchilar o'zi topib keladimi. */
+        default boolean autoGather() {
+            return true;
+        }
+
+        /** Yangi jangchilarning qurol-aslahasi: basic, iron, diamond, netherite. */
+        default String kit() {
+            return "basic";
+        }
 
         int port();
 
@@ -526,7 +570,7 @@ public final class ArmyHub {
             return null;
         }
     };
-    private static volatile Host host = SERVER_HOST;
+    static volatile Host host = SERVER_HOST;
 
     public static void setHost(Host h) {
         host = h == null ? SERVER_HOST : h;
@@ -538,6 +582,21 @@ public final class ArmyHub {
 
     public static boolean unlimitedSupply() {
         return host.unlimitedSupply();
+    }
+
+    static boolean autoGather() {
+        return host.autoGather();
+    }
+
+    static String kit() {
+        return host.kit();
+    }
+
+    /** Materialni birga ishlatadigan ishchilar: bittasi topgan narsadan hammasi foydalanadi. */
+    static List<Bot> porters() {
+        List<Bot> out = new ArrayList<>();
+        for (Unit u : units.values()) if (u.role == Role.WORKER && u.bot != null && !u.bot.isDeadOrDying() && u != BodySwap.keeper()) out.add(u.bot);
+        return out;
     }
 
     static String shortName(Block b) {
@@ -558,9 +617,13 @@ public final class ArmyHub {
         return BuiltInRegistries.BLOCK.getValue(key);
     }
 
+    static boolean denied(Block b) {
+        return DENY.contains(shortName(b));
+    }
+
     static boolean blockOk(String id) {
         Block b = blockOf(id);
-        if (b == null || DENY.contains(shortName(b))) return false;
+        if (b == null || denied(b)) return false;
         BlockState st = b.defaultBlockState();
         return !st.hasBlockEntity() && st.getFluidState().isEmpty() && b.asItem() != Items.AIR;
     }
@@ -572,6 +635,8 @@ public final class ArmyHub {
             synchronized (LOCK) {
                 if (pendingCleanup && !running) {
                     pendingCleanup = false;
+                    Mason.sweepAll();
+                    goHome(srv);
                     for (Unit u : units.values()) {
                         Bot b = u.bot;
                         u.bot = null;
@@ -587,6 +652,7 @@ public final class ArmyHub {
                         }
                     }
                     saveRegistry();
+                    Atlas.close();
                 }
             }
         }
@@ -631,7 +697,10 @@ public final class ArmyHub {
         }
 
         List<String> gone = new ArrayList<>();
-        for (Unit u : units.values()) {
+        // Yo'l qidirish vaqti cheklangan: navbat har tickda keyingi birlikdan boshlanadi, hech kim doim oxirida qolmaydi.
+        List<Unit> turn = new ArrayList<>(units.values());
+        java.util.Collections.rotate(turn, (int) (tick % Math.max(1, turn.size())));
+        for (Unit u : turn) {
             if (!link(srv, u, lv)) {
                 if (u.missingTicks < 0) gone.add(u.id);
                 continue;
@@ -662,16 +731,40 @@ public final class ArmyHub {
                 m.setGlowingTag(want);
                 u.glow = want;
             }
-            if (u.order == OrderKind.SURVIVE) Survivor.tick(u, m, u.lastLevel, owner, tick);
+            m.getNavigation().keep = u.work != null && u.work.mason != null ? u.work.mason::keep : null;
+            if (u == BodySwap.keeper()) {
+                m.setTarget(null);
+                m.getNavigation().stop();
+            } else if (u.order == OrderKind.SURVIVE) Survivor.tick(u, m, u.lastLevel, owner, tick);
             else if (u.order == OrderKind.MINE || u.order == OrderKind.BUILD) Worker.tick(u, m, u.lastLevel, owner, tick);
             else Pilot.tick(u, m, u.lastLevel, owner, tick);
+            if (Atlas.get() != null) Atlas.get().observe(u.id, u.name, m, u.sight, u.lastLevel, tick);
+        }
+        if (Atlas.get() != null) {
+            if (!owner.isSpectator() && ownerSight != null) { // siz ko'rganingiz ham umumiy daftarga tushadi
+                ownerSight.look(lv, owner, 14, 100, tick);
+                Atlas.get().observe("owner", owner.getName().getString(), owner, ownerSight, lv, tick);
+            }
+            Atlas.get().tick(tick);
+            if (tick % 100 == 7 && lv.dimension() != net.minecraft.world.level.Level.END) {
+                int k = lv.dimension() == net.minecraft.world.level.Level.NETHER ? 8 : 1;
+                Atlas.get().follow(owner.getX() * k, owner.getZ() * k);
+            }
         }
         for (String id : gone) forget(id);
+        Role wanted = Guardian.tick(units.values(), owner, lv, tick);
+        if (wanted != null && units.size() < host.maxUnits()) {
+            Set<String> before = new LinkedHashSet<>(selected);
+            spawn(new Cmd.Spawn(wanted, 1), owner, lv);
+            selected.clear();
+            selected.addAll(before);
+        }
+        Mason.sweep(units.values());
 
         List<Scheduler.UnitView> views = new ArrayList<>();
         for (Unit u : units.values()) {
             if (u.bot == null || u.bot.isDeadOrDying()) continue;
-            boolean free = u.jobId == 0 && u.order == OrderKind.IDLE && u.engaged == null;
+            boolean free = u != BodySwap.keeper() && u.jobId == 0 && u.order == OrderKind.IDLE && u.engaged == null;
             views.add(new Scheduler.UnitView(u.id, u.role, u.bot.getX(), u.bot.getY(), u.bot.getZ(), free));
         }
         Scheduler.TickResult r = scheduler.tick(tick, views);
@@ -689,7 +782,7 @@ public final class ArmyHub {
         }
         mirrorEvents();
 
-        if (tick % 5 == 0) publish(owner, lv);
+        if (tick % 5 == 0) HubState.publish(owner, lv);
         if (tick - lastMapTick >= 10) {
             lastMapTick = tick;
             List<double[]> eyes = new ArrayList<>();
@@ -715,9 +808,22 @@ public final class ArmyHub {
                     LOG.warn("Could not remove the dead bot {}", u.name, ex);
                 }
                 u.bot = null;
+                if (u.survive && u.order != OrderKind.IDLE && u.care.deaths < 20) { // survivalda qaytadan tug'iladi va ishini davom ettiradi
+                    u.reborn = u.order;
+                    u.bag = null;
+                    net.minecraft.core.BlockPos sp = srv.overworld().getRespawnData().pos();
+                    u.lastX = sp.getX() + 0.5;
+                    u.lastZ = sp.getZ() + 0.5;
+                    srv.overworld().getChunk(sp); // balandlikni bilish uchun
+                    u.lastY = srv.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sp.getX(), sp.getZ());
+                    u.missingTicks = 0;
+                    u.lastLookup = tick;
+                    return false;
+                }
                 u.missingTicks = -1;
                 return false;
             }
+            if (u.deadTicks == 1 && u.survive) Care.died(u, m, tick);
             return true;
         }
         if (m != null && m.isRemoved()) {
@@ -763,6 +869,12 @@ public final class ArmyHub {
         u.idleHere();
         if (u.survive) {
             u.bot.survival = true;
+            if (u.reborn != null) {
+                OrderKind k = u.reborn;
+                u.reborn = null;
+                if (k == OrderKind.SURVIVE) again = true;
+                else u.setOrder(k);
+            }
             if (again) startSurvival(u, u.surv != null ? u.surv.goal : Survival.Goal.AUTO);
         }
         return true;
@@ -773,6 +885,18 @@ public final class ArmyHub {
         for (ServerLevel l : srv.getAllLevels()) {
             for (Mob m : l.getEntities(EntityTypeTest.forClass(Mob.class), x -> x.getTags().contains(Units.LEGACY_TAG))) m.discard();
         }
+    }
+
+    /** Speedrun tugadi: o'yin o'yinchini Enddan tug'ilish joyiga qaytaradi, bot ham o'sha yerda buyruq kutadi. */
+    static void finishRun(Unit u, long now) {
+        ServerLevel over = u.bot.level().getServer().overworld();
+        net.minecraft.core.BlockPos sp = over.getRespawnData().pos();
+        over.getChunk(sp);
+        int y = over.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sp.getX(), sp.getZ());
+        u.bot.teleportTo(over, sp.getX() + 0.5, y, sp.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+        u.idleHere();
+        logEvent("speedrun", 0, u.name + " " + String.join(", ", u.run.splits));
+        u.run = new Runner.State();
     }
 
     private static void unlinkJob(Unit u) {
@@ -868,14 +992,17 @@ public final class ArmyHub {
             if (s.kind() == Kind.MINE && remainingMine(lv, s, builds)) {
                 String id = "fix-" + s.id();
                 mineIds.add(id);
-                fix.add(JobSpec.mine(id, "Tuzatish: " + s.title(), s.box(), s.shape(), 1, List.of()));
+                fix.add(s.blueprint() != null ? JobSpec.clearFor(id, "Tuzatish: " + s.title(), s.blueprint(), 1, List.of())
+                    : JobSpec.mine(id, "Tuzatish: " + s.title(), s.box(), s.shape(), 1, List.of()));
             }
         }
         seen.clear();
         for (Scheduler.Job j : m.jobs()) {
             JobSpec s = j.spec;
             if (j.status() != Scheduler.Status.DONE || s.kind() != Kind.BUILD || !seen.add(s.id())) continue;
-            if (missingBuild(lv, s)) fix.add(JobSpec.build("fix-" + s.id(), "Tuzatish: " + s.title(), s.box(), s.shape(), s.block(), 1, mineIds));
+            if (s.blueprint() != null) {
+                if (!s.wet() && missing(lv, s.blueprint(), s.box()) > 0) fix.add(JobSpec.blueprint("fix-" + s.id(), "Tuzatish: " + s.title(), s.box(), s.blueprint(), 1, mineIds));
+            } else if (missingBuild(lv, s)) fix.add(JobSpec.build("fix-" + s.id(), "Tuzatish: " + s.title(), s.box(), s.shape(), s.block(), 1, mineIds));
         }
         return fix;
     }
@@ -885,7 +1012,9 @@ public final class ArmyHub {
         cells:
         for (int i = 0; i < cells.length; i += 3) {
             for (JobSpec b : builds) {
-                if (b.box().contains(cells[i], cells[i + 1], cells[i + 2]) && b.shape().contains(b.box(), cells[i], cells[i + 1], cells[i + 2])) continue cells;
+                if (b.blueprint() != null) {
+                    if (b.blueprint().at(cells[i], cells[i + 1], cells[i + 2]) != null) continue cells;
+                } else if (b.box().contains(cells[i], cells[i + 1], cells[i + 2]) && b.shape().contains(b.box(), cells[i], cells[i + 1], cells[i + 2])) continue cells;
             }
             BlockPos p = new BlockPos(cells[i], cells[i + 1], cells[i + 2]);
             if (lv.isOutsideBuildHeight(p.getY()) || !lv.hasChunkAt(p)) continue;
@@ -893,6 +1022,16 @@ public final class ArmyHub {
             if (!st.isAir() && !st.hasBlockEntity() && st.getDestroySpeed(lv, p) >= 0) return true;
         }
         return false;
+    }
+
+    /** Chizmaning shu qismida nechta katak hali bo'sh. */
+    private static int missing(ServerLevel lv, Blueprint plan, dev.visudo.army.Box part) {
+        int n = 0;
+        for (Blueprint.Cell c : plan.in(part)) {
+            BlockPos p = new BlockPos(c.x(), c.y(), c.z());
+            if (!lv.isOutsideBuildHeight(p.getY()) && lv.hasChunkAt(p) && !Worker.matches(plan, p, lv.getBlockState(p))) n++;
+        }
+        return n;
     }
 
     private static boolean missingBuild(ServerLevel lv, JobSpec s) {
@@ -930,6 +1069,7 @@ public final class ArmyHub {
                 }
             }
         }
+        out.remove(BodySwap.keeper()); // egasining tanasini saqlayotgan bot buyruq olmaydi
         if (needMob) out.removeIf(u -> u.bot == null || u.bot.isDeadOrDying());
         return out;
     }
@@ -940,9 +1080,29 @@ public final class ArmyHub {
         else if (c instanceof Cmd.Mission m) mission(m);
         else if (c instanceof Cmd.Select s) select(s);
         else if (c instanceof Cmd.Cancel x) cancel(x);
+        else if (c instanceof Cmd.Swap w) swap(w, owner);
+        else if (c instanceof Cmd.Squad q) {
+            Guardian.set(q.on() ? new Guardian.Squad(q.soldiers(), q.archers(), q.radius()) : null);
+            if (!q.on()) for (Unit u : units.values()) if (u.order == OrderKind.PROTECT) u.idleHere();
+        }
         else if (c instanceof Cmd.Disband d) disband(d);
         else if (c instanceof Cmd.Ai a) startAi(a, owner, lv);
         else if (c instanceof Cmd.Confirm k) confirm(k);
+    }
+
+    private static void swap(Cmd.Swap w, ServerPlayer owner) {
+        if (w.unit().equals("back")) {
+            say(BodySwap.back(owner));
+            return;
+        }
+        Unit u = w.unit().equals("next") ? BodySwap.neighbour(units.values(), 1) : w.unit().equals("prev") ? BodySwap.neighbour(units.values(), -1) : units.get(w.unit());
+        if (u == null) {
+            say("Bunday bot yo'q");
+            return;
+        }
+        releaseJob(u);
+        say(BodySwap.into(u, owner));
+        saveRegistry();
     }
 
     private static void spawn(Cmd.Spawn s, ServerPlayer owner, ServerLevel lv) {
@@ -1022,10 +1182,17 @@ public final class ArmyHub {
             return;
         }
         OrderKind k = g.kind();
-        if (k == OrderKind.ATTACK_MOVE || k == OrderKind.GUARD || k == OrderKind.ATTACK || k == OrderKind.PATROL) {
+        if (k == OrderKind.SPAR || k == OrderKind.ATTACK_MOVE || k == OrderKind.GUARD || k == OrderKind.ATTACK || k == OrderKind.PATROL) {
             us.removeIf(u -> !u.role.fights());
             if (us.isEmpty()) {
                 say("Ishchilar jang qilmaydi");
+                return;
+            }
+        }
+        if (k == OrderKind.FARM) {
+            us.removeIf(u -> u.role != Role.WORKER);
+            if (us.isEmpty()) {
+                say("Dehqonchilikni faqat ishchilar qiladi");
                 return;
             }
         }
@@ -1036,6 +1203,27 @@ public final class ArmyHub {
             }
             case FOLLOW -> {
                 for (Unit u : us) u.setOrder(OrderKind.FOLLOW);
+            }
+            case GEAR, SPAR -> {
+                for (Unit u : us) u.setOrder(k);
+            }
+            case SPEEDRUN -> {
+                for (Unit u : us) {
+                    u.survive = true; // ochlik va o'lim haqiqiy; halok bo'lsa, tug'ilish joyidan davom etadi
+                    if (u.bot != null) u.bot.survival = true;
+                    u.care.deaths = 0;
+                    u.run = new Runner.State();
+                    u.setOrder(k);
+                }
+            }
+            case SCOUT -> {
+                for (Unit u : us) {
+                    u.setOrder(k);
+                    u.survey = new Surveyor.State();
+                    u.tx = g.hasPoint() ? g.x() : ownerX;
+                    u.tz = g.hasPoint() ? g.z() : ownerZ;
+                    u.radius = g.radius();
+                }
             }
             case SURVIVE -> {
                 Survival.Goal goal = Survival.Goal.parse(g.target());
@@ -1068,8 +1256,8 @@ public final class ArmyHub {
             default -> {
                 double[][] pos = new double[us.size()][];
                 for (int i = 0; i < pos.length; i++) pos[i] = new double[] {us.get(i).bot.getX(), us.get(i).bot.getZ()};
-                List<double[]> slots = k == OrderKind.GUARD ? List.of() : Formation.spread(g.x(), g.z(), us.size(), 1.7);
-                int[] as = k == OrderKind.GUARD ? null : Formation.assign(pos, slots);
+                List<double[]> slots = k == OrderKind.GUARD || k == OrderKind.FARM || k == OrderKind.FISH ? List.of() : Formation.spread(g.x(), g.z(), us.size(), 1.7);
+                int[] as = k == OrderKind.GUARD || k == OrderKind.FARM || k == OrderKind.FISH ? null : Formation.assign(pos, slots);
                 for (int i = 0; i < us.size(); i++) {
                     Unit u = us.get(i);
                     double sx = g.x(), sz = g.z();
@@ -1081,7 +1269,7 @@ public final class ArmyHub {
                     u.tx = sx;
                     u.tz = sz;
                     u.ty = g.hasY() ? g.y() : Units.groundY(u.lastLevel, sx, sz, u.bot.getY());
-                    if (k == OrderKind.GUARD) u.radius = g.radius();
+                    if (k == OrderKind.GUARD || k == OrderKind.FARM || k == OrderKind.FISH) u.radius = g.radius();
                     u.label = k.title;
                 }
             }
@@ -1089,9 +1277,40 @@ public final class ArmyHub {
     }
 
     private static void mission(Cmd.Mission m) {
-        Scheduler.Mission ms = scheduler.submit(m.plan(), tick, m.maxUnits());
+        ServerPlayer owner = server == null ? null : server.getPlayerList().getPlayer(ownerUuid);
+        dev.visudo.army.Plan p = owner != null && owner.level() instanceof ServerLevel lv ? Blueprints.onGround(lv, m.plan()) : m.plan();
+        Scheduler.Mission ms = scheduler.submit(p, tick, m.maxUnits());
         for (String w : m.warnings()) say("Eslatma: " + w);
         say("Missiya #" + ms.id + ": " + ms.title + " (" + ms.jobs().size() + " ta ish)");
+        Blueprint plan = blueprintOf(ms);
+        if (plan != null) sayMaterials(plan, owner);
+    }
+
+    private static Blueprint blueprintOf(Scheduler.Mission m) {
+        for (Scheduler.Job j : m.jobs()) if (j.spec.blueprint() != null) return j.spec.blueprint();
+        return null;
+    }
+
+    /** Chizmaga yetishmayotgan materiallarni aytadi (dunyoda allaqachon turgan bloklar hisobga olinadi). */
+    private static void sayMaterials(Blueprint plan, ServerPlayer owner) {
+        if (owner == null) return;
+        Map<net.minecraft.world.item.Item, Integer> need = new LinkedHashMap<>();
+        for (Blueprint.Cell c : plan.cells()) {
+            BlockPos p = new BlockPos(c.x(), c.y(), c.z());
+            Blueprints.Want w = Blueprints.want(c.state());
+            BlockPos half = Blueprints.otherHalf(p, w.state());
+            // ikki katakli blok bitta buyumdan quriladi: ikkinchi yarmi (kaliti katta bo'lgani) sanalmaydi
+            if (half != null && plan.at(half.getX(), half.getY(), half.getZ()) != null && half.compareTo(p) < 0) continue;
+            if (owner.level().hasChunkAt(p) && Worker.matches(plan, p, owner.level().getBlockState(p))) continue;
+            need.merge(w.item(), w.cost(), Integer::sum);
+        }
+        need.computeIfPresent(net.minecraft.world.item.Items.WATER_BUCKET, (item, n) -> 1); // bitta chelak hamma suvga yetadi
+        Map<String, Integer> lack = new LinkedHashMap<>();
+        need.forEach((item, n) -> {
+            int have = Mason.count(owner, item);
+            if (have < n) lack.put(BuiltInRegistries.ITEM.getKey(item).getPath(), n - have);
+        });
+        say(lack.isEmpty() ? "Hamma material yetarli" : "Yetishmaydi: " + Blueprints.amounts(lack));
     }
 
     private static void select(Cmd.Select s) {
@@ -1205,166 +1424,40 @@ public final class ArmyHub {
         while (log.size() > 60) log.removeFirst();
     }
 
+    /** Chizma missiyasi tugagach, nechta blok qo'yilmay qolganini ochiq aytadi. */
+    private static void sayResult(int mission) {
+        Scheduler.Mission m = scheduler.mission(mission);
+        Blueprint plan = m == null ? null : blueprintOf(m);
+        ServerPlayer owner = plan == null || server == null ? null : server.getPlayerList().getPlayer(ownerUuid);
+        if (owner == null || !(owner.level() instanceof ServerLevel lv)) return;
+        Mason.closeDoors(lv, plan);
+        Mason.wake(lv, plan);
+        int left = missing(lv, plan, plan.box);
+        say(plan.name + ": " + (plan.cells().size() - left) + "/" + plan.cells().size() + " blok joyida" + (left == 0 ? "" : ", " + left + " tasi qo'yilmadi"));
+    }
+
     private static void mirrorEvents() {
         for (Scheduler.Event e : scheduler.events()) {
             if (e.seq() <= lastSchedSeq) continue;
             lastSchedSeq = e.seq();
             logEvent(e.type(), e.mission(), e.text());
             switch (e.type()) {
-                case "final", "fail", "cancel", "review" -> say(e.text());
+                case "final" -> {
+                    say(e.text());
+                    sayResult(e.mission());
+                }
+                case "fail", "cancel", "review" -> say(e.text());
                 default -> {
                 }
             }
         }
     }
 
-    private static void publish(ServerPlayer owner, ServerLevel lv) {
-        JsonObject o = new JsonObject();
-        o.addProperty("tick", tick);
-        o.addProperty("world", worldKey);
-        JsonObject ow = new JsonObject();
-        ow.addProperty("name", owner.getName().getString());
-        ow.addProperty("x", Snapshots.r1(owner.getX()));
-        ow.addProperty("y", Snapshots.r1(owner.getY()));
-        ow.addProperty("z", Snapshots.r1(owner.getZ()));
-        ow.addProperty("yaw", Snapshots.r1(owner.getYRot()));
-        o.add("owner", ow);
-
-        JsonArray ua = new JsonArray();
-        List<String> ids = new ArrayList<>();
-        List<double[]> pts = new ArrayList<>();
-        List<String> lines = new ArrayList<>();
-        for (Unit u : units.values()) {
-            JsonObject j = new JsonObject();
-            j.addProperty("id", u.id);
-            j.addProperty("name", u.name);
-            j.addProperty("role", u.role.key);
-            Bot m = u.bot;
-            double x = m != null ? m.getX() : u.lastX, y = m != null ? m.getY() : u.lastY, z = m != null ? m.getZ() : u.lastZ;
-            j.addProperty("x", Snapshots.r1(x));
-            j.addProperty("y", Snapshots.r1(y));
-            j.addProperty("z", Snapshots.r1(z));
-            j.addProperty("hp", m == null ? 0 : Math.round(m.getHealth()));
-            j.addProperty("max", m == null ? 0 : Math.round(m.getMaxHealth()));
-            String label = m == null ? "Uzoqda (yuklanmagan)" : u.label;
-            j.addProperty("label", label);
-            if (m != null) {
-                j.addProperty("yaw", Snapshots.r1(m.getYRot()));
-                j.addProperty("food", m.getFoodData().getFoodLevel());
-                net.minecraft.world.item.ItemStack hand = m.getMainHandItem();
-                if (!hand.isEmpty()) j.addProperty("held", Survivor.path(hand.getItem()));
-                String arm = Survivor.armorTier(m);
-                if (!arm.isEmpty()) j.addProperty("armor", arm);
-            }
-            if (u.survive && u.surv != null) {
-                j.addProperty("surv", u.order == OrderKind.SURVIVE);
-                j.addProperty("goal", u.surv.goal.key);
-                if (u.order == OrderKind.SURVIVE) {
-                    j.addProperty("stage", u.surv.stage);
-                    j.addProperty("act", label);
-                }
-                JsonObject inv = new JsonObject();
-                for (var en : u.surv.inv.entrySet()) inv.addProperty(en.getKey(), en.getValue());
-                j.add("inv", inv);
-                JsonArray ms = new JsonArray();
-                for (String k : u.surv.milestones) ms.add(k);
-                j.add("ms", ms);
-            }
-            if (u.order == OrderKind.MOVE || u.order == OrderKind.ATTACK_MOVE || u.order == OrderKind.GUARD || u.order == OrderKind.PATROL) {
-                j.addProperty("tx", Snapshots.r1(u.tx));
-                j.addProperty("tz", Snapshots.r1(u.tz));
-            }
-            if (u.jobId != 0) {
-                Scheduler.Job job = scheduler.job(u.jobId);
-                if (job != null) j.addProperty("job", job.key);
-            }
-            ua.add(j);
-            if (m != null) {
-                ids.add(u.id);
-                pts.add(new double[] {x, y + 0.9, z});
-            }
-            lines.add(u.id + ": " + u.name + " - " + label + (m == null ? "" : String.format(Locale.ROOT, " (%.0f, %.0f, %.0f)", x, y, z)));
-        }
-        o.add("units", ua);
-        listing = lines;
-
-        JsonArray ea = new JsonArray();
-        List<String> eids = new ArrayList<>(), etypes = new ArrayList<>();
-        List<double[]> epts = new ArrayList<>();
-        for (LivingEntity e : Snapshots.enemies(lv, owner)) {
-            JsonObject j = new JsonObject();
-            String type = Snapshots.typeKey(e);
-            j.addProperty("id", e.getUUID().toString());
-            j.addProperty("type", type);
-            j.addProperty("x", Snapshots.r1(e.getX()));
-            j.addProperty("y", Snapshots.r1(e.getY()));
-            j.addProperty("z", Snapshots.r1(e.getZ()));
-            j.addProperty("hp", Math.round(e.getHealth()));
-            ea.add(j);
-            eids.add(e.getUUID().toString());
-            etypes.add(type);
-            epts.add(new double[] {e.getX(), e.getY() + 0.9, e.getZ()});
-        }
-        o.add("enemies", ea);
-        snap = new Snapshots.Snap(ids.toArray(new String[0]), pts.toArray(new double[0][]), eids.toArray(new String[0]),
-            etypes.toArray(new String[0]), epts.toArray(new double[0][]));
-
-        JsonArray sa = new JsonArray();
-        for (String id : selected) sa.add(id);
-        o.add("selected", sa);
-        o.add("missions", ArmyJson.missions(scheduler));
-        JsonArray la = new JsonArray();
-        for (JsonObject e : log) la.add(e);
-        o.add("log", la);
-        o.add("proposal", proposalJson());
-        JsonObject ai = new JsonObject();
-        ai.addProperty("enabled", !config.agents().isEmpty());
-        o.add("ai", ai);
-        JsonObject lim = new JsonObject();
-        lim.addProperty("maxDistance", config.maxDistance());
-        lim.addProperty("maxVolume", config.maxVolume());
-        lim.addProperty("maxEdge", 64);
-        o.add("limits", lim);
-        o.addProperty("supply", host.unlimitedSupply() ? "unlimited" : "inventory");
-        o.addProperty("mapVer", explored.ver());
-        o.addProperty("mapEpoch", explored.epoch());
-        o.addProperty("chunks", explored.chunkCount());
-        o.addProperty("maxUnits", host.maxUnits());
-        stateJson = o.toString();
-    }
-
-    private static JsonElement proposalJson() {
-        Proposal p = proposal;
-        if (p == null) return com.google.gson.JsonNull.INSTANCE;
-        JsonObject o = new JsonObject();
-        o.addProperty("status", p.status());
-        o.addProperty("title", p.title());
-        o.addProperty("agent", p.agent());
-        JsonArray jobs = new JsonArray();
-        if (p.plan() != null) {
-            for (JobSpec s : p.plan().jobs()) {
-                JsonObject j = new JsonObject();
-                j.addProperty("id", s.id());
-                j.addProperty("title", s.title());
-                j.addProperty("kind", s.kind().key);
-                JsonArray deps = new JsonArray();
-                for (String d : s.deps()) deps.add(d);
-                j.add("deps", deps);
-                jobs.add(j);
-            }
-        }
-        o.add("jobs", jobs);
-        JsonArray w = new JsonArray();
-        for (String s : p.warnings()) w.add(s);
-        o.add("warnings", w);
-        o.addProperty("error", p.error());
-        JsonArray t = new JsonArray();
-        for (String s : p.tried()) t.add(s);
-        o.add("tried", t);
-        return o;
-    }
-
     /** For the game test: the units as (role, x, y, z, alive) rows. */
+    static java.util.Collection<Unit> unitsForTest() {
+        return units.values();
+    }
+
     public static List<String> debugUnits() {
         synchronized (LOCK) {
             List<String> out = new ArrayList<>();
@@ -1372,7 +1465,8 @@ public final class ArmyHub {
                 Bot m = u.bot;
                 Worker.Task w = u.work;
                 String work = w == null ? "-" : (w.mine ? "mine" : "build") + ":" + w.idx + "/" + w.total() + " done=" + w.done + " skipped=" + w.skipped
-                    + " approach=" + w.approachTicks + " blocked=" + w.blockedTicks + " progress=" + w.progress + " stand=" + (w.stand == null ? "-" : w.stand.toShortString().replace(",", " "));
+                    + " approach=" + w.approachTicks + " blocked=" + w.blockedTicks + " progress=" + w.progress + " stand=" + (w.stand == null ? "-" : w.stand.toShortString().replace(",", " "))
+                    + (w.mason == null ? "" : Mason.debug(w.mason));
                 out.add(u.id + "," + u.role.key + "," + (m == null ? "-" : String.format(Locale.ROOT, "%.1f,%.1f,%.1f", m.getX(), m.getY(), m.getZ()))
                     + "," + u.order.key + "," + (m != null && m.isAlive()) + "," + u.label + "," + work + "," + (m == null ? "-" : m.getGameProfile().name()));
             }

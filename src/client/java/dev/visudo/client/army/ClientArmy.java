@@ -62,6 +62,16 @@ public final class ClientArmy {
         }
 
         @Override
+        public boolean autoGather() {
+            return ArmyModule.autoGather();
+        }
+
+        @Override
+        public String kit() {
+            return ArmyModule.kit();
+        }
+
+        @Override
         public int port() {
             return ArmyModule.port();
         }

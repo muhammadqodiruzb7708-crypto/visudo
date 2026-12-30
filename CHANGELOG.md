@@ -1,6 +1,32 @@
 # Changelog
 
 ## Unreleased
+- New module `seed-map` and order `scout`: units recognise structures by sight, keep them in one file per world, work out the world seed (`core/SeedCracker`, unit tested) and from it the stronghold, the fortress and other places. Card, compass marks, a "Sid" tab and marks on the web map. The speedrun goes straight to the fortress and the stronghold when the seed is known, and digs directly to the portal room and the blaze spawners (`SeedMap.rooms`).
+- Units get into places under water (`Sink`): breathe in, dive, dig three blocks down, close the hole above the head. In a flooded cave without a surface they make such an air pocket to breathe.
+- Themes: eleven palettes, own colours, theme codes, light theme, automatic theme by dimension or time of day, smooth change; the menu, the HUD cards, the compass, the keys and the web page all follow (`menu/Theme`, `menu/Design`).
+- Menu: pages (modules, design, profiles, one page per module), type an exact value, segmented buttons and colour swatches, favourites, changed-setting marks, reset per page, settings that hide when they do not apply, Uzbek setting names. Profiles save and restore everything.
+- Settings of `army`, `autopilot`, `esp`, `xray`, `ore-finder`, `tracers`, `nametags`, `kill-aura`, `crystal-aura`, `mace-pvp`, `elytra-fly`, `highway-builder`, `blueprint` and `build-saver` are in groups.
+- Fixed: a unit no longer falls through the world while the ground under it is still loading.
+- `army` units know only what they see, hear and remember (`Sight`, `Scout`): no more ore positions from chunk data, no structure or biome search. They explore caves, mine at the right height, search the Nether for a fortress, and find the stronghold by throwing eyes of ender.
+- `army` units take fall damage like players, sneak at edges and land with a water bucket; hearing through the game's vibration events, touch, doors opened and closed behind (`Gate`: wooden, copper, iron with a button or lever).
+- Speedrun: the Nether portal is cast from lava and water buckets, no diamond pickaxe needed; crystals on wide towers from behind a two-block wall; the unit runs out of dragon breath and does not look endermen in the eye.
+- Survival units really cook their meat now (the recipe was never planned before), prefer coal as fuel, pick up ore they pass, and leave flooded or collapsing shafts.
+- Survival units look into the hole after mining ore and follow the vein, smelt iron in batches with the first three ingots going to the pickaxe, keep some building stone while underground, and do not wait out a witch in a shelter.
+- `offline-bots` gather only blocks in view, nearest first, look around when there are none, and hand things over at your feet (what rolls away is picked up and given again).
+- Lab orders `blocks` (all 1161 block types as obstacles) and `senses`.
+- New module `offline-bots`: up to 10 real connections with offline accounts, for servers without the mod (vanilla included, `online-mode=false` only). Follow, stay, guard, gather, give; eat, hunt, armour, reconnect. Package `client/net`; game test `OfflineBotsGameTest` runs a real vanilla server.
+- `army` survival units: real hunger (hunt, cook, eat), shelter, shield against creepers, breathing, getting out of lava, a tidy bag, rebirth at the world spawn with the order kept (`Care`).
+- `army` in natural worlds: `Delver` travels by walking, digging, bridging and plugging fluids; `Pathfinder` got a weighted search, `near`, and options without gap jumps.
+- `army` order `speedrun` (button, web tile): from nothing to the Ender Dragon, Nether and End included (`Runner`, `Dragon`).
+- `army` units look and walk in different directions at once when they have to (before, a unit that looked at something walked towards it).
+- `gradle runLab`: a headless natural-world lab for bots.
+- Everything by module buttons: `ActionSetting` (a button in the menu), `ListSetting`, grouped settings; `army`, `autopilot` and `notebot` have buttons for what used to be commands, and results are shown on screen instead of the chat.
+- New modules `build-saver`, `blueprint`, `bodyguard`, `body-swap`.
+- `army`: workers gather, craft and smelt missing building material (`SupplyPlan`, unit tested; `Quartermaster`); orders `farm`, `fish`, `gear`, `spar`, `protect`; weapon tiers with shield, golden apples, mace and elytra; critical hits; ladders, swimming and elytra flight.
+- Schematics: rotation, water and lava, chest contents, sign text, foundations on uneven ground, 128 blocks a side; three built-in farms.
+- Web page: a home tab with big buttons, step into a unit's body, bodyguards, building thumbnails, rotation.
+- `army` builds schematics: `/visudo army mission schematic <file>`, `/army schematic <file> [workers]` and "Chizma" on the web page, from `visudo/schematics/*.schem|*.litematic`. Exact block states, materials from the owner's inventory, temporary pillars for high places, continues a half-finished build. Core `Blueprint` (unit tested), game code `Mason` and `Blueprints`; game test `BlueprintGameTest`.
+- `Schematic` reads Litematica `.litematic` files (several regions, negative sizes); `schematic-builder` takes `build.litematic` too.
 - `esp`: several box styles and animations, a colour per kind (players, monsters, animals, items, army) chosen from a palette (rainbow and health colours included). Core `Palette` and `Projection.boxCorners` (unit tested).
 - `xray`: an overlay (no world rewriting, no mixins) that outlines ores seen through rock and walls: box, 3D box, glow or dot, a colour per ore, distance fade, pulse, 8 to 64 blocks. It reads only blocks the client already has; `ore-finder` shares its scanner (`OreScan`).
 - `mace-pvp`: three modes. Smash (drop from above and hit while falling), Axe first (a raised shield is broken with an axe, then the mace), and Spear dive (spear charge, then the mace at the last moment). Core `MacePlan` (unit tested).

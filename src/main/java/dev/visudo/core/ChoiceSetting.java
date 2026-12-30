@@ -14,6 +14,18 @@ public final class ChoiceSetting extends Setting<String> {
         this.options = List.of(options);
     }
 
+    private java.util.function.Function<String, int[]> swatches;
+
+    /** Variantlar rang bo'lsa, menyuda nomlari o'rniga rangli doirachalar chiqadi. */
+    public ChoiceSetting swatches(java.util.function.Function<String, int[]> of) {
+        swatches = of;
+        return this;
+    }
+
+    public int[] swatch(int index) {
+        return swatches == null || index < 0 || index >= options.size() ? null : swatches.apply(options.get(index));
+    }
+
     @Override
     protected boolean valid(String v) {
         return options.contains(v);

@@ -175,6 +175,18 @@ function focusUnit(u) {
   if (cam.gdist > 90) cam.gdist = 50;
 }
 VC.focus = focusUnit;
+VC.look = (x, z) => { followId = null; if (ok) { cam.gx = x; cam.gz = z; } };
+
+// Sid xaritasidagi joylar: botlar ko'rgani to'liq, hisoblangani bo'sh belgi
+function places() {
+  const a = VC.state && VC.state.atlas;
+  if (!a) return [];
+  const hell = VC.state.dim === 'the_nether';
+  const out = [];
+  for (const r of a.relics) if (r.n === hell && !r.bad) out.push({ x: r.x, z: r.z, t: r.t, seen: true });
+  for (const p of a.spots) if (p.n === hell && !out.some((o) => Math.abs(o.x - p.x) < 24 && Math.abs(o.z - p.z) < 24)) out.push({ x: p.x, z: p.z, t: p.t, seen: false, big: p.k === 'strongholds' || p.k === 'fortress' });
+  return out;
+}
 function centerNow() {
   const us = VC.state ? VC.state.units.filter((u) => VC.sel.has(u.id)) : [];
   if (us.length === 1) { followId = us[0].id; cam.gx = us[0].x; cam.gz = us[0].z; return; }
@@ -553,7 +565,7 @@ function drawLabels() {
         const name = u.name || e.id;
         const tw = lctx.measureText(name).width + 12;
         const y = top[1] - 14;
-        lctx.fillStyle = isSel ? 'rgba(46,38,120,.88)' : 'rgba(10,10,18,.72)';
+        lctx.fillStyle = isSel ? 'rgba(10,10,18,.9)' : 'rgba(10,10,18,.72)';
         roundRect(lctx, top[0] - tw / 2, y - 9, tw, 18, 9); lctx.fill();
         if (isSel) { lctx.strokeStyle = col; lctx.lineWidth = 1.2; roundRect(lctx, top[0] - tw / 2, y - 9, tw, 18, 9); lctx.stroke(); }
         lctx.fillStyle = '#f2f2f7';
@@ -581,11 +593,25 @@ function drawLabels() {
     } else if (e.kind === 'owner' && showNames && px > 24 && owner) {
       lctx.font = '700 12px system-ui, sans-serif';
       const tw = lctx.measureText(owner.name).width + 12;
-      lctx.fillStyle = 'rgba(116,104,255,.9)';
+      lctx.fillStyle = VC.accent;
       roundRect(lctx, top[0] - tw / 2, top[1] - 20, tw, 18, 9); lctx.fill();
       lctx.fillStyle = '#fff';
       lctx.fillText(owner.name, top[0], top[1] - 10.5);
     }
+  }
+  for (const p of places()) {
+    const g = E.heightAt(p.x, p.z);
+    const s = E.project(p.x, (g === null ? 66 : g) + 6, p.z);
+    if (!s || s[0] < -60 || s[0] > W + 60 || s[1] < -20 || s[1] > H + 20) continue;
+    lctx.font = '600 11.5px system-ui, sans-serif';
+    const tw = lctx.measureText(p.t).width + 22;
+    lctx.fillStyle = p.big ? VC.accent : 'rgba(10,10,18,.78)';
+    roundRect(lctx, s[0] - tw / 2, s[1] - 9, tw, 18, 9); lctx.fill();
+    lctx.fillStyle = lctx.strokeStyle = p.big ? '#fff' : VC.accent; lctx.lineWidth = 1.6;
+    lctx.beginPath(); lctx.arc(s[0] - tw / 2 + 10, s[1], 3.2, 0, Math.PI * 2);
+    if (p.seen) lctx.fill(); else lctx.stroke();
+    lctx.fillStyle = '#f2f2f7';
+    lctx.fillText(p.t, s[0] + 6, s[1] + 0.5);
   }
   // patrol numbers
   const pp = VC.patrol;
@@ -606,14 +632,14 @@ function drawLabels() {
       const t = (Math.floor(Math.abs(dr.x2 - dr.x1)) + 1) + ' × ' + (Math.floor(Math.abs(dr.z2 - dr.z1)) + 1);
       lctx.font = '700 12px system-ui, sans-serif';
       const tw = lctx.measureText(t).width + 14;
-      lctx.fillStyle = 'rgba(46,38,120,.9)'; roundRect(lctx, s[0] - tw / 2, s[1] - 10, tw, 20, 10); lctx.fill();
+      lctx.fillStyle = 'rgba(10,10,18,.9)'; roundRect(lctx, s[0] - tw / 2, s[1] - 10, tw, 20, 10); lctx.fill();
       lctx.fillStyle = '#fff'; lctx.fillText(t, s[0], s[1] + 0.5);
     }
   }
   // the selection rectangle
   if (dragging && dragging.type === 'box' && dragging.moved) {
     const l = Math.min(dragging.x0, dragging.lx), t = Math.min(dragging.y0, dragging.ly), w = Math.abs(dragging.lx - dragging.x0), h = Math.abs(dragging.ly - dragging.y0);
-    lctx.fillStyle = 'rgba(116,104,255,.16)'; lctx.fillRect(l, t, w, h);
+    lctx.fillStyle = VC.accent + '29'; lctx.fillRect(l, t, w, h);
     lctx.strokeStyle = 'rgba(160,150,255,.95)'; lctx.lineWidth = 1.2; lctx.strokeRect(l + 0.5, t + 0.5, w, h);
   }
 }
@@ -691,6 +717,13 @@ function drawMini(now) {
       mctx.strokeStyle = 'rgba(255,255,255,.75)'; mctx.lineWidth = 1;
       mctx.beginPath(); pts.forEach((p, i) => { const X = sx(p.x), Z = sz(p.z); if (i) mctx.lineTo(X, Z); else mctx.moveTo(X, Z); }); mctx.closePath(); mctx.stroke();
     }
+  }
+  for (const p of places()) {
+    const X = clamp(sx(p.x), 4, S - 4), Z = clamp(sz(p.z), 4, S - 4);
+    if (!p.big && (X !== sx(p.x) || Z !== sz(p.z))) continue; // chetga faqat muhimlari chiqadi
+    mctx.fillStyle = mctx.strokeStyle = VC.accent; mctx.lineWidth = 1.5;
+    mctx.beginPath(); mctx.moveTo(X, Z - 4); mctx.lineTo(X + 4, Z); mctx.lineTo(X, Z + 4); mctx.lineTo(X - 4, Z); mctx.closePath();
+    if (p.seen || p.big) mctx.fill(); else mctx.stroke();
   }
   for (const e of ents.values()) {
     const X = sx(e.x), Z = sz(e.z);

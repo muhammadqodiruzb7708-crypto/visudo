@@ -11,7 +11,7 @@ Vazifa olish: `AGENTS.md`, 3-band. Yo'nalishlar fayllar kam to'qnashadigan qilib
 
 ## B. Qurish
 
-- `schematic-builder`: `.schem` / `.litematic` ni o'qib, to'g'ri tartibda qurish, o'zini qamab qo'ymaslik.
+- `army-schematic` (band, `ai/army-schematic`): armiya ishchilari `.schem` / `.litematic` chizmani quradi.
 
 ## C. Ekran va yordamchilar
 
@@ -20,7 +20,7 @@ Vazifa olish: `AGENTS.md`, 3-band. Yo'nalishlar fayllar kam to'qnashadigan qilib
 
 ## D. Army va autopilot (`core`, `army`)
 
-- `army-brain`: resurs yig'ish, qurish, xavfdan qochish, vazifa bo'lishish.
+- `army-brain` (band, `ai/army-schematic`): tabiiy dunyoda yurish, ochlik, Nether, speedrun. Keyingi ishlar: g'orda bir nechta skelet bilan jang, blaze jangi, ajdaho bilan jangni tezlatish (hozir har qo'nishida 25 jon atrofida oladi), marvarid yig'ish, yer ostidagi portal va kichik qishloqlarni ham tanish, bo'sh sumkadan ajdahogacha bir yurishda, bir nechta botning birga speedrun qilishi.
 - `physics-sim`: sakrash va yiqilishni oldindan hisoblash, unit testlar bilan.
 
 ## Qilinmaydi (Claude tavsiyasi)

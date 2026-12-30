@@ -34,6 +34,7 @@ final class Worker {
         final boolean mine;
         int[] cells;
         final int total0;
+        private int masonTotal;
         /** Cells that could not be worked on right now (somebody stood in them, no way there): tried again after the rest. */
         int[] later = new int[0];
         int pass;
@@ -45,6 +46,8 @@ final class Worker {
         BlockPos stand;
         long lastProgressReport;
         boolean supplyNoted;
+        /** Chizma quradigan ishda bor, qolganlarida null. */
+        Mason.State mason;
 
         Task(Scheduler.Job job, boolean mine, int[] cells, Block block) {
             this.job = job;
@@ -56,7 +59,7 @@ final class Worker {
         }
 
         int total() {
-            return total0;
+            return mason != null ? masonTotal : total0;
         }
 
         int count() {
@@ -85,6 +88,12 @@ final class Worker {
     /** Null when the job cannot be done at all; the note says why. */
     static Task create(Scheduler.Job job, String[] note) {
         boolean mine = job.spec.kind() == Kind.MINE;
+        if (!mine && job.spec.blueprint() != null) {
+            Task t = new Task(job, false, new int[0], null);
+            t.mason = new Mason.State(job.spec.blueprint(), job.box, job.spec.wet());
+            t.masonTotal = t.mason.size();
+            return t;
+        }
         Block block = null;
         if (!mine) {
             block = ArmyHub.blockOf(job.spec.block());
@@ -106,6 +115,10 @@ final class Worker {
     static void tick(Unit u, Bot m, ServerLevel lv, ServerPlayer owner, long now) {
         Task t = u.work;
         if (t == null) return;
+        if (t.mason != null) {
+            Mason.tick(u, t, m, lv, owner, now);
+            return;
+        }
         int budget = 64;
         while (budget-- > 0) {
             if (t.idx >= t.count()) {
@@ -127,7 +140,7 @@ final class Worker {
             BlockState st = lv.getBlockState(pos);
             boolean liquid = st.getBlock() instanceof LiquidBlock;
             if (t.mine) {
-                if (st.isAir()) {
+                if (st.isAir() || planned(t, pos, st)) {
                     advance(t);
                     continue;
                 }
@@ -150,6 +163,19 @@ final class Worker {
             return;
         }
         report(t, now);
+    }
+
+    /** Tozalash paytida chizmaga allaqachon mos turgan blokka tegilmaydi. */
+    private static boolean planned(Task t, BlockPos pos, BlockState st) {
+        return t.job.spec.blueprint() != null && matches(t.job.spec.blueprint(), pos, st);
+    }
+
+    static boolean matches(dev.visudo.army.Blueprint plan, BlockPos pos, BlockState st) {
+        String state = plan.at(pos.getX(), pos.getY(), pos.getZ());
+        if (state == null) return false;
+        BlockState want = Blueprints.want(state).state();
+        if (!st.is(want.getBlock())) return false;
+        return want.getFluidState().isEmpty() || st.getFluidState().isSource(); // suv kataklari faqat manba bo'lsa tayyor
     }
 
     private static void work(Unit u, Task t, Bot m, ServerLevel lv, ServerPlayer owner, BlockPos pos, BlockState st, boolean liquid, long now) {
@@ -286,13 +312,13 @@ final class Worker {
         t.stand = null;
     }
 
-    private static void report(Task t, long now) {
+    static void report(Task t, long now) {
         if (now - t.lastProgressReport < 10) return;
         t.lastProgressReport = now;
         ArmyHub.progress(t.job.id, t.done + t.skipped, t.total());
     }
 
-    private static void finish(Unit u, Task t) {
+    static void finish(Unit u, Task t) {
         ArmyHub.progress(t.job.id, t.total(), t.total());
         String note = t.skipped == 0 ? "" : t.skipped + " ta blok o'tkazildi";
         ArmyHub.jobDone(u, note);

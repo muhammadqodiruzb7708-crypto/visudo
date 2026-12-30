@@ -144,6 +144,9 @@ public final class ArmyApi implements MiniHttp.Handler {
                 case "/api/state":
                     if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
                     return secure(MiniHttp.Response.json(200, backend.state()));
+                case "/api/theme":
+                    if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
+                    return secure(MiniHttp.Response.json(200, dev.visudo.menu.Theme.now().css().toString()));
                 case "/api/map": {
                     if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
                     int known = intParam(r, "v", -1), pal = Math.max(0, intParam(r, "p", 0)), epoch = intParam(r, "e", 0);

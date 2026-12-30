@@ -29,7 +29,7 @@ public final class Modules {
 
     public static List<Module> inCategory(Category c) {
         List<Module> out = new ArrayList<>();
-        for (Module m : ALL) if (m.category == c) out.add(m);
+        for (Module m : ALL) if (m.category == c && !m.internal()) out.add(m);
         return out;
     }
 

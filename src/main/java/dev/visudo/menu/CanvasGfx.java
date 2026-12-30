@@ -38,7 +38,7 @@ public final class CanvasGfx implements Gfx {
     private final double unit;
     private final List<Runnable> overlay = new ArrayList<>();
     private int layer;
-    private int scrimTop, scrimBottom;
+    private int[] scrim = {0, 0};
 
     public CanvasGfx(Canvas canvas, Text text, LogoSource logo, double unit) {
         this.canvas = canvas;
@@ -69,17 +69,13 @@ public final class CanvasGfx implements Gfx {
 
     /** The scrim is not part of the picture: the game draws it (it covers the whole screen). */
     @Override
-    public void scrim(double w, double h, int top, int bottom) {
-        scrimTop = top;
-        scrimBottom = bottom;
+    public void scrim(double w, double h, int[] stops) {
+        scrim = stops;
     }
 
-    public int scrimTop() {
-        return scrimTop;
-    }
-
-    public int scrimBottom() {
-        return scrimBottom;
+    /** Menyu orqasidagi gradientning ranglari, tepadan pastga. */
+    public int[] scrim() {
+        return scrim;
     }
 
     @Override
@@ -97,6 +93,43 @@ public final class CanvasGfx implements Gfx {
         Shapes.ring(sink, x * unit, y * unit, w * unit, h * unit, r * unit, t * unit, argb);
     }
 
+    /** Soyaning oyna ostida qoladigan qismi chizilmaydi: ko'rinmaydi, lekin vaqtning yarmini olar edi. */
+    @Override
+    public void shadow(double x, double y, double w, double h, double r, double spread, int argb) {
+        double k = r * 0.3;
+        int[][] holes = {hole(x + r, y, w - 2 * r, h), hole(x, y + r, w, h - 2 * r), hole(x + k, y + k, w - 2 * k, h - 2 * k)};
+        Shapes.Sink around = (qx, qy, qw, qh, c) -> outside(holes, 0, qx, qy, qx + qw, qy + qh, c);
+        int layers = 8, a = argb >>> 24;
+        for (int i = layers; i >= 1; i--) {
+            double e = spread * i / layers, f = 1.0 - (double) (i - 1) / layers;
+            int alpha = (int) Math.round(a * f * f * f / 2.6);
+            Shapes.fill(around, (x - e) * unit, (y - e + spread * 0.35) * unit, (w + 2 * e) * unit, (h + 2 * e) * unit, (r + e) * unit, alpha << 24 | argb & 0xFFFFFF);
+        }
+    }
+
+    private int[] hole(double x, double y, double w, double h) {
+        return new int[] {(int) Math.round(x * unit), (int) Math.round(y * unit), (int) Math.round((x + w) * unit), (int) Math.round((y + h) * unit)};
+    }
+
+    /** To'rtburchakning teshiklardan tashqaridagi bo'laklarini chizadi. */
+    private void outside(int[][] holes, int i, int x0, int y0, int x1, int y1, int c) {
+        if (x0 >= x1 || y0 >= y1) return;
+        if (i == holes.length) {
+            sink.quad(x0, y0, x1 - x0, y1 - y0, c);
+            return;
+        }
+        int[] h = holes[i];
+        if (h[0] >= h[2] || h[1] >= h[3] || x1 <= h[0] || x0 >= h[2] || y1 <= h[1] || y0 >= h[3]) {
+            outside(holes, i + 1, x0, y0, x1, y1, c);
+            return;
+        }
+        int top = Math.max(y0, h[1]), bottom = Math.min(y1, h[3]);
+        outside(holes, i + 1, x0, y0, x1, top, c);
+        outside(holes, i + 1, x0, bottom, x1, y1, c);
+        outside(holes, i + 1, x0, top, Math.min(x1, h[0]), bottom, c);
+        outside(holes, i + 1, Math.max(x0, h[2]), top, x1, bottom, c);
+    }
+
     /** An anti-aliased line with round ends (design units; thickness in design units). */
     public void line(double x0, double y0, double x1, double y1, double thickness, int argb) {
         run(() -> canvas.line(x0 * unit, y0 * unit, x1 * unit, y1 * unit, thickness * unit, argb));
@@ -105,6 +138,11 @@ public final class CanvasGfx implements Gfx {
     @Override
     public void gradient(double x, double y, double w, double h, double r, int top, int bottom) {
         Shapes.gradient(sink, x * unit, y * unit, w * unit, h * unit, r * unit, top, bottom);
+    }
+
+    @Override
+    public void gradient(double x, double y, double w, double h, double r, int[] stops) {
+        Shapes.gradient(sink, x * unit, y * unit, w * unit, h * unit, r * unit, t -> Theme.stop(stops, t));
     }
 
     @Override
@@ -148,14 +186,14 @@ public final class CanvasGfx implements Gfx {
         int[] pixels = logo == null || d < 4 ? null : logo.pixels(d);
         if (pixels == null) {
             // no picture available: simple drawn mark
-            round(x, y, size, size, size / 2, 0xFF3A32C8);
-            round(x + size * 0.22, y + size * 0.22, size * 0.56, size * 0.56, size * 0.28, 0xFF7468FF);
-            stroke(x + size * 0.06, y + size * 0.3, size * 0.88, size * 0.4, size * 0.2, Math.max(1, size * 0.06), 0xFFC9C3FF);
+            round(x, y, size, size, size / 2, Theme.now().accentLo);
+            round(x + size * 0.22, y + size * 0.22, size * 0.56, size * 0.56, size * 0.28, Theme.now().accent);
+            stroke(x + size * 0.06, y + size * 0.3, size * 0.88, size * 0.4, size * 0.2, Math.max(1, size * 0.06), Theme.now().accentHi);
             return;
         }
         int px = (int) Math.round(x * unit), py = (int) Math.round(y * unit);
-        round(x, y, size, size, size / 2, 0xFF17143A);
+        round(x, y, size, size, size / 2, 0xFF100E24);
         run(() -> canvas.image(pixels, d, d, px, py));
-        stroke(x - 0.5, y - 0.5, size + 1, size + 1, (size + 1) / 2, 1.6, 0xFF8F86FF);
+        stroke(x - 0.5, y - 0.5, size + 1, size + 1, (size + 1) / 2, 1.6, Theme.now().accentHi);
     }
 }

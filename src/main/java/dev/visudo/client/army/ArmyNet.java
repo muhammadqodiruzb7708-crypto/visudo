@@ -77,6 +77,27 @@ public final class ArmyNet {
         return q.has(k) && q.get(k).isJsonPrimitive() ? q.get(k).getAsInt() : d;
     }
 
+    private static final java.util.Map<java.util.UUID, StringBuilder> UPLOADS = new java.util.HashMap<>();
+
+    /** Chizma fayli bo'lak-bo'lak keladi (base64); oxirgi bo'lakdan keyin papkaga yoziladi. */
+    private static String file(ServerPlayer p, JsonObject q) {
+        int i = num(q, "i", 0), n = num(q, "n", 1);
+        StringBuilder b = i == 0 ? new StringBuilder() : UPLOADS.get(p.getUUID());
+        if (b == null || n < 1 || n > 600) throw new IllegalArgumentException("fayl bo'lagi noto'g'ri");
+        b.append(q.get("data").getAsString());
+        if (b.length() > 12_000_000) {
+            UPLOADS.remove(p.getUUID());
+            throw new IllegalArgumentException("fayl juda katta");
+        }
+        if (i + 1 < n) {
+            UPLOADS.put(p.getUUID(), b);
+            return "";
+        }
+        UPLOADS.remove(p.getUUID());
+        Blueprints.store(q.get("name").getAsString(), java.util.Base64.getDecoder().decode(b.toString()));
+        return "chizma serverga yuborildi";
+    }
+
     /** Runs one request on the server thread. The result is a head line, a newline and the body. */
     static String handle(MinecraftServer srv, ServerPlayer p, String json) {
         JsonObject q;
@@ -103,6 +124,8 @@ public final class ArmyNet {
                     String err = ArmyHub.start(srv, p.getUUID());
                     return head(id, err == null, err == null ? "armiya yoqildi" : err, false) + "\n";
                 }
+                case "file":
+                    return head(id, true, file(p, q), false) + "\n";
                 case "stop":
                     ArmyHub.stop();
                     return head(id, true, "armiya to'xtadi", false) + "\n";

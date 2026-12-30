@@ -23,8 +23,8 @@ import net.minecraft.world.level.block.Blocks;
 
 /**
  * Group 16: units that play survival by themselves. Two workers join empty-handed. One has to find a tree, make a
- * table and wooden tools, then stone tools; the other starts with stone tools and has to tunnel into a hill to a buried
- * iron ore. Afterwards the web console is asked for the same facts (units, bag, milestones, map), the explored map must
+ * table and wooden tools, then stone tools; the other starts with stone tools and has to see an iron ore
+ * on the side of a hill and follow the vein inwards (units do not know what is inside rock). Afterwards the web console is asked for the same facts (units, bag, milestones, map), the explored map must
  * grow when the owner walks far away, and the units must come back (with their things) after the module is turned off
  * and on. Every part is a phase: a failure is recorded and the next phase still runs.
  */
@@ -188,7 +188,7 @@ final class SurvivalGroup {
         cmd.accept(String.format(Locale.ROOT, "fill %d %d %d %d %d %d minecraft:oak_log", x, ay, z, x, ay + 4, z));
     }
 
-    /** Trees in the north-west, a low stone outcrop in the north-east, a hill with buried iron in the south-east. */
+    /** Trees in the north-west, a low stone outcrop in the north-east, a hill in the south-east with an iron vein: one block shows on its face, two are behind it. */
     private void scene() {
         cmd.accept(String.format(Locale.ROOT, "fill %d %d %d %d %d %d minecraft:air", ax - 2, ay, az - 14, ax + 26, ay + 9, az + 14));
         tree(ax + 3, az - 9);
@@ -196,9 +196,9 @@ final class SurvivalGroup {
         tree(ax + 11, az - 9);
         cmd.accept(String.format(Locale.ROOT, "fill %d %d %d %d %d %d minecraft:stone", ax + 15, ay, az - 9, ax + 20, ay + 2, az - 4));
         cmd.accept(String.format(Locale.ROOT, "fill %d %d %d %d %d %d minecraft:stone", ax + 14, ay, az + 2, ax + 21, ay + 5, az + 9));
-        cmd.accept(String.format(Locale.ROOT, "setblock %d %d %d minecraft:iron_ore", ax + 18, ay + 1, az + 6));
-        cmd.accept(String.format(Locale.ROOT, "setblock %d %d %d minecraft:iron_ore", ax + 18, ay + 1, az + 5));
-        cmd.accept(String.format(Locale.ROOT, "setblock %d %d %d minecraft:iron_ore", ax + 19, ay + 1, az + 6));
+        cmd.accept(String.format(Locale.ROOT, "setblock %d %d %d minecraft:iron_ore", ax + 14, ay + 1, az + 6));
+        cmd.accept(String.format(Locale.ROOT, "setblock %d %d %d minecraft:iron_ore", ax + 15, ay + 1, az + 6));
+        cmd.accept(String.format(Locale.ROOT, "setblock %d %d %d minecraft:iron_ore", ax + 15, ay + 1, az + 5));
     }
 
     private int ironOre() {
@@ -264,7 +264,7 @@ final class SurvivalGroup {
         return summary;
     }
 
-    /** Two empty-handed workers: A makes wooden and stone tools from a tree, B tunnels to buried iron with stone tools in the bag. */
+    /** Two empty-handed workers: A makes wooden and stone tools from a tree, B finds the iron it can see and follows the vein, with stone tools in the bag. */
     private void ladder() {
         submit("{\"type\":\"spawn\",\"role\":\"worker\",\"count\":1,\"survive\":true,\"goal\":\"stone\"}");
         context.waitTicks(10);
