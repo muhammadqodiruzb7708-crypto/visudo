@@ -118,6 +118,8 @@ public final class ModuleList {
         add(new dev.visudo.menu.Design());
         add(new SeedMapModule());
         add(new BlockMarkModule());
+        add(new StorageEspModule());
+        add(new BiomeInfoModule());
     }
 
     private static void add(dev.visudo.core.Module m) {

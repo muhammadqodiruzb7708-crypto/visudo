@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,7 +50,7 @@ public final class BlockMarks {
         Files.writeString(file, GSON.toJson(marks), StandardCharsets.UTF_8);
     }
 
-    /** Fayl yo'q bo'lsa ro'yxat bo'sh qoladi; buzilgan yozuvlar tashlab ketiladi. */
+    /** Fayl yo'q bo'lsa ro'yxat bo'sh qoladi; buzilgan yozuvlar tashlab ketiladi, buzilgan fayl .bak nusxada qoladi. */
     public void load(Path file) throws IOException {
         marks.clear();
         if (!Files.isRegularFile(file)) return;
@@ -60,6 +61,7 @@ public final class BlockMarks {
                 if (m != null && m.world != null && m.dim != null && m.name != null) marks.add(m);
             }
         } catch (JsonParseException e) {
+            Files.copy(file, file.resolveSibling(file.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
             throw new IOException("belgilar fayli buzilgan", e);
         }
     }

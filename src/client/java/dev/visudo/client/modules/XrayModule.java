@@ -11,10 +11,9 @@ import java.util.EnumMap;
 import java.util.List;
 
 /**
- * Shows the ores around you through stone and walls. It reads the blocks the game already loaded (the same ones the ore
- * finder reads) and lays frames over the screen where they are, so no block, texture or packet is changed and the world
- * looks the same to the server. It is a picture over the game, like the esp frames, so it costs a handful of rectangles
- * per ore. For single-player and your own server.
+ * Shows the ores around you through stone and walls: frames over the screen where the loaded ore blocks are, and, in the
+ * see-through mode, only the chosen blocks are drawn at all. The change is in what this client draws; nothing is sent to
+ * the server. For single-player and your own server.
  */
 public final class XrayModule extends Module {
     public static final String BOX = "Quti", WIRE = "3D quti", GLOW = "Nur", DOT = "Nuqta";
@@ -27,11 +26,16 @@ public final class XrayModule extends Module {
     private final BoolSetting fade = add(new BoolSetting("fade", "Uzoqdagi rudalar xiraroq ko'rinadi.", true));
     private final BoolSetting pulse = add(new BoolSetting("pulse", "Ramkalar yonib-o'chib turadi.", false));
     private final EnumMap<OreCatalog.Kind, BoolSetting> kinds = new EnumMap<>(OreCatalog.Kind.class);
+    private final BoolSetting solid = add(new BoolSetting("shaffof", "Ruda bo'lmagan bloklar umuman ko'rinmaydi (Sodium bilan ishlamaydi).", true));
+    private final BoolSetting useful = add(new BoolSetting("foydali-bloklar", "Shaffof rejimda sandiq, pech, spawner va portal ramkasi ham ko'rinadi.", true));
+    private java.util.Set<net.minecraft.world.level.block.Block> applied;
+    private java.util.Set<net.minecraft.world.level.block.Block> wanted;
+    private int wantedKey;
     private final OreScan scan = new OreScan(MAX_FINDS);
     private int shown;
 
     public XrayModule() {
-        super("xray", "Rudalarni tosh va devor ortidan ramka bilan ko'rsatadi (ekran ustiga chizadi, blokni o'zgartirmaydi).", Category.RENDER);
+        super("xray", "Rudalarni tosh va devor ortidan ko'rsatadi; shaffof rejimda boshqa bloklar yashiriladi.", Category.RENDER);
         for (OreCatalog.Kind k : OreCatalog.Kind.values()) {
             boolean on = k != OreCatalog.Kind.COAL && k != OreCatalog.Kind.COPPER && k != OreCatalog.Kind.QUARTZ;
             kinds.put(k, add(new BoolSetting(k.id, k.title + " rudasini ko'rsatadi.", on)));
@@ -86,11 +90,46 @@ public final class XrayModule extends Module {
     protected void onDisable() {
         scan.clear();
         shown = 0;
+        apply(null);
+    }
+
+    /** Hands the set to the mesher and rebuilds the chunks, only when it changed. */
+    private void apply(java.util.Set<net.minecraft.world.level.block.Block> set) {
+        if (java.util.Objects.equals(set, applied)) return;
+        applied = set;
+        dev.visudo.client.XrayFilter.visible = set;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        mc.smartCull = set == null;
+        if (mc.levelRenderer != null) mc.levelRenderer.allChanged();
+    }
+
+    /** The set is built from the whole block registry, so it is kept until a setting that shapes it changes. */
+    private java.util.Set<net.minecraft.world.level.block.Block> cachedBlocks() {
+        int key = useful.get() ? 1 : 0;
+        for (OreCatalog.Kind k : OreCatalog.Kind.values()) key = key * 2 + (kinds.get(k).get() ? 1 : 0);
+        if (wanted == null || key != wantedKey) {
+            wanted = wantedBlocks();
+            wantedKey = key;
+        }
+        return wanted;
+    }
+
+    private java.util.Set<net.minecraft.world.level.block.Block> wantedBlocks() {
+        java.util.Set<net.minecraft.world.level.block.Block> set = new java.util.HashSet<>();
+        for (net.minecraft.world.level.block.Block b : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+            String path = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(b).getPath();
+            OreCatalog.Kind k = OreCatalog.ofBlock(path);
+            boolean extra = useful.get() && (path.endsWith("chest") || path.endsWith("spawner") || path.endsWith("furnace")
+                || path.equals("end_portal_frame") || path.equals("barrel") || path.equals("vault"));
+            if (k != null && kinds.get(k).get() || extra) set.add(b);
+        }
+        return java.util.Set.copyOf(set);
     }
 
     @Override
     protected void onTick() {
         for (OreCatalog.Kind k : OreCatalog.Kind.values()) scan.want(k, kinds.get(k).get());
         scan.tick(radius.get());
+        apply(solid.get() ? cachedBlocks() : null);
     }
 }
