@@ -28,6 +28,10 @@ public final class OfflineBotsModule extends Module implements CardModule {
             NetSquad.follow();
             Chat.info("Botlar ortingizdan yuradi");
         }));
+        add(new ActionSetting("qaragan-joyga-yurish", "Qarab turgan joyingizga boradi va shu yerni qo'riqlaydi.", () -> {
+            NetSquad.moveTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(Aim.spot()));
+            Chat.info("Botlar belgilangan joyga boradi");
+        }));
         add(new ActionSetting("shu-yerda-turish", "Hammasi turgan joyida qoladi.", () -> {
             NetSquad.stay();
             Chat.info("Botlar shu yerda turadi");

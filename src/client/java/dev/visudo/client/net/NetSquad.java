@@ -27,6 +27,9 @@ public final class NetSquad {
     private static int ticks, lastJoin;
     private static boolean guard = true;
     private static NetBrain.Order order = NetBrain.Order.FOLLOW;
+    /** Yuborilgan joy (null - egasiga ergashadi) va u qaysi olamda. */
+    private static Vec3 point;
+    private static Object pointLevel;
 
     private NetSquad() {
     }
@@ -71,6 +74,7 @@ public final class NetSquad {
         host = d == null ? a.getHostString() : ServerAddress.parseString(d.ip).getHost();
         prefix = names;
         order = NetBrain.Order.FOLLOW;
+        point = null;
         lastJoin = ticks - JOIN_EVERY;
     }
 
@@ -138,7 +142,9 @@ public final class NetSquad {
             if (m.playing == 1200) m.tries = 0;
             if (!ready) return;
             m.brain.guard = guard;
-            m.brain.tick(mc.level.dimension() == b.dimension ? owner : null);
+            boolean sent = point != null && m.brain.order == NetBrain.Order.FOLLOW;
+            Object level = sent ? pointLevel : mc.level.dimension();
+            m.brain.tick(level.equals(b.dimension) ? (sent ? point : owner) : null);
             b.end();
         } catch (RuntimeException e) {
             org.slf4j.LoggerFactory.getLogger("visudo").warn("Network bot {} failed", m.name, e);
@@ -170,6 +176,7 @@ public final class NetSquad {
 
     private static int each(NetBrain.Order o, Block block) {
         order = o;
+        point = null;
         int n = 0;
         for (Member m : TEAM) {
             if (m.brain == null) continue;
@@ -183,6 +190,13 @@ public final class NetSquad {
 
     public static void follow() {
         each(NetBrain.Order.FOLLOW, null);
+    }
+
+    /** Hammasi shu joyga boradi, atrofida turadi va (himoya yoqiq bo'lsa) yaqin kelgan moblarni uradi. */
+    public static void moveTo(Vec3 at) {
+        each(NetBrain.Order.FOLLOW, null);
+        point = at;
+        pointLevel = Minecraft.getInstance().level.dimension();
     }
 
     public static void stay() {
@@ -204,7 +218,8 @@ public final class NetSquad {
             if (b == null || b.phase != NetBot.Phase.PLAYING) {
                 out.add(new Row(m.name, m.tries < 0 ? "Kira olmadi" : "Kirmoqda", 0, 0, false, 0, 0, 0, 0));
             } else {
-                out.add(new Row(m.name, m.brain.label, Math.round(b.health), b.food, true, b.body.x, b.body.y, b.body.z, m.brain.load()));
+                String label = point != null && m.brain.order == NetBrain.Order.FOLLOW ? "Belgilangan joyda" : m.brain.label;
+                out.add(new Row(m.name, label, Math.round(b.health), b.food, true, b.body.x, b.body.y, b.body.z, m.brain.load()));
             }
         }
         return out;
