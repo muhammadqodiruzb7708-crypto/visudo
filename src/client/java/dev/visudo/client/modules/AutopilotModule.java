@@ -36,13 +36,15 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Walks to a place by itself: plans a route over the blocks (A*), then turns the player and holds the movement keys
- * the way a person would. It presses keys only, so it needs the same room to move you do: it does not break or place
- * blocks, open doors, swim or climb ladders. Start it with {@code /visudo goto x y z} (or from a waypoint); stop it
- * with {@code /visudo stop} or by switching the module off.
+ * the way a person would. Walking presses keys only: it does not place blocks. Only the mining mode ({@link AutoMine})
+ * breaks blocks, to reach and dig the chosen kind. Start a trip with {@code /visudo goto x y z} (or from a waypoint);
+ * stop it with {@code /visudo stop} or by switching the module off.
  */
 public final class AutopilotModule extends Module {
     public static final int ANY_LEVEL = Integer.MIN_VALUE;
@@ -66,7 +68,9 @@ public final class AutopilotModule extends Module {
         () -> Waypoints.shared().all().stream().map(Waypoints.Point::name).toList()));
     private final IntSetting far = add(new IntSetting("masofa", "Oldinga, aylanib chiqish va tasodifiy manzil uchun necha blok.", 200, 16, 5000));
     private final ListSetting being = add(new ListSetting("kimga-ergashish", "Yaqindagi mob, hayvon yoki o'yinchilar.", "yaqinda hech kim yo'q", AutopilotModule::beings));
+    private final ListSetting ore = add(new ListSetting("qaziladigan-blok", "Atrofingizdagi bloklardan birini tanlang.", "diamond_ore", AutopilotModule::blocks));
 
+    private final AutoMine mine = new AutoMine(this);
     private Entity followed;
     private int followAt;
     private ClientLevel level;
@@ -94,12 +98,20 @@ public final class AutopilotModule extends Module {
             if (!setPaused(!paused)) throw new IllegalStateException("Autopilot yurmayapti");
             Chat.info(paused ? "Pauza" : "Davom etaman");
         }));
+        add(new ActionSetting("tanlangan-blokni-qazish", "Tanlangan blokni topib, yo'l ochib qazadi.", () -> startMining(ore.get())));
+        add(new ActionSetting("qaragan-blokni-qazish", "Qarab turgan blokingiz turidagilarni qazadi.", () -> {
+            if (!(Minecraft.getInstance().hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+                throw new IllegalStateException("Avval blokka qarang");
+            }
+            startMining(AutoMine.id(Minecraft.getInstance().level.getBlockState(hit.getBlockPos())));
+        }));
         add(new ActionSetting("shu-joyni-saqlash", "Turgan joyingiz ro'yxatga qo'shiladi.", AutopilotModule::savePlace));
         add(new ActionSetting("joyni-o'chirish", "Tanlangan saqlangan joyni ro'yxatdan o'chiradi.", () -> {
             if (!Waypoints.shared().remove(place.get())) throw new IllegalStateException("Ro'yxat bo'sh");
             VisudoClient.saveWaypoints();
         }));
         group("Yo'l", target, place, far, setting("yurish"), setting("navbatga-qo'shish"), setting("pauza-yoki-davom"), setting("patrul"));
+        group("Qazish", ore, setting("tanlangan-blokni-qazish"), setting("qaragan-blokni-qazish"));
         group("Ergashish", being, setting("ergashish"));
         group("Joylar", setting("shu-joyni-saqlash"), setting("joyni-o'chirish"));
         group("Yurish qoidalari", sprint, jump, maxFall, turn, minHealth, timeout, search, sound);
@@ -109,6 +121,37 @@ public final class AutopilotModule extends Module {
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null) throw new IllegalStateException("Avval dunyoga kiring");
         return p;
+    }
+
+    /** Atrofdagi blok turlari (ro'yxat uchun). */
+    private static List<String> blocks() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return List.of();
+        java.util.TreeSet<String> out = new java.util.TreeSet<>();
+        BlockPos at = mc.player.blockPosition();
+        for (BlockPos q : BlockPos.betweenClosed(at.offset(-16, -12, -16), at.offset(16, 12, 16))) {
+            BlockState s = mc.level.getBlockState(q);
+            if (!s.isAir() && s.getFluidState().isEmpty()) out.add(AutoMine.id(s));
+        }
+        return List.copyOf(out);
+    }
+
+    private void startMining(String block) {
+        me();
+        if (!isEnabled() && !Modules.setEnabled(this, true)) throw new IllegalStateException("Autopilot yoqilmadi");
+        TRIPS.clear();
+        followed = null;
+        hasGoal = false;
+        paused = false;
+        path = null;
+        pending = null;
+        outcome = "running";
+        mine.start(block);
+        Chat.info("Qazish: " + block);
+    }
+
+    void mineDone(String message) {
+        finish("arrived", message);
     }
 
     /** Tanlangan manzilning nuqtalari (aylanib chiqish va tasodifiyda bir nechta). */
@@ -254,6 +297,8 @@ public final class AutopilotModule extends Module {
         if (!m.isEnabled() && !Modules.setEnabled(m, true)) return false;
         TRIPS.clear();
         TRIPS.started(new Trips.Goal(x, y, z), new Trips.Goal(mc.player.getBlockX(), feet(mc.player), mc.player.getBlockZ()));
+        m.mine.stop();
+        release(mc);
         m.paused = false;
         m.setGoal(x, y, z);
         m.warnings(mc);
@@ -309,7 +354,7 @@ public final class AutopilotModule extends Module {
         if (mc.level.dimension() == Level.OVERWORLD && time >= 13000 && time < 23000) Chat.info("Diqqat: hozir tun.");
     }
 
-    private void setGoal(int x, int y, int z) {
+    void setGoal(int x, int y, int z) {
         LocalPlayer p = Minecraft.getInstance().player;
         goalX = x;
         goalY = y;
@@ -335,6 +380,7 @@ public final class AutopilotModule extends Module {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) throw new IllegalStateException("not in a world");
         level = mc.level;
+        mine.stop();
         hasGoal = false;
         paused = false;
         path = null;
@@ -349,6 +395,7 @@ public final class AutopilotModule extends Module {
             reason = "o'zingiz to'xtatdingiz";
         }
         TRIPS.clear();
+        mine.stop();
         followed = null;
         hasGoal = false;
         paused = false;
@@ -369,11 +416,24 @@ public final class AutopilotModule extends Module {
         finish("failed", message + " Nishongacha " + Math.round(left(p)) + " blok qoldi.");
     }
 
-    private static void release(Minecraft mc) {
+    /** Yo'l topilmadi: qazish rejimida boshqa blokka o'tadi, safarda to'xtaydi. */
+    private void giveUp(LocalPlayer p, String message) {
+        if (!mine.running()) {
+            fail(p, message);
+            return;
+        }
+        mine.skip();
+        path = null;
+        pending = null;
+        release(Minecraft.getInstance());
+    }
+
+    static void release(Minecraft mc) {
         var o = mc.options;
         o.keyUp.setDown(false);
         o.keySprint.setDown(false);
         o.keyJump.setDown(false);
+        o.keyAttack.setDown(false);
     }
 
     /** The cell the feet are in. On a slab or dirt path the player stands a little below the next block. */
@@ -382,7 +442,8 @@ public final class AutopilotModule extends Module {
     }
 
     private Pathfinder.Options options() {
-        return new Pathfinder.Options(maxFall.get(), jump.get());
+        // qazishda suzish va jar ustidan sakrash yo'q
+        return mine.running() ? new Pathfinder.Options(maxFall.get(), jump.get(), false, false) : new Pathfinder.Options(maxFall.get(), jump.get());
     }
 
     @Override
@@ -393,7 +454,7 @@ public final class AutopilotModule extends Module {
             finish("failed", "Dunyodan chiqildi, to'xtadim.");
             return;
         }
-        if (!hasGoal) {
+        if (!hasGoal && !mine.running()) {
             try {
                 travel(false); // modul tugmasi yoki klavish bilan yoqildi: tanlangan manzilga
             } catch (IllegalStateException e) {
@@ -418,7 +479,7 @@ public final class AutopilotModule extends Module {
             release(mc);
             return;
         }
-        if (timeout.get() > 0 && followed == null && ticks > timeout.get() * 20) {
+        if (!mine.running() && timeout.get() > 0 && followed == null && ticks > timeout.get() * 20) {
             fail(p, "Vaqt tugadi, to'xtadim.");
             return;
         }
@@ -426,7 +487,9 @@ public final class AutopilotModule extends Module {
             fail(p, "Jon kam qoldi, to'xtadim.");
             return;
         }
-        if (left(p) < 1.0 && (goalY == ANY_LEVEL || Math.abs(p.getY() - goalY) < 0.75)) {
+        if (mine.running()) {
+            if (!mine.tick(mc, p)) return;
+        } else if (left(p) < 1.0 && (goalY == ANY_LEVEL || Math.abs(p.getY() - goalY) < 0.75)) {
             if (followed == null) arrive(mc, p);
             else release(mc);
             return;
@@ -443,7 +506,7 @@ public final class AutopilotModule extends Module {
             return;
         }
         follow(mc, p);
-        watchProgress(p);
+        if (!mine.dug()) watchProgress(p);
     }
 
     private void arrive(Minecraft mc, LocalPlayer p) {
@@ -469,7 +532,7 @@ public final class AutopilotModule extends Module {
 
     /** True when something changed on the next few steps, such as a block placed in the way. */
     private boolean blocked(Minecraft mc) {
-        WorldTerrain terrain = new WorldTerrain(mc.level);
+        WorldTerrain terrain = new WorldTerrain(mc.level, mine.running());
         Pathfinder.Options opt = options();
         for (int i = Math.max(1, idx + 1); i < Math.min(path.size(), idx + 5); i++) {
             if (!Pathfinder.legalMove(terrain, path.get(i - 1), path.get(i), opt)) return true;
@@ -482,7 +545,10 @@ public final class AutopilotModule extends Module {
         if (!p.onGround() && !p.isInWater() && airTicks++ < 40) return; // let a fall finish first
         airTicks = 0;
         Node start = new Node(p.getBlockX(), feet(p), p.getBlockZ());
-        pending = new Pathfinder.Search(new WorldTerrain(mc.level), start, goalX, goalY, goalZ, search.get(), options());
+        WorldTerrain terrain = new WorldTerrain(mc.level, mine.running());
+        pending = mine.running()
+            ? new Pathfinder.Search(terrain, start, goalX, goalY, goalZ, search.get(), options(), 1.5, 2)
+            : new Pathfinder.Search(terrain, start, goalX, goalY, goalZ, search.get(), options());
     }
 
     /** Works on the search for a few milliseconds. False when the trip ended. */
@@ -501,7 +567,7 @@ public final class AutopilotModule extends Module {
             path = null;
             retryAt = ticks + 20; // give chunks a second to load
             if (++noPath >= 3) {
-                fail(p, "Yo'l topilmadi (to'siq bor yoki joy hali yuklanmagan).");
+                giveUp(p, "Yo'l topilmadi (to'siq bor yoki joy hali yuklanmagan).");
                 return false;
             }
             return true;
@@ -551,11 +617,12 @@ public final class AutopilotModule extends Module {
             else break;
         }
         Node t = path.get(idx);
+        if (mine.running() && mine.clear(mc, p, t)) return;
         double dx = t.x() + 0.5 - p.getX(), dz = t.z() + 0.5 - p.getZ();
         double flat = Math.hypot(dx, dz);
         if (idx == path.size() - 1 && flat < 0.6 && !complete) { // the closest point was reached: look further
             if (deadEnds.merge(t, 1, Integer::sum) >= 3) {
-                fail(p, "Aylanib qoldim, nishonga yo'l yo'q.");
+                giveUp(p, "Aylanib qoldim, nishonga yo'l yo'q.");
                 return;
             }
             path = null;
@@ -595,22 +662,24 @@ public final class AutopilotModule extends Module {
         } else if (moved < 0.3 && !wasTurning && path.size() > 1) {
             path = null;
             pending = null;
-            if (++stuck >= 3) fail(p, "Tiqilib qoldim, to'xtadim.");
+            if (++stuck >= 3) giveUp(p, "Tiqilib qoldim, to'xtadim.");
         }
     }
 
     /** The loaded world as the pathfinder sees it. One instance per search; looks are cached. */
     private static final class WorldTerrain implements Pathfinder.Terrain {
-        private static final int SOLID = 1, AVOID = 2, FLOOR = 4, HARM = 8;
+        private static final int SOLID = 1, AVOID = 2, FLOOR = 4, HARM = 8, DIG = 16;
         private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         private final ClientLevel level;
         private final int minY;
+        private final boolean digging;
         private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         private final Map<Long, Integer> cache = new HashMap<>();
 
-        WorldTerrain(ClientLevel level) {
+        WorldTerrain(ClientLevel level, boolean digging) {
             this.level = level;
             this.minY = level.getMinY();
+            this.digging = digging;
         }
 
         private static boolean harmful(BlockState s) {
@@ -643,6 +712,7 @@ public final class AutopilotModule extends Module {
                         && shape.min(Direction.Axis.Z) <= 0 && shape.max(Direction.Axis.Z) >= 1));
                 v = (solid ? SOLID : 0) | (avoid ? AVOID : 0) | (harm ? HARM : 0)
                     | (floor ? FLOOR | ((int) Math.round(top * 16) << 8) : 0);
+                if (digging && solid && !avoid && AutoMine.diggable(level, pos.immutable())) v |= DIG;
             }
             cache.put(k, v);
             return v;
@@ -650,7 +720,18 @@ public final class AutopilotModule extends Module {
 
         @Override
         public boolean solid(int x, int y, int z) {
-            return (look(x, y, z) & SOLID) != 0;
+            return (look(x, y, z) & (SOLID | DIG)) == SOLID;
+        }
+
+        @Override
+        public boolean diggable(int x, int y, int z) {
+            return (look(x, y, z) & DIG) != 0;
+        }
+
+        /** Qazib o'tish yurishdan qimmat. */
+        @Override
+        public double extra(int x, int y, int z) {
+            return diggable(x, y, z) ? 3 : 0;
         }
 
         @Override
@@ -676,9 +757,13 @@ public final class AutopilotModule extends Module {
             for (int[] d : SIDES) {
                 int nx = x + d[0], nz = z + d[1];
                 if (((look(nx, y, nz) | look(nx, y - 1, nz)) & HARM) != 0) cost += 3;
-                else if (!solid(nx, y, nz) && !solid(nx, y - 1, nz) && !solid(nx, y - 2, nz) && !solid(nx, y - 3, nz) && !solid(nx, y - 4, nz)) cost += 0.5;
+                else if (open(nx, y, nz) && open(nx, y - 1, nz) && open(nx, y - 2, nz) && open(nx, y - 3, nz) && open(nx, y - 4, nz)) cost += 0.5;
             }
             return cost;
+        }
+
+        private boolean open(int x, int y, int z) {
+            return (look(x, y, z) & SOLID) == 0;
         }
     }
 }
