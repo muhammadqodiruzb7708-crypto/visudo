@@ -32,6 +32,8 @@ public final class NetSquad {
     private static Object pointLevel;
     /** Dehqonchilik buyrug'i: {@code point} - dala markazi. */
     private static boolean farming;
+    /** Patrulning ikkinchi uchi (null - patrul yo'q); birinchisi - {@code point}. */
+    private static Vec3 patrolEnd;
 
     private static final java.util.Set<net.minecraft.core.BlockPos> claimed = new java.util.HashSet<>();
 
@@ -44,6 +46,8 @@ public final class NetSquad {
         NetBot bot;
         NetBrain brain;
         int tries, joinAt, playing;
+        /** Patrulda hozir ikkinchi uchga ketyaptimi. */
+        boolean returning;
         final NetFarm farm = new NetFarm();
 
         Member(String name, int number) {
@@ -81,6 +85,7 @@ public final class NetSquad {
         order = NetBrain.Order.FOLLOW;
         point = null;
         farming = false;
+        patrolEnd = null;
         lastJoin = ticks - JOIN_EVERY;
     }
 
@@ -156,6 +161,10 @@ public final class NetSquad {
             boolean here = level.equals(b.dimension);
             boolean farm = farming && sent && here;
             Vec3 goal = farm ? m.farm.goal(b, point, claimed) : sent ? point : owner;
+            if (sent && here && patrolEnd != null) {
+                goal = m.returning ? patrolEnd : point;
+                if (Math.hypot(goal.x - b.body.x, goal.z - b.body.z) < 5) m.returning = !m.returning;
+            }
             m.brain.tick(here ? goal : null);
             // jang qilayotgan yoki ovqatlanayotgan bot ekinga tegmaydi
             if (farm && m.brain.label.equals(NetBrain.Order.FOLLOW.title)) m.farm.act(b);
@@ -192,8 +201,10 @@ public final class NetSquad {
         order = o;
         point = null;
         farming = false;
+        patrolEnd = null;
         int n = 0;
         for (Member m : TEAM) {
+            m.returning = false;
             if (m.brain == null) continue;
             m.brain.give(o);
             m.brain.wanted = block;
@@ -220,6 +231,12 @@ public final class NetSquad {
         farming = true;
     }
 
+    /** Ikki joy orasida borib-kelib turadi; himoya yoqiq bo'lsa yo'lda moblarni uradi. */
+    public static void patrol(Vec3 from, Vec3 to) {
+        moveTo(from);
+        patrolEnd = to;
+    }
+
     public static void stay() {
         each(NetBrain.Order.STAY, null);
     }
@@ -239,7 +256,8 @@ public final class NetSquad {
             if (b == null || b.phase != NetBot.Phase.PLAYING) {
                 out.add(new Row(m.name, m.tries < 0 ? "Kira olmadi" : "Kirmoqda", 0, 0, false, 0, 0, 0, 0));
             } else {
-                String label = point != null && m.brain.order == NetBrain.Order.FOLLOW ? (farming ? "Dehqonchilik" : "Belgilangan joyda") : m.brain.label;
+                String label = point != null && m.brain.order == NetBrain.Order.FOLLOW
+                    ? (farming ? "Dehqonchilik" : patrolEnd != null ? "Patrul" : "Belgilangan joyda") : m.brain.label;
                 out.add(new Row(m.name, label, Math.round(b.health), b.food, true, b.body.x, b.body.y, b.body.z, m.brain.load()));
             }
         }
