@@ -74,12 +74,12 @@ final class AutoMine {
         return id.equals(wanted) || id.equals("deepslate_" + wanted);
     }
 
-    /** Qazish xavfsizmi: buzilmas emas, sandiq kabi emas, yonida va ustida suv yoki lava yo'q. */
+    /** Qazish xavfsizmi: buzilmas emas, sandiq kabi emas, atrofida (ostida ham) suv yoki lava yo'q. */
     private static boolean safe(ClientLevel level, BlockPos p) {
         if (!Breaking.breakable(level, p) || level.getBlockState(p).hasBlockEntity()) return false;
         if (!level.getFluidState(p).isEmpty()) return false;
         for (Direction d : Direction.values()) {
-            if (d != Direction.DOWN && !level.getFluidState(p.relative(d)).isEmpty()) return false;
+            if (!level.getFluidState(p.relative(d)).isEmpty()) return false;
         }
         return true;
     }
@@ -157,7 +157,8 @@ final class AutoMine {
             return false;
         }
         BlockPos seen = hit.getBlockPos();
-        if (!seen.equals(pos) && !diggable(mc.level, seen)) {
+        // nishonning o'zi ham tekshiriladi: yo'l davomida yoniga suv yoki lava oqib kelgan bo'lishi mumkin
+        if (seen.equals(pos) ? !safe(mc.level, seen) : !diggable(mc.level, seen)) {
             mc.options.keyAttack.setDown(false);
             return false;
         }
