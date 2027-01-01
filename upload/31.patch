@@ -1,0 +1,192 @@
+diff --git a/versions/26.py b/versions/26.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..800fbcce1ecd28c1b868eac7e3372d88b17c3d78
+--- /dev/null
++++ b/versions/26.py
+@@ -0,0 +1,186 @@
++"""26.x (asosi 26.4): o'yin kodi yashirilmagan, Java 25, chizish va tarmoq boshqacha."""
++COLORS = {'WHITE': 'white', 'ORANGE': 'orange', 'MAGENTA': 'magenta', 'LIGHT_BLUE': 'lightBlue', 'YELLOW': 'yellow', 'LIME': 'lime', 'PINK': 'pink', 'GRAY': 'gray', 'LIGHT_GRAY': 'lightGray',
++          'CYAN': 'cyan', 'PURPLE': 'purple', 'BLUE': 'blue', 'BROWN': 'brown', 'GREEN': 'green', 'RED': 'red', 'BLACK': 'black'}
++
++# hamma faylga: nomi o'zgargan sinf va usullar
++EVERYWHERE = [
++    (r'\bmonster\.EnderMan\b', 'monster.Enderman'), (r'\bEnderMan\b', 'Enderman'), (r'\bFarmBlock\b', 'FarmlandBlock'),
++    (r'net\.minecraft\.world\.entity\.EntityType\.([A-Z][A-Z_]+)\b', r'net.minecraft.world.entity.EntityTypes.\1'),
++    (r'(?<![\w.])EntityType\.([A-Z][A-Z_]+)\b(?!\()', r'net.minecraft.world.entity.EntityTypes.\1'),
++    (r'(?<![\w.)])swing\((InteractionHand\.\w+)\)', r'dev.visudo.core.Compat.swing(this, \1)'),
++    (r'\b((?:mc|minecraft|c|client|p|m|b|bot|me|player|this)(?:\.player)?)\.swing\(((?:InteractionHand\.)?\w+)\)', r'dev.visudo.core.Compat.swing(\1, \2)'),
++    (r'\.drop\((\w+(?:\.copy\(\))?), false, false\)', r'.drop(\1, false, net.minecraft.util.Prediction.SERVER_ONLY)'),
++    (r'\.getDayTime\(\)', '.getOverworldClockTime()'),
++    (r'\bMth\.clamp\(', 'dev.visudo.core.Compat.clamp('),
++    (r'ChunkPos\.asLong\(', 'ChunkPos.pack('), (r'\bnew (net\.minecraft\.world\.level\.)?ChunkPos\((\w+(?:\.blockPosition\(\))?)\)', r'net.minecraft.world.level.ChunkPos.containing(\2)'),
++    (r'\.getChunkPos\(\)\.x\b(?!\()', '.getChunkPos().x()'), (r'\.getChunkPos\(\)\.z\b(?!\()', '.getChunkPos().z()'), (r'\.getPos\(\)\.x\b(?!\()', '.getPos().x()'), (r'\.getPos\(\)\.z\b(?!\()', '.getPos().z()'),
++    (r'\bBlocks\.(' + '|'.join(sorted(COLORS, key=len, reverse=True)) + r')_TERRACOTTA\b', lambda m: 'Blocks.DYED_TERRACOTTA.' + COLORS[m[1]] + '()'),
++]
++EVERYWHERE[:0] = [
++    (r'import org\.lwjgl\.glfw\.GLFW;', 'import dev.visudo.client.GLFW;'),
++    (r'import net\.minecraft\.client\.renderer\.texture\.DynamicTexture;', 'import dev.visudo.client.DynamicTexture;'),
++    (r'net\.minecraft\.client\.renderer\.PanoramaRenderer', 'net.minecraft.client.renderer.Panorama'),
++    (r'import net\.minecraft\.client\.renderer\.RenderPipelines;', 'import net.minecraft.client.gui.GuiPipeline;'), (r'\bRenderPipelines\.GUI_TEXTURED\b', 'GuiPipeline.TEXTURED'),
++    (r'public void render\(GuiGraphics (\w+), int (\w+), int (\w+), float (\w+)\) \{', r'public void extractRenderState(GuiGraphicsExtractor \1) {\n        int \2 = \1.mouseX(), \3 = \1.mouseY();\n        float \4 = \1.partialTicks();'),
++    (r'super\.render\((\w+), \w+, \w+, \w+\)', r'super.extractRenderState(\1)'),
++    (r'\bGuiGraphics\b', 'GuiGraphicsExtractor'),
++    (r'\bg\.drawString\(', 'g.text('), (r'\bg\.renderOutline\(', 'g.outline('), (r'\bg\.renderItem\(', 'g.item('),
++    (r'components\.PlayerFaceRenderer', 'components.PlayerFaceExtractor'), (r'PlayerFaceRenderer\.draw\(', 'PlayerFaceExtractor.extractRenderState('),
++    (r'inventory\.ClickType\b', 'inventory.ContainerInput'), (r'\bClickType\b', 'ContainerInput'), (r'\.handleInventoryMouseClick\(', '.handleContainerInput('),
++    (r'v2\.ClientCommandManager\b', 'v2.ClientCommands'), (r'\bClientCommandManager\b', 'ClientCommands'),
++    (r'(?<![\w.])((?:mc|minecraft|Minecraft\.getInstance\(\)|m|c|client))\.screen\b(?!\()', r'\1.gui.screen()'), (r'(?<![\w.])((?:mc|minecraft|Minecraft\.getInstance\(\)|m|c|client))\.setScreen\(', r'\1.gui.setScreen('),
++    (r'\b(mc\.player|p|player|me)\.displayClientMessage\(', r'dev.visudo.client.Now.say(\1, '),
++    (r'\bmc\.gameMode\.interact\(', 'dev.visudo.client.Now.interact('),
++    (r'\b(e|event)\.button\(\)', r'dev.visudo.client.GLFW.button(\1)'), (r'\b(e|event)\.key\(\)', r'dev.visudo.client.GLFW.key(\1)'),
++    (r'net\.minecraft\.util\.Util\.getPlatform\(\)\.openUri\((\w+)\)', r'com.mojang.blaze3d.Blaze3D.openUri(java.net.URI.create(\1))'), (r'net\.minecraft\.util\.Util\.getPlatform\(\)\.openPath\(', 'com.mojang.blaze3d.Blaze3D.openPath('),
++    (r'\b(tm|minecraft\.getTextureManager\(\)|Minecraft\.getInstance\(\)\.getTextureManager\(\))\.(register|release)\(', r'DynamicTexture.\2(\1, '),
++]
++EVERYWHERE += [(r'\.getClientWorld\(\)\.waitForChunksRender', '.getConnection().waitForChunksRender')]
++EVERYWHERE += [(r'getInput\(\)\.(hold|release|press)Mouse\((\w+)\)', r'getInput().\1Mouse(dev.visudo.client.GLFW.mouse(\2))'), (r'getInput\(\)\.pressKey\(([\w.]+)\)', r'getInput().pressKey(dev.visudo.client.GLFW.scan(\1))')]
++
++back('Bot.java', ('new CommonListenerCookie(profile, 0, INFO, false)', 'new CommonListenerCookie(profile, 0, INFO, false, new net.minecraft.server.network.ClientDebugInfo())'),
++    ('doCheckFallDamage(getX() - x0, getY() - y0, getZ() - z0, onGround());', 'updateFallDistanceAndCheckFallDamageForClientControlledEntity(new Vec3(getX() - x0, getY() - y0, getZ() - z0), onGround());'))
++back('Quartermaster.java', ('c.assemble(CraftingInput.EMPTY, lv.registryAccess())', 'c.assemble(CraftingInput.EMPTY)'), ('c.assemble(new SingleRecipeInput(ItemStack.EMPTY), lv.registryAccess())', 'c.assemble(new SingleRecipeInput(ItemStack.EMPTY))'))
++SLOT = '(front ? net.minecraft.world.level.block.entity.SignTextSlot.FRONT : net.minecraft.world.level.block.entity.SignTextSlot.BACK)'
++back('Mason.java', ('SignText t = a.getText(front), out = new SignText().setColor(t.getColor()).setHasGlowingText(t.hasGlowingText());', 'SignText t = a.getText(' + SLOT + ');'),
++    ('for (int i = 0; i < 4; i++) out = out.setMessage(i, Component.literal(t.getMessage(i, false).getString()));',
++     'java.util.List<Component> plain = t.getMessages(false).stream().<Component>map(x -> Component.literal(x.getString())).toList();\n                SignText out = new SignText(plain, plain, t.getColor(), t.hasGlowingText());'),
++    ('b.setText(out, front);', 'b.setText(out, ' + SLOT + ');'))
++back('Atlas.java', ('c.toLong() ^ low', 'c.pack() ^ low'))
++back('SeedMap.java', ('return RandomState.create(nether ? hellRules : overRules, registries.lookupOrThrow(Registries.NOISE), seed);',
++     'return RandomState.createForGenerator(registries.lookupOrThrow(Registries.NOISE), seed, nether ? hellGen : overGen, nether ? net.minecraft.world.level.LevelHeightAccessor.create(0, 256) : overHeight);'),
++    ('    private final NoiseGeneratorSettings overRules, hellRules;\n', '    private final NoiseBasedChunkGenerator hellGen;\n'),
++    ('        overRules = overGen.generatorSettings().value();\n', ''), ('        hellRules = w.nether() == null ? null : w.nether().generatorSettings().value();\n', '        hellGen = w.nether();\n'),
++    ('Climate.Sampler c = rules(seed, false).sampler();', 'net.minecraft.world.level.biome.NoiseBiomeResolver c = over.createUncachedResolver(rules(seed, false));'),
++    ('over.getNoiseBiome(s.qx, s.qy, s.qz, c)', 'c.getNoiseBiome(s.qx, s.qy, s.qz)'),
++    ('createForNormal(rules, seed, biomes, sets)', 'createForNormal(rules, seed, ChunkPos.ZERO, biomes, sets)'),
++    ('c.x, c.z', 'c.x(), c.z()'),
++    ('over, rules(seed, false), files, seed, c, 0, overHeight', 'over, rules(seed, false).createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED), rules(seed, false), files, seed, c, overHeight'),
++    ('over, rules, files, seed, c, 0, overHeight', 'over, rules.createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED), rules, files, seed, c, overHeight'),
++    ('over.getNoiseBiome(QuartPos.fromBlock(c.getMiddleBlockX()), 16, QuartPos.fromBlock(c.getMiddleBlockZ()), rules.sampler())', 'over.createUncachedResolver(rules).getNoiseBiome(QuartPos.fromBlock(c.getMiddleBlockX()), 16, QuartPos.fromBlock(c.getMiddleBlockZ()))'),
++    ('Climate.Sampler c = cached.computeIfAbsent(seed + (nether ? "n" : ""), k -> rules(seed, nether)).sampler();', 'var c = src.createUncachedResolver(cached.computeIfAbsent(seed + (nether ? "n" : ""), k -> rules(seed, nether)));'),
++    ('src.getNoiseBiome(x + i * step + step / 2 >> 2, nether ? 16 : 18, z + j * step + step / 2 >> 2, c)', 'c.getNoiseBiome(x + i * step + step / 2 >> 2, nether ? 16 : 18, z + j * step + step / 2 >> 2)'),
++    ('src.getNoiseBiome(x >> 2, nether ? 16 : 18, z >> 2, c)', 'c.getNoiseBiome(x >> 2, nether ? 16 : 18, z >> 2)'))
++back('WorldRules.java', ('s.getStructureManager()', 's.getStructureTemplateManager()'), ('RegistryLayer.WORLDGEN', 'RegistryLayer.WORLD'),
++    ('RegistryDataLoader.load(files, known, RegistryDataLoader.WORLDGEN_REGISTRIES)', 'RegistryDataLoader.load(files, known, RegistryDataLoader.WORLD_REGISTRIES, Runnable::run).join()'))
++back('SeedMap.java', ('h.value().biomes()::contains).isValid()) return true;', 'h.value().biomes()::contains) != null) return true;'), ('            for (StructurePiece p : start.getPieces()) {', '            if (start == null) continue;\n            for (StructurePiece p : start.getPieces()) {'))
++back('WorldRules.java', ('List.of(ServerPacksSource.createVanillaPackSource())', 'List.of(ServerPacksSource.createVanillaPackSource().fullResources())'))
++back('Bomb.java', ('lv.playSound(null, foot, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1, 0.8f);', 'lv.getBlockState(foot).getSounds(lv).placeSound().ifPresent(x -> lv.playSound(null, foot, x.value(), SoundSource.BLOCKS, 1, 0.8f));'), ('import net.minecraft.sounds.SoundEvents;\n', ''))
++back('ArmyNet.java', ('PayloadTypeRegistry.playC2S()', 'PayloadTypeRegistry.serverboundPlay()'), ('PayloadTypeRegistry.playS2C()', 'PayloadTypeRegistry.clientboundPlay()'))
++back('BodySwap.java', ('.bot.setInvulnerable(', '.bot.setPermanentlyInvulnerable('))
++back('SchematicFile.java', ('st.is(BlockTags.COAL_ORES)', 'st.is(net.minecraft.world.level.block.Blocks.COAL_ORE) || st.is(net.minecraft.world.level.block.Blocks.DEEPSLATE_COAL_ORE)'))
++back('ArmyHub.java', ('x.getTags().contains(', 'x.entityTags().contains('))
++back('ArmyServerCommands.java', ('Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)', 'Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER))'),
++    ('''                    .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
++                        Blueprints.list().stream().map(StringArgumentType::escapeIfRequired), b))
++''', ''))
++back('GuiGraphicsMixin.java', ('Lcom/mojang/blaze3d/pipeline/RenderPipeline;', 'Lnet/minecraft/client/gui/GuiPipeline;'), ('RenderPipeline pipeline', 'net.minecraft.client.gui.GuiPipeline pipeline'), ('import com.mojang.blaze3d.pipeline.RenderPipeline;\n', ''))
++back('ListMixin.java', ('"renderListBackground"', '"extractListBackground"'), ('"renderListSeparators"', '"extractListSeparators"'))
++back('ScreenMixin.java', ('"renderMenuBackgroundTexture"', '"extractMenuBackgroundTexture"'))
++back('SodiumSliceMixin.java', ('Lnet/minecraft/class_2680;', 'Lnet/minecraft/world/level/block/state/BlockState;'))
++back('visudo.client.mixins.json', ('"GameRendererMixin",\n', ''), ('"LevelRendererMixin",', '"LightCoordsUtilMixin",'), ('"ScreenMixin",', '"ScreenMixin",\n\t\t"SectionOcclusionGraphMixin",'))
++back('RtsCamera.java', ('    /** Dunyo nuqtasi ekranda', '''    /** O'yin chizadigan matritsa: 26.x da chuqurlik teskari yuradi (yaqin - 1, uzoq - 0). */
++    public static Matrix4f screen() {
++        float h = (float) half, w = (float) (half * aspect());
++        return new Matrix4f().setOrtho(-w, w, -h, h, 1200, -600, com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
++    }
++
++    /** Dunyo nuqtasi ekranda'''))
++back('RtsScreen.java', ('hudHidden = minecraft.options.hideGui;', 'hudHidden = minecraft.gui.hud.isHidden();'), ('minecraft.options.hideGui = true;', 'dev.visudo.client.Now.hideHud(true);'), ('minecraft.options.hideGui = hudHidden;', 'dev.visudo.client.Now.hideHud(hudHidden);'),
++    ('public void renderBackground(GuiGraphics g, int mx, int my, float delta) {', 'public void extractBackground(GuiGraphicsExtractor g) {'))
++back('gui/Hud.java', ('mc.options.hideGui', 'mc.gui.hud.isHidden()'))
++back('NetWorld.java', ('p.toLong()', 'p.pack()'))
++back('WorldMap.java', ('getPos().toLong()', 'getPos().pack()'))
++back('NetView.java', ('!s.blocksMotion()', '!s.isSolid()'))
++back('Xray.java', ('mc.levelRenderer.allChanged()', 'mc.levelExtractor.allChanged()'))
++back('SeedLog.java', ('            book.hash(lv.getBiomeManager().biomeZoomSeed);\n', ''))
++back('MapMarks.java', ('            SpawnEggItem e = SpawnEggItem.byId(k);\n            return e == null ? ItemStack.EMPTY : new ItemStack(e);', '            return SpawnEggItem.byId(k).map(ItemStack::new).orElse(ItemStack.EMPTY);'))
++back('ShulkerViewModule.java', ('for (ItemStack s : contents.nonEmptyItems())', 'for (ItemStack s : contents.nonEmptyItemCopyStream().toList())'))
++back('PackMaker.java', ('getVanillaPackResources().getResource(', 'getVanillaPackResources().fullResources().getResource('))
++back('PacksScreen.java', ('r.pack.open()', 'r.pack.openMetadata()'))
++back('SkinsScreen.java', ('private PlayerModel wide, slim;', 'private net.minecraft.client.model.Model.Simple wide, slim;'), ('new PlayerModel(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER), false)', 'new net.minecraft.client.model.Model.Simple(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER), net.minecraft.client.renderer.rendertype.RenderTypes::entityTranslucent)'), ('new PlayerModel(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER_SLIM), true)', 'new net.minecraft.client.model.Model.Simple(minecraft.getEntityModels().bakeLayer(ModelLayers.PLAYER_SLIM), net.minecraft.client.renderer.rendertype.RenderTypes::entityTranslucent)'), ('g.submitSkinRenderState(', 'g.skin('), ('g.submitEntityRenderState(', 'g.entity('))
++back('MobExport.java', ('return mc.getTextureManager().getTexture(id) instanceof DynamicTexture t && t.getPixels() != null ? png(t) : null;', 'DynamicTexture t = DynamicTexture.get(id);\n        return t != null ? png(t) : id.getPath().startsWith("skins/") ? dev.visudo.client.Now.skin(id) : null;'))
++back('VisudoClient.java', ('"overlays"), Hud::render)', '"overlays"), g -> Hud.render(g, g.deltaTracker()))'), ('Screens.getButtons(screen)', 'Screens.getWidgets(screen)'))
++back('NetBot.java', ('net.initiateServerboundPlayConnection(host, address.getPort(), listener(ClientLoginPacketListener.class));', 'net.initiateServerboundPlayConnection(ServerConnectionDetails.remoteConnection(host, address.getPort(), address, QueryProperties.EMPTY), listener(ClientLoginPacketListener.class));'),
++    ('ClientboundHelloPacket', 'ClientboundKeyPacket'), ('case ClientboundLoginCompressionPacket p -> net.setupCompression(p.getCompressionThreshold(), false);', '''case ClientboundSetupCompressionPacket p -> squeeze = p.compressionThreshold();
++            case ClientboundApplyOptionsPacket p -> options(p.options(), ServerboundOptionsAppliedPacket.INSTANCE);'''),
++    ('ClientboundLoginCompressionPacket', 'ClientboundSetupCompressionPacket'), ('net.send(ServerboundLoginAcknowledgedPacket.INSTANCE);', 'options(p.options(), ServerboundLoginAcknowledgedPacket.INSTANCE);'),
++    ('    private void hello() {', '''    /** Server so'ragan siqish: kelayotgan oqimga darhol, ketayotganiga javobdan keyin. */
++    private void options(byte flags, Packet<?> answer) {
++        boolean zip = ConnectionOptionsPacket.isCompression(flags);
++        if (zip) net.setupInboundCompression(squeeze, false);
++        net.send(answer);
++        if (zip) net.setupOutboundCompression(squeeze);
++    }
++
++    private void hello() {'''), ('    private int sincePos;\n', '    private int sincePos, squeeze;\n'),
++    ('RegistryFriendlyByteBuf.decorator(registries), () -> false)', '''RegistryFriendlyByteBuf.decorator(registries), new GameProtocols.Context() {
++                    @Override
++                    public boolean hasInfiniteMaterials() {
++                        return false;
++                    }
++
++                    @Override
++                    public boolean canUseCommandBlocks() {
++                        return false;
++                    }
++                })'''),
++    ('p.getX(), p.getZ(), p.getChunkData()', 'p.x(), p.z(), p.chunkData()'), ('dimension == Level.END, p.getX(), p.getZ()', 'dimension == Level.END, p.x(), p.z()'),
++    ('''new ServerboundAcceptTeleportationPacket(p.id()));
++                net.send(new ServerboundMovePlayerPacket.PosRot(body.x, body.y, body.z, body.yaw, body.pitch, false, false));''', 'new ServerboundAcceptTeleportationPacket(p.id(), body.x, body.y, body.z, body.yaw, body.pitch)); // joy shu javobning o\'zida: bir tickda ikkinchi joy paketi taqiqlangan'),
++    ('p.getEntityIds()', 'p.entityIds()'), ('e.put(step(e.bx, p.getXa()), step(e.by, p.getYa()), step(e.bz, p.getZa()));', '''{
++                    var coded = new VecDeltaCodec();
++                    coded.setBase(new Vec3(e.bx, e.by, e.bz));
++                    Vec3 to = p.getPositionDelta().decode(coded).endPosition();
++                    e.put(to.x, to.y, to.z);
++                }'''),
++    ('e.put(p.values().position().x, p.values().position().y, p.values().position().z)', 'e.put(p.position().endPosition().x, p.position().endPosition().y, p.position().endPosition().z)'),
++    ('p.getId() == entityId', 'p.id() == entityId'), ('p.getMovement()', 'p.movement()'),
++    ('''            case ClientboundExplodePacket p -> p.playerKnockback().ifPresent(k -> {
++                body.vx += k.x;
++                body.vy += k.y;
++                body.vz += k.z;
++            });
++''', ''), ('import net.minecraft.network.protocol.game.ClientboundExplodePacket;\n', ''),
++    ('''    private static double step(double base, short delta) {
++        return delta == 0 ? base : (Math.round(base * 4096) + delta) / 4096.0;
++    }
++
++''', ''),
++    ('net.send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));', 'net.send(ServerboundPunchPacket.INSTANCE);'), ('import net.minecraft.network.protocol.game.ServerboundSwingPacket;\n', ''),
++    ('''        FriendlyByteBuf b = new FriendlyByteBuf(Unpooled.buffer());
++        b.writeVarInt(e.id);
++        b.writeVarInt(1); // zarba
++        b.writeBoolean(false);
++        net.send(ServerboundInteractPacket.STREAM_CODEC.decode(b));
++''', '        net.send(new ServerboundAttackPacket(e.id));\n'), ('import net.minecraft.network.protocol.game.ServerboundInteractPacket;\n', '''import net.minecraft.network.QueryProperties;
++import net.minecraft.network.ServerConnectionDetails;
++import net.minecraft.network.protocol.game.ServerboundAttackPacket;
++import net.minecraft.network.protocol.game.ServerboundPunchPacket;
++import net.minecraft.network.protocol.game.VecDeltaCodec;
++import net.minecraft.network.protocol.login.ClientboundApplyOptionsPacket;
++import net.minecraft.network.protocol.login.ConnectionOptionsPacket;
++import net.minecraft.network.protocol.login.ServerboundOptionsAppliedPacket;
++'''))
++back('RelicLab.java', ('startsForStructure(new net.minecraft.world.level.ChunkPos(cx, cz), x -> true)', 'startsForStructure(cx, cz, x -> true)'))
++back('ServerLab.java', ('startsForStructure(u.bot.chunkPosition(), x -> true)', 'startsForStructure(u.bot.chunkPosition().x(), u.bot.chunkPosition().z(), x -> true)'))
++back('OfflineBotsGameTest.java', ('BlockPos.withinManhattan(c.player.blockPosition(), 12, 8, 12)', 'BlockPos.betweenClosed(c.player.blockPosition().offset(-12, -8, -12), c.player.blockPosition().offset(12, 8, 12))'))
++back('RtsGameTest.java', ('!c.options.hideGui', '!c.gui.hud.isHidden()'))
++back('CorpsGameTest.java', ('sign.getFrontText().getMessage(0, false)', 'sign.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT).getMessages(false).getFirst()'))
++back('DesignGameTest.java', ('c.gui.getChat()', 'c.gui.hud.getChat()'))
++back('MenuGameTest.java', ('Minecraft.getInstance().getOverlay()', 'Minecraft.getInstance().gui.overlay()'))
++back('ArmyServerCommands.java', *[(f'{t}Type.{m}(', f'net.minecraft.commands.arguments.{t}.{m}(') for t, m in (('StringArgument', 'word'), ('StringArgument', 'string'), ('IntegerArgument', 'integer'))])
++
++everywhere(*EVERYWHERE)
++for old in ('GameRendererMixin', 'LevelRendererMixin'):
++    os.remove(CL + 'mixin/' + old + '.java')
++overlay('26')
++patch('build.gradle', ("id 'net.fabricmc.fabric-loom-remap'", "id 'net.fabricmc.fabric-loom'"), ('\tmappings loom.officialMojangMappings()\n', ''), ('modImplementation', 'implementation'),
++      ('it.options.release = 21', 'it.options.release = 25'), ('VERSION_21', 'VERSION_25'))
++patch('src/main/resources/visudo.accesswidener', ('accessWidener v2 named', 'accessWidener v2 official'))
++patch('src/client/resources/visudo.client.mixins.json', ('JAVA_21', 'JAVA_25'))
++patch('src/main/resources/fabric.mod.json', ('"minecraft": "~1.21.11"', '"minecraft": "~%d.%d"' % now[:2]), ('"java": ">=21"', '"java": ">=25"'))
++# PvP modullari va offline botlar
++everywhere((r'block\.RedStoneWireBlock\b', 'block.RedstoneWireBlock'))
++back('Spears.java', ('mc.gameMode.piercingAttack(w);', 'mc.gameMode.piercingAttack(mc.player.getMainHandItem().getOrDefault(DataComponents.ATTACK_ANIMATION, net.minecraft.world.item.component.SwingAnimation.DEFAULT), w);'))
++everywhere((r'\bp\.swinging\b', 'p.isSwinging()'))
