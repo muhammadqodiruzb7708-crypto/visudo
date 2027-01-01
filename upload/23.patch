@@ -1,0 +1,1198 @@
+diff --git a/src/main/java/dev/visudo/core/SkinSites.java b/src/main/java/dev/visudo/core/SkinSites.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..511b66f827c02ff2f0374c8296fc1c4024dac874
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/SkinSites.java
+@@ -0,0 +1,268 @@
++package dev.visudo.core;
++
++import com.google.gson.JsonElement;
++import com.google.gson.JsonObject;
++import com.google.gson.JsonParser;
++import java.io.IOException;
++import java.io.InputStream;
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.Base64;
++import java.util.List;
++import java.util.Locale;
++import java.util.UUID;
++import java.util.regex.Pattern;
++
++/**
++ * Taxallus bo'yicha skin, plash (cape) va elitra rasmini turli launcherlar saytidan topadi. O'yin sinflarisiz; tarmoq chaqiriqlari kutib
++ * turadi, alohida oqimda ishlating. Saytga faqat o'yinchining taxallusi yuboriladi.
++ */
++public final class SkinSites {
++    /** Topilgan rasmlar: internet manzili yoki kompyuterdagi fayl yo'li ("file:" bilan). Bo'lmagani "". */
++    public record Look(String skin, boolean slim, String cape, String elytra) {
++        public static final Look NONE = new Look("", false, "", "");
++
++        public boolean empty() {
++            return skin.isEmpty() && cape.isEmpty() && elytra.isEmpty();
++        }
++
++        /** Bizda yo'q rasmni boshqasidan oladi. */
++        public Look or(Look o) {
++            return new Look(skin.isEmpty() ? o.skin : skin, skin.isEmpty() ? o.slim : slim, cape.isEmpty() ? o.cape : cape, elytra.isEmpty() ? o.elytra : elytra);
++        }
++
++        public boolean full() {
++            return !skin.isEmpty() && !cape.isEmpty() && !elytra.isEmpty();
++        }
++    }
++
++    /** Saytning javobi qaysi ko'rinishda. */
++    public enum Kind {
++        /** {"SKIN": {"url": ...}, "CAPE": ...} - Ely.by va TLauncher. */
++        MAP,
++        /** Mojangniki kabi profil, ichida base64 - Minecraft launcher va SKLauncher. */
++        PROFILE,
++        /** CustomSkinAPI: {"skins": {"slim": hash}, "cape": hash} - LittleSkin, Visudo serveri. */
++        CSL
++    }
++
++    public record Site(String title, Kind kind, String root) {
++    }
++
++    public static final Site MOJANG = new Site("Minecraft launcher", Kind.PROFILE, "https://sessionserver.mojang.com/session/minecraft/profile/");
++    public static final Site SKLAUNCHER = new Site("SKLauncher", Kind.PROFILE, "https://sessionserver.skmedix.pl/profile/secure/");
++    public static final Site TLAUNCHER = new Site("TLauncher", Kind.MAP, "https://auth.tlauncher.org/skin/profile/texture/login/");
++    public static final Site ELYBY = new Site("Ely.by", Kind.MAP, "https://skinsystem.ely.by/textures/");
++    public static final Site LITTLESKIN = new Site("LittleSkin", Kind.CSL, "https://littleskin.cn/csl/");
++
++    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}"), HASH = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
++    private static final int MAX = 1 << 20;
++    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NORMAL).build();
++    private final String names, instead;
++
++    public SkinSites() {
++        this("https://api.mojang.com/users/profiles/minecraft/");
++    }
++
++    /** {@code names} - taxallusdan akkaunt raqamini aytadigan manzil. */
++    public SkinSites(String names) {
++        this(names, System.getProperty("visudo.skins", ""));
++    }
++
++    /** {@code instead} - bo'sh bo'lmasa, hamma so'rov shu manzilga ketadi (sinov serveri): {@code instead/host/yo'l}. */
++    public SkinSites(String names, String instead) {
++        this.names = names;
++        this.instead = instead;
++    }
++
++    public static boolean name(String s) {
++        return s != null && NAME.matcher(s).matches();
++    }
++
++    /** Topilmasa {@link Look#NONE}. Sayt javob bermasa xato: bu "skin yo'q" degani emas. */
++    public Look find(Site site, String name) throws IOException, InterruptedException {
++        if (!name(name)) return Look.NONE;
++        switch (site.kind) {
++            case MAP -> {
++                String t = text(site.root + (site == TLAUNCHER ? name.toLowerCase(Locale.ROOT) : name));
++                return t == null ? Look.NONE : textures(json(t));
++            }
++            case CSL -> {
++                String t = text(site.root + name + ".json");
++                return t == null ? Look.NONE : csl(json(t), site.root);
++            }
++            default -> {
++                String id, url;
++                if (site.root.contains("skmedix")) {
++                    id = plain(offline(name));
++                    url = site.root + id + ".json";
++                } else {
++                    String t = text(names + name);
++                    if (t == null) return Look.NONE;
++                    id = str(json(t), "id");
++                    if (!id.matches("[0-9a-fA-F]{32}")) return Look.NONE;
++                    url = site.root + id;
++                }
++                String t = text(url);
++                return t == null ? Look.NONE : profile(json(t));
++            }
++        }
++    }
++
++    /** Rasmni oladi; PNG bo'lmasa yoki juda katta bo'lsa null. */
++    public byte[] picture(String url) throws IOException, InterruptedException {
++        byte[] b;
++        if (url.startsWith("file:")) {
++            Path p = Path.of(URI.create(url));
++            if (!Files.isRegularFile(p) || Files.size(p) > MAX) return null;
++            b = Files.readAllBytes(p);
++        } else {
++            b = bytes(url);
++        }
++        return b != null && size(b) != null ? b : null;
++    }
++
++    /** PNG o'lchami yoki null. */
++    public static int[] size(byte[] b) {
++        if (b.length < 33 || b[0] != (byte) 0x89 || b[1] != 'P' || b[2] != 'N' || b[3] != 'G') return null;
++        int w = num(b, 16), h = num(b, 20);
++        return w < 16 || h < 16 || w > 2048 || h > 2048 ? null : new int[] {w, h};
++    }
++
++    /** Skin o'yinga yaraydimi: 64x64 yoki eski 64x32. */
++    public static boolean skin(byte[] b) {
++        int[] s = size(b);
++        return s != null && s[0] == 64 && (s[1] == 64 || s[1] == 32);
++    }
++
++    private static int num(byte[] b, int i) {
++        return (b[i] & 255) << 24 | (b[i + 1] & 255) << 16 | (b[i + 2] & 255) << 8 | b[i + 3] & 255;
++    }
++
++    /** Offline o'yinchining raqami: server ham uni shunday hisoblaydi. */
++    public static UUID offline(String name) {
++        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
++    }
++
++    static String plain(UUID id) {
++        return id.toString().replace("-", "");
++    }
++
++    private String text(String url) throws IOException, InterruptedException {
++        byte[] b = bytes(url);
++        return b == null || b.length == 0 ? null : new String(b, StandardCharsets.UTF_8);
++    }
++
++    private byte[] bytes(String url) throws IOException, InterruptedException {
++        URI uri;
++        try {
++            uri = URI.create(url);
++        } catch (IllegalArgumentException e) {
++            return null;
++        }
++        boolean here = "127.0.0.1".equals(uri.getHost());
++        // eski saytlar http manzil beradi, xavfsizi bilan almashtiramiz
++        if ("http".equals(uri.getScheme()) && !here) uri = URI.create("https" + url.substring(4));
++        if (!"https".equals(uri.getScheme()) && !here || uri.getHost() == null) return null;
++        if (!instead.isEmpty() && !here) uri = URI.create(instead + "/" + uri.getHost() + uri.getRawPath());
++        HttpResponse<InputStream> r = http.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).header("User-Agent", "visudo (Minecraft mod)").build(), HttpResponse.BodyHandlers.ofInputStream());
++        try (InputStream in = r.body()) {
++            if (r.statusCode() == 404 || r.statusCode() == 204 || r.statusCode() == 400) return null;
++            if (r.statusCode() != 200) throw new IOException(uri.getHost() + ": " + r.statusCode());
++            byte[] b = in.readNBytes(MAX + 1);
++            return b.length > MAX ? null : b;
++        }
++    }
++
++    private static JsonObject json(String s) throws IOException {
++        try {
++            JsonElement e = JsonParser.parseString(s);
++            return e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
++        } catch (RuntimeException e) {
++            throw new IOException("Sayt tushunarsiz javob berdi", e);
++        }
++    }
++
++    private static String str(JsonObject o, String k) {
++        return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
++    }
++
++    private static JsonObject obj(JsonObject o, String k) {
++        return o != null && o.has(k) && o.get(k).isJsonObject() ? o.getAsJsonObject(k) : null;
++    }
++
++    static Look textures(JsonObject o) {
++        if (obj(o, "textures") != null) o = obj(o, "textures");
++        JsonObject skin = obj(o, "SKIN");
++        return new Look(str(skin, "url"), "slim".equals(str(obj(skin, "metadata"), "model")), str(obj(o, "CAPE"), "url"), str(obj(o, "ELYTRA"), "url"));
++    }
++
++    static Look profile(JsonObject o) throws IOException {
++        if (!o.has("properties") || !o.get("properties").isJsonArray()) return Look.NONE;
++        for (JsonElement e : o.getAsJsonArray("properties")) {
++            if (!e.isJsonObject() || !"textures".equals(str(e.getAsJsonObject(), "name"))) continue;
++            try {
++                return textures(json(new String(Base64.getDecoder().decode(str(e.getAsJsonObject(), "value")), StandardCharsets.UTF_8)));
++            } catch (IllegalArgumentException x) {
++                return Look.NONE;
++            }
++        }
++        return Look.NONE;
++    }
++
++    static Look csl(JsonObject o, String root) {
++        JsonObject skins = obj(o, "skins");
++        String wide = str(skins, "default"), slim = str(skins, "slim");
++        boolean thin = wide.isEmpty() && !slim.isEmpty();
++        return new Look(texture(root, thin ? slim : wide), thin, texture(root, str(o, "cape")), texture(root, str(o, "elytra")));
++    }
++
++    private static String texture(String root, String hash) {
++        return hash.isEmpty() || !HASH.matcher(hash).matches() ? "" : root + "textures/" + hash;
++    }
++
++    /** Papkadagi fayllar: skins/NOM.png, capes/NOM.png, elytras/NOM.png. {@code slim}: skins/NOM.slim.png. */
++    public static Look folder(Path dir, String name) {
++        if (!name(name)) return Look.NONE;
++        Path slim = dir.resolve("skins").resolve(name + ".slim.png");
++        boolean thin = Files.isRegularFile(slim);
++        return new Look(thin ? url(slim) : file(dir.resolve("skins").resolve(name + ".png")), thin, file(dir.resolve("capes").resolve(name + ".png")), file(dir.resolve("elytras").resolve(name + ".png")));
++    }
++
++    private static String file(Path p) {
++        return Files.isRegularFile(p) ? url(p) : "";
++    }
++
++    public static String url(Path p) {
++        return p.toUri().toString();
++    }
++
++    /** CustomSkinLoader modining sozlamalaridagi saytlar (faqat bizga tanish turlari). */
++    public static List<Site> customSkinLoader(Path file) {
++        List<Site> out = new ArrayList<>();
++        try {
++            if (!Files.isRegularFile(file) || Files.size(file) > MAX) return out;
++            JsonObject o = json(Files.readString(file));
++            if (!o.has("loadlist") || !o.get("loadlist").isJsonArray()) return out;
++            for (JsonElement e : o.getAsJsonArray("loadlist")) {
++                if (!e.isJsonObject()) continue;
++                JsonObject s = e.getAsJsonObject();
++                String type = str(s, "type"), root = str(s, "root"), title = str(s, "name");
++                if (!root.startsWith("http")) continue;
++                if (!root.endsWith("/") && !root.endsWith("=")) root += "/";
++                if (type.equals("CustomSkinAPI")) out.add(new Site(title, Kind.CSL, root));
++                else if (type.equals("ElyByAPI")) out.add(new Site(title, Kind.MAP, root));
++            }
++        } catch (IOException e) {
++            return out;
++        }
++        return out;
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Targeting.java b/src/main/java/dev/visudo/core/Targeting.java
+index 846105a5c4374353a9f8b82ba9c584e04fb347e7..22106b245a7319101ae73c967793920521bb737e 100644
+--- a/src/main/java/dev/visudo/core/Targeting.java
++++ b/src/main/java/dev/visudo/core/Targeting.java
+@@ -42,6 +42,11 @@ public final class Targeting {
+         return strength >= need;
+     }
+ 
++    /** Kritik zarba: o'yinda faqat yiqilayotganda (yerda emas, narvon va suvda ham emas) chiqadi. */
++    public static boolean critical(boolean onGround, double fall, double vy, boolean held) {
++        return !onGround && !held && fall > 0 && vy < 0;
++    }
++
+     /** Smallest angle between the current heading and a wanted one, in degrees, 0..180. */
+     public static double angleBetween(double fromYaw, double toYaw) {
+         double d = Math.abs((toYaw - fromYaw) % 360.0);
+diff --git a/src/main/java/dev/visudo/core/Weapons.java b/src/main/java/dev/visudo/core/Weapons.java
+index 7d40a09f49d61e5602e5934bd6b42a5617b60bfe..6becb5e0c4a4a87852508a9acdda29c091065a5f 100644
+--- a/src/main/java/dev/visudo/core/Weapons.java
++++ b/src/main/java/dev/visudo/core/Weapons.java
+@@ -11,7 +11,7 @@ public final class Weapons {
+         if (path.startsWith("netherite_")) return 5;
+         if (path.startsWith("diamond_")) return 4;
+         if (path.startsWith("iron_")) return 3;
+-        if (path.startsWith("stone_")) return 2;
++        if (path.startsWith("copper_") || path.startsWith("stone_")) return 2;
+         if (path.startsWith("golden_") || path.startsWith("wooden_")) return 1;
+         return 0;
+     }
+@@ -27,9 +27,15 @@ public final class Weapons {
+ 
+     /** Index of the best weapon in the list, the first one on a tie, or -1 when there is none. */
+     public static int best(List<String> paths) {
++        return best(paths, false);
++    }
++
++    /** {@code shield}: the target holds up a shield, so any axe beats everything else (its hit puts the shield out of use). */
++    public static int best(List<String> paths, boolean shield) {
+         int bestIndex = -1, bestScore = 0;
+         for (int i = 0; i < paths.size(); i++) {
+             int s = score(paths.get(i));
++            if (shield && s > 0 && paths.get(i).endsWith("_axe")) s += 100;
+             if (s > bestScore) {
+                 bestScore = s;
+                 bestIndex = i;
+diff --git a/src/main/java/dev/visudo/menu/ClientModel.java b/src/main/java/dev/visudo/menu/ClientModel.java
+index 94177f58d6b477d9e846edf754612998130b45c0..30c72c1692302b5d40f39c2db26c8211a98f1e95 100644
+--- a/src/main/java/dev/visudo/menu/ClientModel.java
++++ b/src/main/java/dev/visudo/menu/ClientModel.java
+@@ -1,6 +1,7 @@
+ package dev.visudo.menu;
+ 
+ import dev.visudo.core.ActionSetting;
++import dev.visudo.core.BlocksSetting;
+ import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
+ import dev.visudo.core.ChoiceSetting;
+@@ -412,7 +413,7 @@ public final class ClientModel implements Model {
+         public Kind kind() {
+             if (s instanceof BoolSetting) return Kind.BOOL;
+             if (s instanceof ChoiceSetting || s instanceof ListSetting) return Kind.CHOICE;
+-            if (s instanceof ActionSetting) return Kind.ACTION;
++            if (s instanceof ActionSetting || s instanceof BlocksSetting) return Kind.ACTION;
+             if (s instanceof ColorSetting) return Kind.COLOR;
+             if (s instanceof IntSetting || s instanceof DoubleSetting) return Kind.NUMBER;
+             return Kind.OTHER;
+@@ -425,7 +426,7 @@ public final class ClientModel implements Model {
+ 
+         @Override
+         public String title() {
+-            return Labels.title(s.name);
++            return s instanceof BlocksSetting b ? Labels.title(s.name) + ": " + b.shown() : Labels.title(s.name);
+         }
+ 
+         @Override
+@@ -460,7 +461,7 @@ public final class ClientModel implements Model {
+ 
+         @Override
+         public boolean changed() {
+-            return !(s instanceof ActionSetting) && !(s instanceof ListSetting) && !(s instanceof ColorSetting) && s.changed();
++            return !(s instanceof ActionSetting) && !(s instanceof BlocksSetting) && !(s instanceof ListSetting) && !(s instanceof ColorSetting) && s.changed();
+         }
+ 
+         @Override
+@@ -505,6 +506,7 @@ public final class ClientModel implements Model {
+         @Override
+         public void press() {
+             if (s instanceof ActionSetting a) a.run();
++            else if (s instanceof BlocksSetting b) b.open();
+         }
+ 
+         @Override
+diff --git a/src/main/java/dev/visudo/menu/Design.java b/src/main/java/dev/visudo/menu/Design.java
+index 6fca056b56d0332af89764db1a24ee83f32f4e94..8e9dade4fcf72b8585c2609cc1dcd6b7c03f64d1 100644
+--- a/src/main/java/dev/visudo/menu/Design.java
++++ b/src/main/java/dev/visudo/menu/Design.java
+@@ -135,6 +135,14 @@ public final class Design extends Module {
+         colors(p.panelTop(), p.hi(), p.lo(), p.second());
+     }
+ 
++    /** Hozirgi mavzuning o'zi, faqat asosiy rangi boshqa: masalan, launcherda tanlangan rang. */
++    public void accent(int rgb) {
++        Theme.Palette p = palette();
++        int hi = 0xFF000000 | rgb;
++        colors(Theme.mix(p.panelTop(), hi, 0.06), hi, Theme.mix(hi, 0xFF000000, 0.35), Theme.mix(hi, 0xFFFFFFFF, 0.35));
++        chosen(CUSTOM);
++    }
++
+     private void colors(int a, int b, int c, int d) {
+         panel.set(a | 0xFF000000);
+         hi.set(b | 0xFF000000);
+diff --git a/src/main/java/dev/visudo/web/ArmyApi.java b/src/main/java/dev/visudo/web/ArmyApi.java
+index 78444acf9ea6624d1b7b4e00f8b9dfa59c94e395..64163cfe2b982dd9a5ae2ebbed87cb3b6d7c3467 100644
+--- a/src/main/java/dev/visudo/web/ArmyApi.java
++++ b/src/main/java/dev/visudo/web/ArmyApi.java
+@@ -42,6 +42,21 @@ public final class ArmyApi implements MiniHttp.Handler {
+             return null;
+         }
+ 
++        /** Visible blocks under the ground of one explored chunk as JSON, or null while it is not ready (or not explored). */
++        default String deep(int cx, int cz, int states) {
++            return null;
++        }
++
++        /** A 64x64 PNG of the biomes of the whole world, once its seed is known; null before that. */
++        default byte[] world(boolean nether, int lod, int tx, int tz) {
++            return null;
++        }
++
++        /** The structures around a point as JSON, once the seed is known; null before that. */
++        default String places(boolean nether, int x, int z) {
++            return null;
++        }
++
+         /** Runs a command. Returns a short message; throws IllegalArgumentException with a user message when refused. */
+         String submit(JsonObject command);
+     }
+@@ -106,7 +121,8 @@ public final class ArmyApi implements MiniHttp.Handler {
+     /** Only blockstates, block models and block textures of a namespace, with a plain path (no dots-dots, no odd characters). */
+     static boolean resourcePathOk(String p) {
+         if (p == null || p.length() > 200) return false;
+-        return p.matches("assets/[a-z0-9_.-]+/(blockstates/[a-z0-9_./-]+\\.json|models/block/[a-z0-9_./-]+\\.json|textures/block/[a-z0-9_./-]+\\.png)") && !p.contains("..");
++        if (p.matches("visudo/(mob/[a-z0-9_]{1,40}\\.json|skin/[A-Za-z0-9_]{1,16}\\.png)")) return true;
++        return p.matches("assets/[a-z0-9_.-]+/(blockstates/[a-z0-9_./-]+\\.json|models/block/[a-z0-9_./-]+\\.json|textures/(block|entity)/[a-z0-9_./-]+\\.png)") && !p.contains("..");
+     }
+ 
+     private static String type(String path) {
+@@ -154,12 +170,27 @@ public final class ArmyApi implements MiniHttp.Handler {
+                     String map = backend.map(known, pal, epoch, states);
+                     return map == null ? secure(MiniHttp.Response.empty(204)) : secure(MiniHttp.Response.json(200, map));
+                 }
++                case "/api/deep": {
++                    if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
++                    String deep = backend.deep(intParam(r, "x", 0), intParam(r, "z", 0), Math.max(0, intParam(r, "s", 0)));
++                    return deep == null ? secure(MiniHttp.Response.empty(204)) : secure(MiniHttp.Response.json(200, deep));
++                }
++                case "/api/world": {
++                    if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
++                    byte[] tile = backend.world(intParam(r, "n", 0) == 1, intParam(r, "l", 0), intParam(r, "x", 0), intParam(r, "z", 0));
++                    return tile == null ? secure(MiniHttp.Response.empty(204)) : secure(MiniHttp.Response.of(200, "image/png", tile));
++                }
++                case "/api/places": {
++                    if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
++                    String places = backend.places(intParam(r, "n", 0) == 1, intParam(r, "x", 0), intParam(r, "z", 0));
++                    return places == null ? secure(MiniHttp.Response.empty(204)) : secure(MiniHttp.Response.json(200, places));
++                }
+                 case "/api/res": {
+                     if (m.equals("POST")) return error(405, "usul qo'llab-quvvatlanmaydi");
+                     String p = r.query().getOrDefault("p", "");
+                     if (!resourcePathOk(p)) return error(400, "yo'l noto'g'ri");
+                     byte[] data = backend.resource(p);
+-                    if (data == null) return error(404, "topilmadi");
++                    if (data == null) return p.startsWith("visudo/") ? secure(MiniHttp.Response.empty(204)) : error(404, "topilmadi");
+                     return secure(MiniHttp.Response.of(200, "application/octet-stream", data));
+                 }
+                 case "/api/command": {
+diff --git a/src/main/resources/assets/visudo/web/app.css b/src/main/resources/assets/visudo/web/app.css
+index 8d4d98ca317242a93881a39fe7c02d26a82d0e9f..bd808d00021c4c966dc36bc50370a5b2da89583c 100644
+--- a/src/main/resources/assets/visudo/web/app.css
++++ b/src/main/resources/assets/visudo/web/app.css
+@@ -314,3 +314,68 @@ button.icon.tog[aria-pressed="true"] { border-color: color-mix(in srgb, var(--ac
+ .places span { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+ .places li.bad b { text-decoration: line-through; opacity: .6; }
+ .places i.net { color: var(--bad); font-style: normal; }
++
++.app { grid-template-columns: minmax(0, 1fr); }
++.top { min-width: 0; }
++@media (max-width: 900px) {
++  .stage { grid-template-columns: minmax(0, 1fr); }
++  .chips { flex-wrap: nowrap; overflow: hidden; }
++  .map-tools { flex-wrap: wrap-reverse; flex-direction: column; max-height: calc(100% - 96px); align-content: flex-start; }
++  .map-tools .icon { width: 34px; height: 34px; }
++  #rotL, #rotR, #togNames { display: none; }
++}
++
++/* ---------- erkin uchish, butun olam, resurs pak ---------- */
++.fly-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 12px; background: var(--glass); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); backdrop-filter: blur(12px); z-index: 3; font-size: 13px; white-space: nowrap; }
++.fly-bar span { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 120px; }
++.flying .dock, .flying .groups, .flying .selcard { display: none !important; }
++.fly-pads { position: absolute; inset: auto 16px 20px 16px; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 3; }
++.stick { width: 116px; height: 116px; border-radius: 50%; background: var(--glass); border: 1px solid var(--line); pointer-events: auto; touch-action: none; display: grid; place-items: center; }
++.stick i { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); opacity: .85; }
++.updown { display: grid; gap: 10px; pointer-events: auto; }
++.updown button { width: 54px; height: 54px; touch-action: none; }
++@media (pointer: coarse) { .fly-pads:not([hidden]) { display: flex; } .flying .mini { display: none; } }
++.world { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto 1fr; background: var(--bg); }
++.world-top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
++.world-top > b { font-size: 15px; white-space: nowrap; }
++.world-top .icon { margin-left: auto; flex: none; }
++.world-top .seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); }
++.world-top .seg button { border: 0; background: none; padding: 5px 12px; border-radius: 8px; white-space: nowrap; }
++.world-top .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
++.world-top .chip { font-variant-numeric: tabular-nums; }
++.world-body { position: relative; min-height: 0; }
++#worldMap { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
++#worldMap:active { cursor: grabbing; }
++.world-kinds { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; max-height: calc(100% - 20px); overflow-y: auto; }
++.kind { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); font-size: 12px; }
++.kind i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 10px; color: #10111a; background: #ddd; }
++.kind[aria-pressed="false"] { opacity: .45; }
++.world-note { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: grid; gap: 3px; padding: 12px 18px; max-width: calc(100% - 24px); border-radius: 14px; background: var(--glass); border: 1px solid var(--line); text-align: center; font-size: 13px; backdrop-filter: blur(12px); }
++.world-note span { color: var(--dim); }
++.world-card { position: absolute; display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); font-size: 13px; max-width: 260px; }
++.world-card .row { display: flex; flex-wrap: wrap; gap: 6px; }
++.world-zoom { position: absolute; right: 12px; bottom: 16px; display: grid; gap: 6px; }
++button.small.primary { background: var(--accent); color: var(--on-accent); }
++.filebtn { display: inline-block; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
++.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
++.keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; font-size: 13px; }
++.keys dt { font-weight: 700; color: var(--accent); white-space: nowrap; }
++.keys dd { margin: 0; color: var(--dim); }
++@media (max-width: 820px) { .world-kinds { flex-direction: row; flex-wrap: nowrap; right: 10px; overflow-x: auto; } .kind { flex: none; } .fly-bar { top: 8px; } .fly-bar span { min-width: 0; } }
++.kind i[data-k="strongholds"] { background: #c9a2ff; }
++.kind i[data-k="fortress"] { background: #ff7a59; }
++.kind i[data-k="bastion"] { background: #ffcf5c; }
++.kind i[data-k="villages"] { background: #ffd98a; }
++.kind i[data-k="shipwrecks"] { background: #8cc8ff; }
++.kind i[data-k="ocean_ruins"] { background: #6fb7d8; }
++.kind i[data-k="ocean_monuments"] { background: #4de0c6; }
++.kind i[data-k="desert_pyramids"] { background: #f3d27a; }
++.kind i[data-k="jungle_temples"] { background: #7be495; }
++.kind i[data-k="igloos"] { background: #e6f4ff; }
++.kind i[data-k="swamp_huts"] { background: #9ccf7a; }
++.kind i[data-k="pillager_outposts"] { background: #ff8a5c; }
++.kind i[data-k="ruined_portals"] { background: #b06bff; }
++.kind i[data-k="woodland_mansions"] { background: #d49a6a; }
++.kind i[data-k="ancient_cities"] { background: #5fd4e0; }
++.kind i[data-k="trial_chambers"] { background: #ff9f43; }
++.kind i[data-k="trail_ruins"] { background: #c8b18a; }
+diff --git a/src/main/resources/assets/visudo/web/ents.js b/src/main/resources/assets/visudo/web/ents.js
+index 2c416e8d190ef385a6b037fee30fcbf9ea12ffd0..aec20bda77817cdf3de3b3f73842c04b6debb695 100644
+--- a/src/main/resources/assets/visudo/web/ents.js
++++ b/src/main/resources/assets/visudo/web/ents.js
+@@ -40,6 +40,7 @@ function init(g, c) {
+   gl = g; ctx = c;
+   dyn = gl.createBuffer();
+   lineBuf = gl.createBuffer();
++  if (V.Models) V.Models.init(gl);
+ }
+ 
+ function vtx(x, y, z, u, v, r, g, b) {
+@@ -114,7 +115,7 @@ function human(e, tx, cfg) {
+     { c: [-2, 6, 0], h: [2 * th + (th < 1 ? 0.3 : 0), 6, 2 * th + (th < 1 ? 0.3 : 0)], piv: [-2, 12, 0], rot: sw, faces: RLEG },
+     { c: [2, 6, 0], h: [2 * th + (th < 1 ? 0.3 : 0), 6, 2 * th + (th < 1 ? 0.3 : 0)], piv: [2, 12, 0], rot: -sw, faces: LLEG },
+   ];
+-  for (const p of parts) box(e, p, tx);
++  if (!cfg.gear) for (const p of parts) box(e, p, tx);
+   const arm = parts[2];
+   // armour: slightly larger flat boxes over the same parts
+   const a = tierOf(e.armor);
+@@ -170,6 +171,10 @@ function creeper(e, tx, color) {
+ 
+ function drawEntity(e, litBase) {
+   const tx = { x: e.x, y: e.y, z: e.z, yaw: -(e.yaw || 0) * Math.PI / 180, scale: e.scale || 1, lit: litBase };
++  if (V.Models && V.Models.add(e, tx)) {
++    if (!e.mob && (e.armor || e.held)) { e.slot = 0; human(e, tx, { gear: 1 }); }
++    return;
++  }
+   if (e.mob) {
+     const m = MOBS[e.mob] || null;
+     if (m && m.kind === 'human') {
+@@ -194,7 +199,9 @@ function draw(vp, camPos, scene, c) {
+   n = 0; nv = 0;
+   const gl = ctx ? gl_() : null;
+   if (!gl) return;
++  if (V.Models) V.Models.begin();
+   for (const e of scene.entities || []) drawEntity(e, e.lit != null ? e.lit : 1);
++  if (V.Models) V.Models.flush(c, ctx.quadIndex);
+   if (!nv) return;
+   gl.useProgram(c.progT);
+   gl.uniform1f(c.U.uUseVis, 0);
+diff --git a/src/main/resources/assets/visudo/web/gl.js b/src/main/resources/assets/visudo/web/gl.js
+index 7bac63ad7b5e086cac6d7339b9800243ab2f88c3..456d6052889bd627c913fb96b0433a8e393a98c2 100644
+--- a/src/main/resources/assets/visudo/web/gl.js
++++ b/src/main/resources/assets/visudo/web/gl.js
+@@ -227,23 +227,29 @@ async function inflate(u8) {
+ // the visible blocks of a chunk: for each of the 256 columns a count, then (distance down from the previous block, state) pairs
+ function decodeBlocks(ch, buf) {
+   const h = ch.h;
+-  let p = 0, y0 = 1e9, y1 = -1e9;
++  let p = 0;
+   const rd = () => { let v = 0, s = 0, b; do { b = buf[p++]; v |= (b & 127) << s; s += 7; } while (b & 128); return v; };
+-  const ys = [], ss = [], cs = [], used = new Set();
++  const ys = [], ss = [], cs = [];
+   for (let c = 0; c < 256; c++) {
+     const n = rd();
+     let y = h[c];
+     for (let k = 0; k < n; k++) {
+       y -= rd();
+       const s = rd();
+-      ys.push(y); ss.push(s); cs.push(c); used.add(s);
+-      if (y < y0) y0 = y;
+-      if (y > y1) y1 = y;
++      ys.push(y); ss.push(s); cs.push(c);
+     }
+   }
+-  if (!ys.length) { ch.dense = null; ch.used = used; return; }
++  ch.surf = { ys, ss, cs };
++  compose(ch);
++}
++// yuza va (uchib tushilgan bo'lsa) yer osti bloklari bitta panjaraga yig'iladi
++function compose(ch) {
++  const lists = [ch.surf, ch.deep].filter(Boolean), used = new Set();
++  let y0 = 1e9, y1 = -1e9, any = false;
++  for (const l of lists) for (let i = 0; i < l.ys.length; i++) { any = true; used.add(l.ss[i]); if (l.ys[i] < y0) y0 = l.ys[i]; if (l.ys[i] > y1) y1 = l.ys[i]; }
++  if (!any) { ch.dense = null; ch.used = used; return; }
+   const dense = new Uint16Array((y1 - y0 + 1) * 256);
+-  for (let i = 0; i < ys.length; i++) dense[(ys[i] - y0) * 256 + cs[i]] = ss[i] + 1;
++  for (const l of lists) for (let i = 0; i < l.ys.length; i++) dense[(l.ys[i] - y0) * 256 + l.cs[i]] = l.ss[i] + 1;
+   ch.dense = dense; ch.y0 = y0; ch.y1 = y1; ch.used = used;
+ }
+ function addChunks(list) {
+@@ -269,6 +275,24 @@ function addChunks(list) {
+     }
+   }
+ }
++/** Bitta chunkning yer osti: {x, z, top, b}. */
++async function addDeep(d) {
++  const ch = chunks.get(key(d.x, d.z));
++  if (!ch) return;
++  const buf = await inflate(b64(d.b));
++  const ys = [], ss = [], cs = [];
++  let p = 0;
++  const rd = () => { let v = 0, s = 0, b; do { b = buf[p++]; v |= (b & 127) << s; s += 7; } while (b & 128); return v; };
++  for (let c = 0; c < 256; c++) { const n = rd(); let y = d.top; for (let k = 0; k < n; k++) { y -= rd(); ys.push(y); ss.push(rd()); cs.push(c); } }
++  ch.deep = { ys, ss, cs };
++  compose(ch);
++  ch.dirty = true;
++  enqueue(ch);
++}
++/** Uchish tugaganda yer osti olib tashlanadi: xotira va chizish yengillashadi. */
++function dropDeep(keep) {
++  for (const ch of chunks.values()) if (ch.deep && !(keep && keep(ch.cx, ch.cz))) { ch.deep = null; compose(ch); ch.dirty = true; enqueue(ch); }
++}
+ function enqueue(ch) { if (!ch.queued) { ch.queued = true; queue.push(ch); } }
+ 
+ function freeMesh(ch) {
+@@ -409,10 +433,21 @@ function build(ch) {
+ }
+ 
+ // ---------- camera ----------
++let under = 0;   // 0 - ochiq osmon, 1 - yer osti
+ function updateCamera(dt) {
+   const k = 1 - Math.exp(-dt * 12);
+   cam.tx += (cam.gx - cam.tx) * k; cam.ty += (cam.gy - cam.ty) * k; cam.tz += (cam.gz - cam.tz) * k;
+   cam.yaw += (cam.gyaw - cam.yaw) * k; cam.pitch += (cam.gpitch - cam.pitch) * k; cam.dist += (cam.gdist - cam.dist) * k;
++  if (cam.free) { // erkin uchish: kamera o'zi yuradi
++    const f = cam.free, c = Math.cos(f.pitch);
++    camPos = [f.x, f.y, f.z];
++    const g = heightAt(f.x, f.z);
++    under += ((g !== null && f.y < g - 1.5 ? 1 : 0) - under) * Math.min(1, dt * 4);
++    vp = M.mul(M.persp(1.15, W / H, 0.08, 3000), M.look(f.x, f.y, f.z, f.x - Math.sin(f.yaw) * c, f.y + Math.sin(f.pitch), f.z + Math.cos(f.yaw) * c));
++    vpInv = M.inv(vp);
++    return;
++  }
++  under = 0;
+   const cp = Math.cos(cam.pitch);
+   camPos = [cam.tx + cam.dist * cp * Math.sin(cam.yaw), cam.ty + cam.dist * Math.sin(cam.pitch), cam.tz + cam.dist * cp * Math.cos(cam.yaw)];
+   // keep the camera above the ground it looks at
+@@ -512,14 +547,15 @@ function frame(dt, scene) {
+     if (cv) { uploadAtlas(cv); atlasAt = now; }
+   }
+   gl.viewport(0, 0, canvas.width, canvas.height);
+-  gl.clearColor(SKY[0], SKY[1], SKY[2], 1);
++  const sky = SKY.map((v) => v * (1 - under * 0.85));
++  gl.clearColor(sky[0], sky[1], sky[2], 1);
+   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+   gl.disable(gl.BLEND);
+   gl.useProgram(progT);
+   gl.uniformMatrix4fv(U.uVP, false, vp);
+   gl.uniform3f(U.uCam, camPos[0], camPos[1], camPos[2]);
+-  gl.uniform3f(U.uFog, SKY[0], SKY[1], SKY[2]);
+-  const fn = Math.max(160, cam.dist * 2.4);
++  gl.uniform3f(U.uFog, sky[0], sky[1], sky[2]);
++  const fn = cam.free ? 170 - under * 135 : Math.max(160, cam.dist * 2.4);
+   gl.uniform2f(U.uFogRange, fn, fn * 2.2);
+   const vis = (scene && scene.vision) || [];
+   const nv = Math.min(24, vis.length);
+@@ -573,6 +609,7 @@ function drawPart(p) {
+ }
+ 
+ V.Engine = {
++  addDeep, dropDeep, inside: () => under > 0.5, has: (cx, cz) => chunks.has(key(cx, cz)), stateAt,
+   init, resize, setPalette, setStates, addChunks, resetWorld, heightAt, colAt, pickGround, project, frame, cam, stat,
+   get paletteSize() { return pal.length; },
+   get camPos() { return camPos; },
+diff --git a/src/main/resources/assets/visudo/web/index.html b/src/main/resources/assets/visudo/web/index.html
+index 3e8a82dc928def9a1f502f07ed102885c241a21c..210dc40ac407508333903bb072037318ea962b85 100644
+--- a/src/main/resources/assets/visudo/web/index.html
++++ b/src/main/resources/assets/visudo/web/index.html
+@@ -59,6 +59,12 @@
+         <button class="icon" id="center" aria-label="Tanlanganga yoki menga qaytish" title="Markazlash (C yoki bo'sh joy)">
+           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+         </button>
++        <button class="icon tog" id="fly" aria-pressed="false" aria-label="Erkin uchish" title="Erkin uchish, yer ostiga ham (X)">
++          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
++        </button>
++        <button class="icon" id="openWorld" aria-label="Butun olam xaritasi" title="Butun olam xaritasi (O)">
++          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>
++        </button>
+         <button class="icon tog" id="togNames" aria-pressed="true" aria-label="Ismlarni ko'rsatish" title="Ismlar (N)">
+           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M12 7v11M8 18h8"/></svg>
+         </button>
+@@ -67,6 +73,16 @@
+         </button>
+       </div>
+ 
++      <div class="fly-bar" id="flyBar" hidden>
++        <b>Erkin uchish</b><span id="flyInfo"></span>
++        <button class="small" id="flyEyes">Bot ko'zi bilan</button>
++        <button class="small" id="flyExit">Chiqish</button>
++      </div>
++      <div class="fly-pads" id="flyPads" hidden>
++        <div class="stick" id="flyStick" aria-label="Yurish"><i id="flyKnob"></i></div>
++        <div class="updown"><button class="icon" id="flyUp" aria-label="Ko'tarilish">▲</button><button class="icon" id="flyDown" aria-label="Tushish">▼</button></div>
++      </div>
++
+       <div class="mini" id="miniBox" aria-label="Mini xarita">
+         <canvas id="mini" width="160" height="160"></canvas>
+         <span class="mini-cap" id="miniCap"></span>
+@@ -92,6 +108,7 @@
+         <button role="tab" id="tab-surv" aria-controls="pane-surv" aria-selected="false" tabindex="-1" data-tab="surv">Survival</button>
+         <button role="tab" id="tab-mission" aria-controls="pane-mission" aria-selected="false" tabindex="-1" data-tab="mission">Missiya</button>
+         <button role="tab" id="tab-seed" aria-controls="pane-seed" aria-selected="false" tabindex="-1" data-tab="seed">Sid</button>
++        <button role="tab" id="tab-look" aria-controls="pane-look" aria-selected="false" tabindex="-1" data-tab="look">Ko'rinish</button>
+         <button role="tab" id="tab-ai" aria-controls="pane-ai" aria-selected="false" tabindex="-1" data-tab="ai">AI</button>
+         <button role="tab" id="tab-log" aria-controls="pane-log" aria-selected="false" tabindex="-1" data-tab="log">Jurnal</button>
+       </div>
+@@ -284,6 +301,23 @@
+         <p class="empty" id="relicEmpty">Hali hech narsa topilmadi.</p>
+       </section>
+ 
++      <section class="pane" id="pane-look" role="tabpanel" aria-labelledby="tab-look" hidden>
++        <div class="card">
++          <header><h3>Resurs pak</h3></header>
++          <p class="muted" id="packNow"></p>
++          <p class="muted">Resurs pak (.zip) tanlang yoki shu sahifaga tashlang: bloklar va moblar shu pakda ko'rinadi. Fayl brauzeringizda qoladi, o'yinga yuk tushmaydi.</p>
++          <div class="row"><label class="filebtn">Pak tanlash<input type="file" id="packFile" accept=".zip"></label><button class="small" id="packDrop" hidden>O'yindagisiga qaytish</button></div>
++        </div>
++        <div class="card">
++          <header><h3>Boshqarish</h3></header>
++          <dl class="keys">
++            <dt>X</dt><dd>erkin uchish: W A S D, bo'sh joy va Shift, sichqoncha bilan qarash, g'ildirak - tezlik</dd>
++            <dt>O</dt><dd>butun olam xaritasi (sid topilgach)</dd>
++            <dt>Q / E</dt><dd>burish</dd><dt>T</dt><dd>qiyalik</dd><dt>C</dt><dd>markazlash</dd><dt>N / H</dt><dd>ismlar / tuman</dd>
++          </dl>
++        </div>
++      </section>
++
+       <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
+         <div class="group">
+           <p class="muted" id="aiHint"></p>
+@@ -301,14 +335,32 @@
+       </section>
+     </aside>
+   </main>
++  <div class="world" id="world" role="dialog" aria-label="Butun olam xaritasi" hidden>
++    <header class="world-top">
++      <b>Butun olam</b>
++      <div class="seg"><button id="dimOver" aria-pressed="true">Oddiy olam</button><button id="dimHell" aria-pressed="false">Nether</button></div>
++      <span class="chip" id="worldAt">0, 0</span>
++      <button class="small" id="worldMe">Menga</button>
++      <button class="icon" id="worldClose" aria-label="Yopish">×</button>
++    </header>
++    <div class="world-body">
++      <canvas id="worldMap" tabindex="0"></canvas>
++      <div class="world-kinds" id="worldKinds"></div>
++      <div class="world-note" id="worldNote"><b>Sid hali topilmagan</b><span id="worldPct"></span><span>Hozircha botlar ko'rgan joylar chiqadi. Sid topilishi bilan butun olam ochiladi.</span></div>
++      <div class="world-card" id="worldCard" hidden></div>
++      <div class="world-zoom"><button class="icon" id="worldIn" aria-label="Yaqinlashtirish">+</button><button class="icon" id="worldOut" aria-label="Uzoqlashtirish">−</button></div>
++    </div>
++  </div>
+   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+ </div>
+ <script src="/tex.js"></script>
+ <script src="/res.js"></script>
+ <script src="/blocks.js"></script>
+ <script src="/gl.js"></script>
++<script src="/models.js"></script>
+ <script src="/ents.js"></script>
+ <script src="/app.js"></script>
+ <script src="/map3d.js"></script>
++<script src="/world.js"></script>
+ </body>
+ </html>
+diff --git a/src/main/resources/assets/visudo/web/map3d.js b/src/main/resources/assets/visudo/web/map3d.js
+index b6c803c3643e5c7d5ca195ac8707820a6c95d292..f1b514ad5a98629cd01be649f3a465c10187182a 100644
+--- a/src/main/resources/assets/visudo/web/map3d.js
++++ b/src/main/resources/assets/visudo/web/map3d.js
+@@ -9,7 +9,9 @@ const canvas = $('map'), labels = $('labels'), lctx = labels.getContext('2d');
+ const mini = $('mini'), mctx = mini.getContext('2d');
+ const wrap = $('mapWrap');
+ 
+-if (V.Blocks) V.Blocks.init({ getRes: (p) => VCBytes('/api/res?p=' + encodeURIComponent(p)).catch(() => null) });
++// sayt paki (bo'lsa) xotiradan olinib bo'lguncha rasm so'rovlari kutadi
++const packReady = V.Models ? V.Models.restorePack() : Promise.resolve('');
++if (V.Blocks) V.Blocks.init({ getRes: (p) => packReady.then(() => V.Models.res(p)) });
+ const ok = !!(E && E.init(canvas));
+ if (!ok) $('nogl').hidden = false;
+ 
+@@ -65,6 +67,13 @@ function resetMap() {
+   mapVer = 0; palN = 0; stN = 0;
+ }
+ 
++/** Blok holatlari ro'yxati ikki joydan keladi (yuza va yer osti): kattaroq raqamgacha bilamiz. */
++function addStates(from, list) {
++  if (from > stN || from + list.length <= stN) return;
++  if (ok) E.setStates(stN, list.slice(stN - from));
++  stN = from + list.length;
++}
++
+ async function syncMap(s) {
+   if (loading) return;
+   if (s.mapEpoch !== undefined && s.mapEpoch !== epoch) { epoch = s.mapEpoch; resetMap(); }
+@@ -82,8 +91,7 @@ async function syncMap(s) {
+         palN = m.palFrom + m.pal.length;
+       }
+       if (m.spal && m.spal.length) {
+-        if (ok) E.setStates(m.sFrom, m.spal);
+-        stN = m.sFrom + m.spal.length;
++        addStates(m.sFrom, m.spal);
+       }
+       if (m.chunks && m.chunks.length) {
+         if (ok) E.addChunks(m.chunks);
+@@ -133,6 +141,12 @@ function onState(s) {
+   for (const u of s.enemies || []) {
+     const e = touch('e' + u.id, 'enemy', u.x, u.y, u.z, now);
+     e.u = u;
++    e.tyaw = u.yaw != null ? u.yaw : null;
++  }
++  for (const u of s.mobs || []) {
++    const e = touch('m' + u.id, 'mob', u.x, u.y, u.z, now);
++    e.u = u;
++    e.tyaw = u.yaw;
+   }
+   for (const [id, e] of ents) if (now - e.seen > 1500 && id !== '@owner') ents.delete(id);
+   syncMap(s);
+@@ -221,6 +235,7 @@ $('togFog').addEventListener('click', () => { showFog = !showFog; $('togFog').se
+ 
+ const keys = new Set();
+ document.addEventListener('keydown', (e) => {
++  if (cam.free) return;
+   const t = e.target;
+   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+   if (e.ctrlKey || e.metaKey || e.altKey) return;
+@@ -245,6 +260,7 @@ let spaceDown = false, spaceTap = true;
+ document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) spaceTap = true; });
+ 
+ function stepCamera(dt) {
++  if (cam.free) { V.Fly.step(dt); return; }
+   if (followId) {
+     const e = ents.get(followId);
+     if (e) { cam.gx = e.x; cam.gz = e.z; } else followId = null;
+@@ -304,6 +320,7 @@ function ground(sx, sy) { return ok ? E.pickGround(sx, sy) : null; }
+ 
+ canvas.addEventListener('pointerdown', (e) => {
+   canvas.focus({ preventScroll: true });
++  if (cam.free) return;
+   const [sx, sy] = localPos(e);
+   pointers.set(e.pointerId, { x: sx, y: sy, type: e.pointerType });
+   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+@@ -343,6 +360,7 @@ canvas.addEventListener('pointerdown', (e) => {
+ canvas.addEventListener('pointermove', (e) => {
+   const [sx, sy] = localPos(e);
+   mouse = [sx, sy];
++  if (cam.free) return;
+   const p = pointers.get(e.pointerId);
+   if (p) { p.x = sx; p.y = sy; }
+   if (pinch && pointers.size === 2) {
+@@ -463,6 +481,7 @@ function boxSelect(x0, y0, x1, y1, add) {
+ 
+ canvas.addEventListener('wheel', (e) => {
+   e.preventDefault();
++  if (cam.free) return;
+   const f = Math.exp(clamp(e.deltaY, -240, 240) * 0.0016);
+   if (e.shiftKey) rotate(e.deltaY * 0.004); else zoom(f);
+ }, { passive: false });
+@@ -480,11 +499,11 @@ function buildScene() {
+   const hy = (e) => e.y;
+   for (const e of ents.values()) {
+     if (e.kind === 'owner') {
+-      ents3.push({ skin: 'owner', x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp });
++      ents3.push({ skin: 'owner', name: owner && owner.name, x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp });
+       vision.push([e.x, e.z, 70]);
+     } else if (e.kind === 'unit') {
+       const u = e.u || {};
+-      ents3.push({ skin: ROLE_SKIN[u.role] || 'survivor', x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp, swing: e.swing, armor: tierName(u.armor), held: u.held || '' });
++      ents3.push({ skin: ROLE_SKIN[u.role] || 'survivor', name: u.name, x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp, swing: e.swing, armor: tierName(u.armor), held: u.held || '' });
+       if (vision.length < 23) vision.push([e.x, e.z, 48]);
+       if (sel.has(e.id)) {
+         const c = ROLE_RGB[u.role] || [1, 1, 1];
+@@ -504,6 +523,8 @@ function buildScene() {
+         }
+         if (best) lines.push({ pts: [[e.x, e.y + 1.0, e.z], [best.x, best.y + 0.9, best.z]], color: [1, 0.25, 0.3, 0.9] });
+       }
++    } else if (e.kind === 'mob') {
++      ents3.push(e.u.type === 'player' ? { skin: 'survivor', name: e.u.name, x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp } : { mob: e.u.type, x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp, scale: e.u.baby ? 0.5 : 1 });
+     } else if (e.kind === 'enemy') {
+       ents3.push({ mob: (e.u && e.u.type) || 'zombie', x: e.x, y: e.y, z: e.z, yaw: e.yaw, walk: e.phase, amp: e.amp });
+       if (hoverEnt === e) rings.push({ x: e.x, y: e.y, z: e.z, r: 0.8, color: [1, 0.36, 0.42, 0.95] });
+@@ -528,7 +549,7 @@ function buildScene() {
+       boxes.push({ x1: Math.min(v[0], v[3]), y1: Math.min(v[1], v[4]), z1: Math.min(v[2], v[5]), x2: Math.max(v[0], v[3]) + 1, y2: Math.max(v[1], v[4]) + 1, z2: Math.max(v[2], v[5]) + 1, color: [0.6, 0.55, 1, 1] });
+     }
+   }
+-  return { entities: ents3, rings, lines, boxes, vision, fog: showFog };
++  return { entities: ents3, rings, lines, boxes, vision, fog: showFog && !cam.free };
+ }
+ 
+ // ---------- labels ----------
+@@ -537,7 +558,7 @@ function drawLabels() {
+   lctx.clearRect(0, 0, W, H);
+   if (!ok) return;
+   const sel = VC.sel;
+-  const far = cam.dist > 150;
++  const far = !cam.free && cam.dist > 150;
+   lctx.textAlign = 'center';
+   lctx.textBaseline = 'middle';
+   const list = Array.from(ents.values()).filter((e) => e.kind !== 'owner' || true);
+@@ -590,6 +611,12 @@ function drawLabels() {
+         lctx.fillText(String(u.type || '').replace(/_/g, ' '), top[0], top[1] - 9);
+       }
+       hpBar(top[0], top[1] - 2, 28, u.hp, Math.max(u.hp, 20), true);
++    } else if (e.kind === 'mob') {
++      if (e.u.type !== 'player' || !showNames || px < 20) continue;
++      lctx.font = '600 12px system-ui, sans-serif';
++      const tw = lctx.measureText(e.u.name).width + 12;
++      lctx.fillStyle = 'rgba(10,10,18,.72)'; roundRect(lctx, top[0] - tw / 2, top[1] - 20, tw, 18, 9); lctx.fill();
++      lctx.fillStyle = '#f2f2f7'; lctx.fillText(e.u.name, top[0], top[1] - 10.5);
+     } else if (e.kind === 'owner' && showNames && px > 24 && owner) {
+       lctx.font = '700 12px system-ui, sans-serif';
+       const tw = lctx.measureText(owner.name).width + 12;
+@@ -729,6 +756,7 @@ function drawMini(now) {
+     const X = sx(e.x), Z = sz(e.z);
+     if (X < -4 || Z < -4 || X > S + 4 || Z > S + 4) continue;
+     if (e.kind === 'enemy') { mctx.fillStyle = '#ff5d6c'; mctx.fillRect(X - 1.5, Z - 1.5, 3, 3); }
++    else if (e.kind === 'mob') { mctx.fillStyle = e.u.type === 'player' ? '#9fd8ff' : 'rgba(210,235,200,.8)'; mctx.fillRect(X - 1, Z - 1, 2, 2); }
+     else if (e.kind === 'owner') { mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.arc(X, Z, 3.2, 0, Math.PI * 2); mctx.fill(); }
+     else {
+       const sel = VC.sel.has(e.id);
+@@ -761,9 +789,9 @@ function frame(now) {
+   stepEnts(dt);
+   if (ok) {
+     stepCamera(dt);
+-    hoverEnt = !dragging && !pinch && pointers.size === 0 ? entityAt(mouse[0], mouse[1], VC.sel.size ? ['unit', 'enemy'] : ['unit']) : null;
++    hoverEnt = !cam.free && !dragging && !pinch && pointers.size === 0 ? entityAt(mouse[0], mouse[1], VC.sel.size ? ['unit', 'enemy'] : ['unit']) : null;
+     canvas.style.cursor = VC.mode ? 'crosshair' : hoverEnt ? (hoverEnt.kind === 'enemy' ? 'crosshair' : 'pointer') : dragging && dragging.type !== 'box' ? 'grabbing' : '';
+-    E.frame(dt, buildScene());
++    if ($('world').hidden) E.frame(dt, buildScene());   // olam xaritasi ochiq bo'lsa, 3D chizilmaydi
+   }
+   drawLabels();
+   drawMini(now);
+@@ -772,5 +800,5 @@ function frame(now) {
+ requestAnimationFrame(frame);
+ 
+ // exposed for the page's own tests
+-window.VCmap = { ents, cam, E, tiles, syncMap, onState };
++window.VCmap = { ents, cam, E, tiles, syncMap, onState, addStates, states: () => stN, places, canvas, localPos, get owner() { return owner; }, get chunks() { return chunkCount; }, face: (n) => (V.Models ? V.Models.face(n) : null) };
+ })();
+diff --git a/src/main/resources/assets/visudo/web/models.js b/src/main/resources/assets/visudo/web/models.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..86eb63449e15ea46781538ccd5bf84ffddda7e92
+--- /dev/null
++++ b/src/main/resources/assets/visudo/web/models.js
+@@ -0,0 +1,227 @@
++(() => {
++'use strict';
++// Jonzotlarning o'yindagi haqiqiy modeli va rasmi, o'yinchilarning skini va saytning o'z resurs paki. O'yin bermagan narsa (masalan,
++// armiya klientsiz serverda) ents.js dagi sodda shakllar bilan chiziladi.
++const V = window.V = window.V || {};
++let gl = null;
++const models = new Map();      // tur -> {groups, h} | 'wait' | 'none'
++const textures = new Map();    // kalit -> {tex, w, h, ready, slim}
++const MAXQ = 9000;
++const buf = new Float32Array(MAXQ * 32);
++let glBuf = null;
++
++// ---------- resurs pak (faqat shu saytda) ----------
++const pack = { name: '', files: null };
++async function readZip(ab) {
++  const d = new DataView(ab), u8 = new Uint8Array(ab);
++  let e = ab.byteLength - 22;
++  while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
++  if (e < 0) throw new Error('Bu zip fayl emas');
++  const n = d.getUint16(e + 10, true);
++  let p = d.getUint32(e + 16, true);
++  const out = new Map(), td = new TextDecoder();
++  for (let i = 0; i < n && d.getUint32(p, true) === 0x02014b50; i++) {
++    const how = d.getUint16(p + 10, true), size = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true), xl = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true), at = d.getUint32(p + 42, true);
++    const name = td.decode(u8.subarray(p + 46, p + 46 + nl));
++    const m = /(?:^|\/)(assets\/[a-z0-9_.-]+\/(?:blockstates|models\/block|textures\/block|textures\/entity)\/.+\.(?:png|json))$/.exec(name);
++    if (m) {
++      const start = at + 30 + d.getUint16(at + 26, true) + d.getUint16(at + 28, true);
++      out.set(m[1], { how, data: u8.subarray(start, start + size) });
++    }
++    p += 46 + nl + xl + cl;
++  }
++  return out;
++}
++async function fromPack(path) {
++  const f = pack.files && pack.files.get(path);
++  if (!f) return null;
++  if (f.how === 0) return f.data.slice().buffer;
++  if (f.how !== 8) return null;
++  return new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
++}
++function store(fn) {
++  return new Promise((ok, no) => {
++    const r = indexedDB.open('visudo-pack', 1);
++    r.onupgradeneeded = () => r.result.createObjectStore('p');
++    r.onerror = () => no(r.error);
++    r.onsuccess = () => {
++      const q = fn(r.result.transaction('p', 'readwrite').objectStore('p'));
++      q.onsuccess = () => ok(q.result);
++      q.onerror = () => no(q.error);
++    };
++  });
++}
++async function usePack(name, ab, remember) {
++  const files = await readZip(ab);
++  if (!files.size) throw new Error('Pak ichida blok yoki jonzot rasmlari topilmadi');
++  pack.name = name; pack.files = files;
++  if (remember) await store((s) => s.put({ name, ab }, 'pack')).catch(() => { /* yopiq oynada saqlanmaydi */ });
++  return files.size;
++}
++async function dropPack() {
++  pack.name = ''; pack.files = null;
++  await store((s) => s.delete('pack')).catch(() => {});
++}
++async function restorePack() {
++  const p = await store((s) => s.get('pack')).catch(() => null);
++  if (p) await usePack(p.name, p.ab, false).catch(() => {});
++  return pack.name;
++}
++/** Faylni avval sayt pakidan, keyin o'yindan oladi. */
++async function res(path) {
++  return (await fromPack(path)) || window.VCBytes('/api/res?p=' + encodeURIComponent(path)).catch(() => null);
++}
++// ---------- modellar ----------
++function init(g) { gl = g; glBuf = gl.createBuffer(); }
++
++function model(type) {
++  const m = models.get(type);
++  if (m) return typeof m === 'string' ? null : m;
++  models.set(type, 'wait');
++  window.VCBytes('/api/res?p=visudo/mob/' + type + '.json').then((ab) => {
++    if (!ab) { models.set(type, 'none'); return; }
++    const j = JSON.parse(new TextDecoder().decode(ab));
++    for (const gr of j.groups) for (const p of gr.parts) prepare(p);
++    models.set(type, j);
++  }).catch(() => models.set(type, 'none'));
++  return null;
++}
++// qismning vazifasi (oyoq, qo'l, qanot) va har yuzaning yorug'ligi oldindan hisoblanadi
++function prepare(p) {
++  const n = p.n, q = p.q;
++  p.leg = /leg/.test(n); p.arm = /arm|sleeve/.test(n) && !/armor/.test(n); p.wing = /wing/.test(n);
++  p.side = (/right/.test(n) ? 1 : -1) * (/hind|back/.test(n) ? -1 : 1) * (/middle_front|middle_hind/.test(n) ? -1 : 1);
++  p.shade = [];
++  for (let i = 0; i < q.length; i += 20) {
++    const ax = q[i + 5] - q[i], ay = q[i + 6] - q[i + 1], az = q[i + 7] - q[i + 2], bx = q[i + 10] - q[i], by = q[i + 11] - q[i + 1], bz = q[i + 12] - q[i + 2];
++    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.hypot(nx, ny, nz) || 1;
++    p.shade.push(0.78 + 0.22 * ny / l + 0.06 * Math.abs(nz) / l);
++  }
++}
++
++function texture(key, load) {
++  let t = textures.get(key);
++  if (t) return t.ready ? t : null;
++  t = { ready: false, slim: false };
++  textures.set(key, t);
++  load().then(async (ab) => {
++    if (!ab) return;
++    const img = await createImageBitmap(new Blob([ab], { type: 'image/png' }), { premultiplyAlpha: 'none' });
++    if (textures.get(key) !== t) return;
++    const c = document.createElement('canvas');
++    c.width = c.height = 64;
++    const x = c.getContext('2d', { willReadFrequently: true });
++    if (img.width === 64 && img.height === 64) { x.drawImage(img, 0, 0); t.slim = x.getImageData(54, 24, 1, 1).data[3] === 0; }
++    t.tex = gl.createTexture();
++    gl.bindTexture(gl.TEXTURE_2D, t.tex);
++    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
++    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
++    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
++    t.img = img;
++    t.ready = true;
++  }).catch(() => {});
++  return null;
++}
++const skins = new Map();
++function skin(name) {
++  if (!name || !/^\w{1,16}$/.test(name)) return null;
++  // skin o'zgargan bo'lishi mumkin: bir daqiqada qaytadan so'raladi
++  const now = performance.now(), s = skins.get(name);
++  const t = texture('@' + name, () => window.VCBytes('/api/res?p=visudo/skin/' + name + '.png'));
++  if (!s) skins.set(name, now);
++  else if (now - s > 60000) { skins.set(name, now); if (!t) textures.delete('@' + name); }
++  return t;
++}
++
++const batches = new Map();
++function begin() { for (const b of batches.values()) b.length = 0; }
++/** Jonzotni navbatga qo'yadi. True - haqiqiy modeli bor edi. */
++function add(e, tx) {
++  let type = e.mob, own = null;
++  if (!type) {
++    own = skin(e.name);
++    if (!own) return false;
++    type = own.slim ? 'player_slim' : 'player';
++  }
++  const m = model(type);
++  if (!m) return false;
++  const list = [];
++  for (const g of m.groups) {
++    const t = own || texture(g.t, () => res(g.t));
++    if (!t) return false;
++    list.push([g, t]);
++  }
++  for (const [g, t] of list) {
++    let b = batches.get(t);
++    if (!b) batches.set(t, b = []);
++    b.push([g, e, tx]);
++  }
++  return true;
++}
++function flush(c, quadIndex) {
++  let any = false;
++  for (const [t, list] of batches) {
++    if (!list.length) continue;
++    if (!t.tex || !gl.isTexture(t.tex)) { batches.delete(t); continue; }
++    if (!any) {
++      any = true;
++      gl.useProgram(c.progT);
++      gl.uniform1f(c.U.uUseVis, 0); gl.uniform1f(c.U.uAlpha, 1);
++      gl.activeTexture(gl.TEXTURE0);
++      gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
++    }
++    gl.bindTexture(gl.TEXTURE_2D, t.tex);
++    let n = 0;
++    const out = () => {
++      if (!n) return;
++      gl.bindBuffer(gl.ARRAY_BUFFER, glBuf);
++      gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, n * 32), gl.DYNAMIC_DRAW);
++      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
++      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 12);
++      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 32, 20);
++      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex);
++      gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0);
++      n = 0;
++    };
++    for (const [g, e, tx] of list) {
++      const walk = Math.sin(e.walk || 0) * (e.amp || 0), cy = Math.cos(tx.yaw), sy = Math.sin(tx.yaw), act = e.swing ? 0.9 + Math.sin(e.swing * Math.PI * 2) * 0.8 : 0;
++      for (const p of g.parts) {
++        let a = p.leg ? walk * 0.9 * p.side : p.arm ? -walk * 0.7 * p.side - (p.side > 0 ? act : 0) : 0;
++        const c1 = Math.cos(a), s1 = Math.sin(a), q = p.q, px = p.p;
++        for (let i = 0, f = 0; i < q.length; i += 20, f++) {
++          if (n >= MAXQ) out();
++          const lit = p.shade[f] * tx.lit;
++          for (let k = 0; k < 4; k++) {
++            const o = i + k * 5;
++            let x = q[o], y = q[o + 1], z = q[o + 2];
++            if (a) { const dy = y - px[1], dz = z - px[2]; y = px[1] + dy * c1 - dz * s1; z = px[2] + dy * s1 + dz * c1; }
++            const w = (n * 4 + k) * 8;
++            buf[w] = tx.x + x * cy + z * sy; buf[w + 1] = tx.y + y; buf[w + 2] = tx.z - x * sy + z * cy;
++            buf[w + 3] = q[o + 3]; buf[w + 4] = q[o + 4];
++            buf[w + 5] = buf[w + 6] = buf[w + 7] = lit;
++          }
++          n++;
++        }
++      }
++    }
++    out();
++  }
++}
++/** Ro'yxat uchun o'yinchining yuzi (canvas) yoki null. */
++function face(name) {
++  const t = skin(name);
++  if (!t) return null;
++  if (!t.face) {
++    const c = document.createElement('canvas'), k = t.img.width / 64;
++    c.width = c.height = 32;
++    const g = c.getContext('2d');
++    g.imageSmoothingEnabled = false;
++    g.drawImage(t.img, 8 * k, 8 * k, 8 * k, 8 * k, 2, 2, 28, 28);
++    g.drawImage(t.img, 40 * k, 8 * k, 8 * k, 8 * k, 0, 0, 32, 32);
++    t.face = c.toDataURL();
++  }
++  return t.face;
++}
++
++V.Models = { init, begin, add, flush, face, res, usePack, dropPack, restorePack, get packName() { return pack.name; }, loaded: () => Array.from(models).filter(([, m]) => typeof m !== 'string').map(([k]) => k), skins: () => Array.from(textures).filter(([k, t]) => k[0] === '@' && t.ready).map(([k]) => k.slice(1)) };
++})();
+diff --git a/src/main/resources/assets/visudo/web/res.js b/src/main/resources/assets/visudo/web/res.js
+index ff4c0e7722750d4b299d4a8e32c93d851f448a23..9ed9953725458932f352c9dc04d8404447cc8897 100644
+--- a/src/main/resources/assets/visudo/web/res.js
++++ b/src/main/resources/assets/visudo/web/res.js
+@@ -3,7 +3,7 @@
+ (function () {
+   window.VCBytes = async function (path) {
+     const r = await fetch(path, { headers: { 'X-Token': VC.token } });
+-    if (!r.ok) return null;
++    if (!r.ok || r.status === 204) return null;
+     return r.arrayBuffer();
+   };
+ })();
