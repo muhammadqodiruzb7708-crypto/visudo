@@ -1,0 +1,124 @@
+diff --git a/versions/1.21.1.py b/versions/1.21.1.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..062b73840184f5a170cd017c7d73e9eb1f9be50a
+--- /dev/null
++++ b/versions/1.21.1.py
+@@ -0,0 +1,118 @@
++"""1.21 va 1.21.1."""
++everywhere((r'\.getMinY\(\)', '.getMinBuildHeight()'), (r'\.getMinSectionY\(\)', '.getMinSection()'), (r'BuiltInRegistries\.(ITEM|BLOCK|ENTITY_TYPE)\.getValue\(', r'BuiltInRegistries.\1.get('), (r'Direction\.getApproximateNearest\(', 'Direction.getNearest('),
++           (r'isOnCooldown\(((?:\w+\.)?get(?:Offhand|MainHand)Item\(\)|\w+)\)', r'isOnCooldown(\1.getItem())'), (r'(teleportTo\(.+), true\);', r'\1);'), (r'\.isSolidRender\(\)', '.isSolidRender(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO)'), (r'parseForBlock\(((?:[\w.]+\.)?BuiltInRegistries\.BLOCK),', r'parseForBlock(\1.asLookup(),'),
++           (r'ClientboundSetHeldSlotPacket', 'ClientboundSetCarriedItemPacket'))
++back('Bot.java', ('import net.minecraft.server.level.ParticleStatus;\n', ''), ('HumanoidArm.RIGHT, false, true,\n        ParticleStatus.MINIMAL);', 'HumanoidArm.RIGHT, false, true);'), ('public boolean hurtServer(ServerLevel level, net.minecraft.world.damagesource.DamageSource source, float amount)', 'public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount)'),
++     ('super.hurtServer(level, source, amount)', 'super.hurt(source, amount)'))
++back('Quartermaster.java', ('''                    in = new ArrayList<>();
++                    var info = c.placementInfo();
++                    in.addAll(info.ingredients());
++''', '''                    in = new ArrayList<>(c.getIngredients());
++                    in.removeIf(Ingredient::isEmpty);
++'''), ('in = List.of(c.input());', 'in = List.copyOf(c.getIngredients());'), ('g.items().stream().map(x -> name(x.value()))', 'java.util.Arrays.stream(g.getItems()).map(x -> name(x.getItem()))'))
++back('Relics.java', ('rules.registries().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME)', 'rules.registries().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)'), ('case "getMinY"', 'case "getMinBuildHeight"'))
++back('WorldRules.java', ('''        var tags = TagLoader.loadTagsForExistingRegistries(files, layers.getLayer(RegistryLayer.STATIC));
++        List<HolderLookup.RegistryLookup<?>> known = TagLoader.buildUpdatedLookups(layers.getAccessForLoading(RegistryLayer.WORLDGEN), tags);
++        RegistryAccess.Frozen made = RegistryDataLoader.load(files, known, RegistryDataLoader.WORLDGEN_REGISTRIES);
++''', '''        RegistryAccess.Frozen made = RegistryDataLoader.load(files, layers.getAccessForLoading(RegistryLayer.WORLDGEN), RegistryDataLoader.WORLDGEN_REGISTRIES);
++        made.registries().forEach(e -> tags(files, e.value())); // biomlar qaysi inshootga mosligi shu yorliqlarda
++'''), ('    static WorldRules of(MinecraftServer s) {', '''    private static <T> void tags(MultiPackResourceManager files, net.minecraft.core.Registry<T> r) {
++        var loader = new TagLoader<net.minecraft.core.Holder<T>>(id -> r.getHolder(net.minecraft.resources.ResourceKey.create(r.key(), id)), Registries.tagsDirPath(r.key()));
++        java.util.Map<net.minecraft.tags.TagKey<T>, List<net.minecraft.core.Holder<T>>> all = new java.util.HashMap<>();
++        loader.loadAndBuild(files).forEach((id, l) -> all.put(net.minecraft.tags.TagKey.create(r.key(), id), List.copyOf(l)));
++        r.bindTags(all);
++    }
++
++    static WorldRules of(MinecraftServer s) {'''))
++back('Wings.java', ('s.is(Items.ELYTRA) && !s.nextDamageWillBreak()', 's.is(Items.ELYTRA) && net.minecraft.world.item.ElytraItem.isFlyEnabled(s)'))
++back('BodySwap.java', ('u.bot.kill(lv)', 'u.bot.kill()'))
++back('Rescue.java', ('ThrownEnderpearl p = new ThrownEnderpearl(lv, m, it.copyWithCount(1));', 'ThrownEnderpearl p = new ThrownEnderpearl(lv, m);\n        p.setItem(it.copyWithCount(1));'))
++# ---- o'yinchi tomoni ----
++everywhere((r'vehicle\.AbstractBoat\b', 'vehicle.Boat'), (r'\bAbstractBoat\b', 'Boat'), (r'(\w+) instanceof InteractionResult\.Success', r'\1.consumesAction()'), (r'\.getDeltaTracker\(\)', '.getTimer()'), (r'\.getPixelsABGR\(\)', '.getPixelsRGBA()'),
++           (r'\b(img|n)\.setPixel\(', r'dev.visudo.client.old.Draw.set(\1, '), (r'\b(img|n)\.getPixel\(', r'dev.visudo.client.old.Draw.get(\1, '), (r'\bg\.blit\(RenderType::guiTextured, ', 'dev.visudo.client.old.Draw.blit(g, '),
++           (r'import net\.minecraft\.client\.renderer\.RenderType;\n', ''), (r'\.getMaxSectionY\(\)', '.getMaxSection() - 1'), (r'\.getMaxY\(\)', '.getMaxBuildHeight() - 1'))
++everywhere((r'isOnCooldown\(new ItemStack\((Items\.\w+)\)\)', r'isOnCooldown(\1)'), (r'isOnCooldown\((p\.getInventory\(\)\.getItem\(slot\))\)', r'isOnCooldown(\1.getItem())'))
++back('NetWorld.java', ('registries.lookupOrThrow(Registries.BIOME)', 'registries.registryOrThrow(Registries.BIOME)'), ('public int getMinY()', 'public int getMinBuildHeight()'))
++back('NetBrain.java', ('import net.minecraft.world.item.equipment.Equippable;', 'import net.minecraft.world.item.ArmorItem;'), ('''            Equippable eq = bot.bag[i].get(DataComponents.EQUIPPABLE);
++            if (eq == null || eq.slot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR || bot.bag[i].is(Items.CARVED_PUMPKIN)) continue;
++            int to = switch (eq.slot()) {''', '''            if (!(bot.bag[i].getItem() instanceof ArmorItem eq) || eq.getEquipmentSlot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR) continue;
++            int to = switch (eq.getEquipmentSlot()) {'''))
++back('NetBot.java', *[('import net.minecraft.' + c + ';\n', '') for c in ('network.protocol.game.ClientboundEntityPositionSyncPacket', 'network.protocol.game.ClientboundSetPlayerInventoryPacket', 'network.protocol.game.ServerboundClientTickEndPacket',
++        'network.protocol.game.ServerboundPlayerInputPacket', 'world.entity.player.Input')])
++back('NetBot.java', ('ClientboundLoginFinishedPacket', 'ClientboundGameProfilePacket'), ('import net.minecraft.world.entity.PositionMoveRotation;', 'import net.minecraft.world.entity.RelativeMovement;'), ('    private Input lastInput = Input.EMPTY;\n', ''),
++     ('d.mainHand(), false, true, d.particleStatus()', 'd.mainHand(), false, true'), ('''                PositionMoveRotation to = PositionMoveRotation.calculateAbsolute(
++                    new PositionMoveRotation(body.pos(), new Vec3(body.vx, body.vy, body.vz), body.yaw, body.pitch), p.change(), p.relatives());
++                body.x = to.position().x;
++                body.y = to.position().y;
++                body.z = to.position().z;
++                body.vx = to.deltaMovement().x;
++                body.vy = to.deltaMovement().y;
++                body.vz = to.deltaMovement().z;
++                body.yaw = to.yRot();
++                body.pitch = to.xRot();
++''', '''                var rel = p.getRelativeArguments();
++                boolean rx = rel.contains(RelativeMovement.X), ry = rel.contains(RelativeMovement.Y), rz = rel.contains(RelativeMovement.Z);
++                body.x = p.getX() + (rx ? body.x : 0);
++                body.y = p.getY() + (ry ? body.y : 0);
++                body.z = p.getZ() + (rz ? body.z : 0);
++                if (!rx) body.vx = 0;
++                if (!ry) body.vy = 0;
++                if (!rz) body.vz = 0;
++                body.yaw = p.getYRot() + (rel.contains(RelativeMovement.Y_ROT) ? body.yaw : 0);
++                body.pitch = p.getXRot() + (rel.contains(RelativeMovement.X_ROT) ? body.pitch : 0);
++'''), ('new ServerboundAcceptTeleportationPacket(p.id())', 'new ServerboundAcceptTeleportationPacket(p.getId())'), ('body.pitch, false, false)', 'body.pitch, false)'), ('body.onGround, body.bumped)', 'body.onGround)'),
++     ('''            case ClientboundSetPlayerInventoryPacket p -> {
++                int i = p.slot(), to = i < 9 ? 36 + i : i < 36 ? i : i < 40 ? 8 - (i - 36) : i == 40 ? 45 : -1;
++                if (to >= 0) bag[to] = p.contents();
++            }
++''', ''), ('                if (p.getContainerId() == 0 && p.getSlot() >= 0', '''                if (p.getContainerId() == -2) { // inventarning o'zi (oyna emas)
++                    int i = p.getSlot(), to = i < 0 ? -1 : i < 9 ? 36 + i : i < 36 ? i : i < 40 ? 8 - (i - 36) : i == 40 ? 45 : -1;
++                    if (to >= 0) bag[to] = p.getItem();
++                }
++                if (p.getContainerId() == 0 && p.getSlot() >= 0'''),
++     ('''            case ClientboundEntityPositionSyncPacket p -> {
++                Seen e = seen.get(p.id());
++                if (e != null) e.put(p.values().position().x, p.values().position().y, p.values().position().z);
++            }
++''', ''), ('Seen e = seen.get(p.id());', 'Seen e = seen.get(p.getId());'), ('''                    Vec3 to = PositionMoveRotation.calculateAbsolute(new PositionMoveRotation(new Vec3(e.x, e.y, e.z), Vec3.ZERO, 0, 0), p.change(), p.relatives()).position();
++                    e.put(to.x, to.y, to.z);
++''', '                    e.put(p.getX(), p.getY(), p.getZ());\n'), ('''p.playerKnockback().ifPresent(k -> {
++                body.vx += k.x;
++                body.vy += k.y;
++                body.vz += k.z;
++            });''', '''{
++                body.vx += p.getKnockbackX();
++                body.vy += p.getKnockbackY();
++                body.vz += p.getKnockbackZ();
++            }'''), ('''        Input in = new Input(body.forward > 0, body.forward < 0, false, false, body.jump, false, body.sprint);
++        if (!in.equals(lastInput)) net.send(new ServerboundPlayerInputPacket(lastInput = in));
++''', ''), ('        net.send(ServerboundClientTickEndPacket.INSTANCE);\n', ''))
++back('WorldMap.java', (' && !s.is(Blocks.PALE_OAK_LEAVES)', ''))
++back('GameRendererMixin.java', ('(float fov, ', '(double fov, '))
++back('GuiGraphicsMixin.java', ('blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/ResourceLocation;IIIII)V', 'blitSprite(Lnet/minecraft/resources/ResourceLocation;IIIII)V'), ('java.util.function.Function<ResourceLocation, net.minecraft.client.renderer.RenderType> pipeline, ', ''),
++     ('int x, int y, int w, int h, int color, CallbackInfo info) {\n        if (MenuSkin.sprite((GuiGraphics) (Object) this, sprite, x, y, w, h, color))', 'int x, int y, int depth, int w, int h, CallbackInfo info) {\n        if (MenuSkin.sprite((GuiGraphics) (Object) this, sprite, x, y, w, h, -1))'),
++     ('blitSprite(Ljava/util/function/Function;Lnet/minecraft/resources/ResourceLocation;IIII)V', 'blitSprite(Lnet/minecraft/resources/ResourceLocation;IIII)V'))
++patch('src/main/resources/visudo.accesswidener', ('accessible method net/minecraft/client/renderer/entity/LivingEntityRenderer scale (Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V',
++      'accessible method net/minecraft/client/renderer/entity/LivingEntityRenderer scale (Lnet/minecraft/world/entity/LivingEntity;Lcom/mojang/blaze3d/vertex/PoseStack;F)V\naccessible field net/minecraft/client/model/geom/ModelPart$Cube polygons [Lnet/minecraft/client/model/geom/ModelPart$Polygon;'))
++back('MobExport.java', ('import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;\n', ''), ('import net.minecraft.world.entity.EntitySpawnReason;\n', ''), ('type.create(mc.level, EntitySpawnReason.LOAD)', 'type.create(mc.level)'),
++     ('''            LivingEntityRenderState s = (LivingEntityRenderState) r.createRenderState(e, 1f);
++            s.walkAnimationSpeed = 0;
++            r.getModel().setupAnim(s);
++            root = r.getModel().root();
++''', '''            root = mc.getEntityModels().bakeLayer(new net.minecraft.client.model.geom.ModelLayerLocation(ResourceLocation.withDefaultNamespace(name), "main"));
++'''), ('r.scale(s, ps);', 'r.scale(e, ps, 1f);'), ('r.getTextureLocation(s)', 'r.getTextureLocation(e)'), ('ModelLayers.SHEEP_WOOL', 'ModelLayers.SHEEP_FUR'), ('sheep/sheep_wool.png', 'sheep/sheep_fur.png'), ('g.vertices()', 'g.vertices'), ('x.pos()', 'x.pos'), ('x.u()', 'x.u'), ('x.v()', 'x.v'))
++f = CL + 'skins/SkinsScreen.java'
++t, n = re.subn(r"        var r = minecraft\.getEntityRenderDispatcher\(\).*?Draw\.entity\(g, [^\n]*\n", '''        ItemStack chest = tab == 2 ? new ItemStack(Items.ELYTRA) : tab == 1 ? ItemStack.EMPTY : minecraft.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
++        dev.visudo.client.old.Draw.doll(g, s, chest, turn, size, px, py, px + pw, py + ph);
++''', read(f), flags=re.S)
++if n != 1:
++    lost.append((f, 'preview'))
++write(f, t)
++back('SkinsScreen.java', ('import net.minecraft.client.renderer.entity.state.PlayerRenderState;\n', ''), ('PlayerModel wide, slim;', 'PlayerModel<?> wide, slim;'), ('= new PlayerModel(', '= new PlayerModel<>('))
++overlay('1.21.1')
++# PvP modullari: sovish vaqti hali buyum turi bo'yicha, bosish natijasi esa oddiy enum.
++everywhere((r'isOnCooldown\(p\.getInventory\(\)\.getItem\((\w+)\)\)', r'isOnCooldown(p.getInventory().getItem(\1).getItem())'))
++back('FoeModule.java', ('if (r instanceof net.minecraft.world.InteractionResult.Success)', 'if (r.consumesAction())'))
++back('Exact.java', ('hit) instanceof InteractionResult.Success)) return -1;', 'hit).consumesAction())) return -1;'))
++back('NetBot.java', ('net.send(new ServerboundPlayerInputPacket(new Input(lastInput.forward(), lastInput.backward(), false, false, lastInput.jump(), on, lastInput.sprint())));',
++    'command(on ? ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY : ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY);'))
