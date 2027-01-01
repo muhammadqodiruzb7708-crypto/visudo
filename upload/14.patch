@@ -1,0 +1,1282 @@
+diff --git a/src/client/java/dev/visudo/client/net/NetCraft.java b/src/client/java/dev/visudo/client/net/NetCraft.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4dfecf870082132dfdb7e6cc0e79b8e5fce0c643
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/net/NetCraft.java
+@@ -0,0 +1,318 @@
++package dev.visudo.client.net;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Deque;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.function.Predicate;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.tags.ItemTags;
++import net.minecraft.world.inventory.ClickType;
++import net.minecraft.world.inventory.MenuType;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.Blocks;
++
++/** Offline botning yasashi va eritishi: oynani ochadi va kataklarni oddiy o'yinchidek bittalab bosadi. */
++final class NetCraft {
++    static final Predicate<ItemStack> LOG = s -> s.is(ItemTags.LOGS_THAT_BURN), PLANK = s -> s.is(ItemTags.PLANKS), STICK = s -> s.is(Items.STICK),
++        STONE = s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS), IRON = s -> s.is(Items.IRON_INGOT), DIAMOND = s -> s.is(Items.DIAMOND), COAL = s -> s.is(Items.COAL) || s.is(Items.CHARCOAL);
++
++    /** Nima yasaladi va qanday teriladi; {@code table} - dastgoh kerak. */
++    record Recipe(String name, Predicate<ItemStack> out, String[] rows, Map<Character, Predicate<ItemStack>> key, boolean table) {
++        Map<Character, Integer> need() {
++            Map<Character, Integer> n = new LinkedHashMap<>();
++            for (String r : rows) for (char c : r.toCharArray()) if (c != ' ') n.merge(c, 1, Integer::sum);
++            return n;
++        }
++    }
++
++    private static final Map<Character, Predicate<ItemStack>> KEY = Map.of('L', LOG, 'P', PLANK, '/', STICK, 'S', STONE, 'I', IRON, 'D', DIAMOND, 'C', COAL);
++
++    private static Recipe r(String name, Item out, boolean table, String... rows) {
++        return new Recipe(name, s -> s.is(out), rows, KEY, table);
++    }
++
++    static final Recipe PLANKS = new Recipe("taxta", PLANK, new String[] {"L"}, KEY, false), STICKS = r("tayoq", Items.STICK, false, "P", "P"), TABLE = r("dastgoh", Items.CRAFTING_TABLE, false, "PP", "PP"),
++        FURNACE = r("pech", Items.FURNACE, true, "SSS", "S S", "SSS"), SHIELD = r("qalqon", Items.SHIELD, true, "PIP", "PPP", " P "), BUCKET = r("chelak", Items.BUCKET, true, "I I", " I "),
++        TORCH = r("mash'ala", Items.TORCH, false, "C", "/"), CHEST = r("sandiq", Items.CHEST, true, "PPP", "P P", "PPP");
++
++    static Recipe pick(char m, Item out) {
++        return r("cho'kich", out, true, "" + m + m + m, " / ", " / ");
++    }
++
++    static Recipe sword(char m, Item out) {
++        return r("qilich", out, true, "" + m, "" + m, "/");
++    }
++
++    static Recipe axe(char m, Item out) {
++        return r("bolta", out, true, "" + m + m, m + "/", " /");
++    }
++
++    static Recipe armor(char m, int part, Item out) {
++        String a = "" + m, s = " ";
++        return r("zirh", out, true, switch (part) {
++            case 0 -> new String[] {a + a + a, a + s + a};
++            case 1 -> new String[] {a + s + a, a + a + a, a + a + a};
++            case 2 -> new String[] {a + a + a, a + s + a, a + s + a};
++            default -> new String[] {a + s + a, a + s + a};
++        });
++    }
++
++    private record Click(int slot, int button, ClickType type) {
++    }
++
++    private final NetBot bot;
++    private final NetBrain brain;
++    static final int NEAR = 30;
++    /** O'zi qo'ygan dastgoh va pechlar. */
++    private final List<BlockPos> mine = new ArrayList<>();
++    private int packSince, asideUntil;
++    private double asideX, asideZ;
++    private final java.util.Set<BlockPos> shut = new java.util.HashSet<>();
++    private Recipe now;
++    private BlockPos station;
++    private final Deque<Click> clicks = new ArrayDeque<>();
++    private int had, since, wait, opened = -1;
++    private boolean sent;
++    // eritish
++    private Predicate<ItemStack> raw;
++    private int melt, got;
++    String label = "";
++
++    NetCraft(NetBot bot, NetBrain brain) {
++        this.bot = bot;
++        this.brain = brain;
++    }
++
++    int count(Predicate<ItemStack> want) {
++        int n = 0;
++        for (int i = 9; i < 46; i++) if (!bot.bag[i].isEmpty() && want.test(bot.bag[i])) n += bot.bag[i].getCount();
++        return n;
++    }
++
++    private int slot(Predicate<ItemStack> want) {
++        int best = -1;
++        for (int i = 9; i < 45; i++) if (!bot.bag[i].isEmpty() && want.test(bot.bag[i]) && (best < 0 || bot.bag[i].getCount() > bot.bag[best].getCount())) best = i;
++        return best;
++    }
++
++    /** Ish tugadi: o'zi qo'ygan dastgoh va pechni sumkaga qaytaradi. True - hali yig'ishtiryapti. */
++    boolean pack(int t) {
++        while (!mine.isEmpty()) {
++            BlockPos p = mine.get(0);
++            if (packSince == 0) packSince = t;
++            if (t - packSince < 200 && p.distToCenterSqr(bot.body.x, bot.body.y, bot.body.z) < 100 && (!bot.world.getBlockState(p).isAir() || t - packSince > 5) && brain.takeBack(p, t)) return true;
++            mine.remove(0);
++            packSince = 0;
++        }
++        return false;
++    }
++
++    boolean busy() {
++        return now != null || raw != null;
++    }
++
++    void start(Recipe r) {
++        now = r;
++        raw = null;
++        begin();
++        had = count(r.out);
++    }
++
++    /** {@code n} dona xom narsani eritadi. */
++    void smelt(Predicate<ItemStack> what, int n) {
++        now = null;
++        raw = what;
++        melt = n;
++        got = 0;
++        begin();
++    }
++
++    private void begin() {
++        clicks.clear();
++        sent = false;
++        since = bot.ticks;
++        wait = 0;
++        opened = -1;
++        station = null;
++    }
++
++    /** Jang yoki boshqa buyruq: oynani yopadi, hech narsa yo'qolmaydi. */
++    void cancel() {
++        if (!busy()) return;
++        bot.closeMenu();
++        now = null;
++        raw = null;
++        clicks.clear();
++    }
++
++    /** Yaqindagi ochib bo'ladigan dastgoh yoki pech; yo'q bo'lsa null. */
++    BlockPos near(Block block) {
++        return bot.world.nearest(bot.body.x, bot.body.y, bot.body.z, 1, s -> s.is(block), p -> !shut.contains(p) && p.distToCenterSqr(bot.body.x, bot.body.y, bot.body.z) < NEAR);
++    }
++
++    /** Dastgoh yoki pech oldiga boradi, kerak bo'lsa qo'yadi va ochadi. True - oyna ochiq va kataklari ma'lum. */
++    private boolean open(Block block, MenuType<?> type, Item item, int t) {
++        if (bot.menuId != 0 && bot.menuType == type && bot.menu.length > 36) return true;
++        if (wait-- > 0) return false;
++        if (station != null && !bot.world.getBlockState(station).is(block)) station = null;
++        if (station == null) station = near(block);
++        if (station != null) {
++            if (station.distToCenterSqr(bot.body.eye()) > 12) {
++                brain.walk(station.getX() + 0.5, station.getY(), station.getZ() + 0.5, t);
++                return false;
++            }
++            bot.body.look(station.getX() + 0.5, station.getY() + 0.5, station.getZ() + 0.5);
++            bot.useOn(station, Direction.UP);
++            wait = 12;
++            return false;
++        }
++        int have = slot(s -> s.is(item));
++        if (have < 0 || !bot.body.onGround) return false;
++        BlockPos feet = BlockPos.containing(bot.body.x, bot.body.y + 0.1, bot.body.z);
++        for (BlockPos p : BlockPos.betweenClosed(feet.offset(-2, -1, -2), feet.offset(2, 1, 2))) {
++            BlockPos q = p.immutable();
++            if (q.equals(feet) || q.equals(feet.above()) || !bot.world.getBlockState(q).canBeReplaced() || !bot.world.getFluidState(q).isEmpty() || !bot.world.getBlockState(q.below()).isSolidRender()) continue;
++            if (!bot.world.getBlockState(q.above()).isAir() || bot.body.box().intersects(new net.minecraft.world.phys.AABB(q))) continue;
++            bot.hold(have, 2);
++            if (!bot.place(q)) continue;
++            mine.add(q);
++            packSince = 0;
++            wait = 8;
++            return false;
++        }
++        brain.clearing(t); // joy yo'q: yonini kovlab ochadi
++        return false;
++    }
++
++    /** 1 - tayyor, 0 - ishlayapti, -1 - bo'lmadi. */
++    int tick(int t) {
++        if (t - since > (raw != null ? 400 + melt * 260 : 500)) {
++            if (station != null) shut.add(station); // yetib bo'lmaydigan dastgoh: keyingi safar o'zinikini qo'yadi
++            asideUntil = t + 80; // turgan joyi noqulay bo'lishi mumkin: nariroq boradi
++            asideX = bot.body.x + (t % 2 == 0 ? 7 : -7);
++            asideZ = bot.body.z + (t % 3 == 0 ? 7 : -7);
++            cancel();
++            return -1;
++        }
++        if (t < asideUntil && bot.menuId == 0) {
++            since = t;
++            brain.walk(asideX, bot.body.y, asideZ, t);
++            return 0;
++        }
++        return raw != null ? furnace(t) : craft(t);
++    }
++
++    private int craft(int t) {
++        label = "Yasayapti: " + now.name;
++        if (now.table && !open(Blocks.CRAFTING_TABLE, MenuType.CRAFTING, Items.CRAFTING_TABLE, t)) return 0;
++        if (!now.table && bot.menuId != 0) bot.closeMenu();
++        if (!sent) {
++            if (!plan()) {
++                cancel();
++                return -1;
++            }
++            sent = true;
++            return 0;
++        }
++        if (!clicks.isEmpty()) {
++            Click c = clicks.poll();
++            bot.clickMenu(c.slot, c.button, c.type);
++            if (clicks.isEmpty()) wait = 10;
++            return 0;
++        }
++        if (count(now.out) > had || --wait <= 0) {
++            boolean ok = count(now.out) > had;
++            bot.closeMenu(); // to'rda qolgani bo'lsa, sumkaga qaytadi
++            now = null;
++            return ok ? 1 : -1;
++        }
++        return 0;
++    }
++
++    private int menuSlot(int bag) {
++        return bot.menuId == 0 ? bag : bot.menu.length - 36 + bag - 9;
++    }
++
++    /** Terish uchun bosishlar: har xom ashyo uyumi olinadi, kataklarga bittadan qo'yiladi, qolgani joyiga qaytadi. */
++    private boolean plan() {
++        int wide = now.table ? 3 : 2;
++        Map<Character, List<Integer>> cells = new LinkedHashMap<>();
++        for (int y = 0; y < now.rows.length; y++) {
++            for (int x = 0; x < now.rows[y].length(); x++) {
++                char c = now.rows[y].charAt(x);
++                if (c != ' ') cells.computeIfAbsent(c, k -> new ArrayList<>()).add(1 + y * wide + x);
++            }
++        }
++        int[] left = new int[46];
++        for (int i = 9; i < 45; i++) left[i] = bot.bag[i].getCount();
++        for (var e : cells.entrySet()) {
++            List<Integer> todo = new ArrayList<>(e.getValue());
++            while (!todo.isEmpty()) {
++                int from = -1;
++                for (int i = 9; i < 45; i++) if (left[i] > 0 && now.key.get(e.getKey()).test(bot.bag[i]) && (from < 0 || left[i] > left[from])) from = i;
++                if (from < 0) return false;
++                int n = Math.min(left[from], todo.size());
++                clicks.add(new Click(menuSlot(from), 0, ClickType.PICKUP));
++                for (int k = 0; k < n; k++) clicks.add(new Click(todo.remove(0), 1, ClickType.PICKUP));
++                left[from] -= n;
++                if (left[from] > 0) clicks.add(new Click(menuSlot(from), 0, ClickType.PICKUP));
++            }
++        }
++        clicks.add(new Click(0, 0, ClickType.QUICK_MOVE));
++        return true;
++    }
++
++    static boolean fuel(ItemStack s) {
++        return COAL.test(s) || PLANK.test(s) || LOG.test(s);
++    }
++
++    private int furnace(int t) {
++        label = "Eritmoqda";
++        if (!open(Blocks.FURNACE, MenuType.FURNACE, Items.FURNACE, t)) return 0;
++        if (!clicks.isEmpty()) {
++            Click c = clicks.poll();
++            bot.clickMenu(c.slot, c.button, c.type);
++            if (clicks.isEmpty()) wait = 10;
++            return 0;
++        }
++        if (wait-- > 0) return 0;
++        ItemStack in = bot.menu[0], burn = bot.menu[1], out = bot.menu[2];
++        if (!out.isEmpty() && (out.getCount() >= melt - got || in.isEmpty())) {
++            got += out.getCount();
++            clicks.add(new Click(2, 0, ClickType.QUICK_MOVE));
++            return 0;
++        }
++        if (got >= melt || in.isEmpty() && slot(raw) < 0) {
++            bot.closeMenu();
++            raw = null;
++            return got > 0 ? 1 : -1;
++        }
++        if (in.isEmpty()) {
++            int s = slot(raw);
++            clicks.add(new Click(menuSlot(s), 0, ClickType.PICKUP));
++            clicks.add(new Click(0, 0, ClickType.PICKUP));
++            clicks.add(new Click(menuSlot(s), 0, ClickType.PICKUP));
++            return 0;
++        }
++        if (burn.isEmpty()) {
++            int s = slot(COAL);
++            if (s < 0) s = slot(PLANK);
++            if (s < 0) s = slot(LOG);
++            if (s >= 0) {
++                clicks.add(new Click(menuSlot(s), 0, ClickType.PICKUP));
++                clicks.add(new Click(1, 0, ClickType.PICKUP));
++                clicks.add(new Click(menuSlot(s), 0, ClickType.PICKUP));
++                return 0;
++            }
++        }
++        wait = 20;
++        return 0;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/net/NetGear.java b/src/client/java/dev/visudo/client/net/NetGear.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..07c0f7102c66820fc6d57e36ec4465610fbac4aa
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/net/NetGear.java
+@@ -0,0 +1,198 @@
++package dev.visudo.client.net;
++
++import dev.visudo.client.net.NetCraft.Recipe;
++import java.util.function.Predicate;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++
++/**
++ * Noldan jihozlanish: daraxt, yog'och va tosh asbob, pech, temir, qalqon, to'liq zirh, xohlansa olmos. Har safar sumkaga qarab keyingi
++ * yetishmayotgan narsani tanlaydi, shuning uchun o'lib qaytgan bot ham kelgan joyidan davom etadi.
++ */
++final class NetGear {
++    private static final Predicate<BlockState> LOGS = s -> s.is(BlockTags.LOGS), ROCK = s -> s.is(Blocks.STONE) || s.is(Blocks.COBBLESTONE) || s.is(Blocks.DEEPSLATE) || s.is(Blocks.COBBLED_DEEPSLATE),
++        IRON = s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.DEEPSLATE_IRON_ORE), COAL = s -> s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE), FUEL_TOO = s -> ore(s), GEM = s -> s.is(Blocks.DIAMOND_ORE) || s.is(Blocks.DEEPSLATE_DIAMOND_ORE);
++    private static boolean ore(BlockState s) {
++        return s.is(Blocks.IRON_ORE) || s.is(Blocks.DEEPSLATE_IRON_ORE) || s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE);
++    }
++
++    private static final Predicate<ItemStack> RAW = s -> s.is(Items.RAW_IRON);
++    private static final Item[] IRON_ARMOR = {Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS}, GEM_ARMOR = {Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS};
++    private static final int[] PIECE = {5, 8, 7, 4}, ORDER = {1, 2, 0, 3};
++
++    private final NetBot bot;
++    private final NetBrain brain;
++    final NetCraft craft;
++    /** Yig'ilayotgan narsa: qaysi blok, sumkada nima sanaladi va nechtagacha. */
++    private Predicate<BlockState> blocks;
++    private Predicate<ItemStack> counts;
++    private int until, failed;
++    boolean diamonds, done;
++    String label = "";
++
++    NetGear(NetBot bot, NetBrain brain, NetCraft craft) {
++        this.bot = bot;
++        this.brain = brain;
++        this.craft = craft;
++    }
++
++    void reset() {
++        blocks = null;
++        failed = 0;
++        done = false;
++    }
++
++    private static String id(ItemStack s) {
++        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
++    }
++
++    /** Materialning darajasi: yog'och 1, tosh va mis 2, temir 3, olmos 4, netherit 5. */
++    static int tier(String id) {
++        return id.startsWith("netherite_") ? 5 : id.startsWith("diamond_") ? 4 : id.startsWith("iron_") ? 3 : id.startsWith("stone_") || id.startsWith("copper_") ? 2 : id.startsWith("wooden_") || id.startsWith("golden_") ? 1 : 0;
++    }
++
++    private int best(String kind) {
++        int b = 0;
++        for (int i = 5; i < 46; i++) if (!bot.bag[i].isEmpty() && id(bot.bag[i]).endsWith(kind)) b = Math.max(b, tier(id(bot.bag[i])));
++        return b;
++    }
++
++    private boolean wears(int part, int least) {
++        String kind = new String[] {"_helmet", "_chestplate", "_leggings", "_boots"}[part];
++        return best(kind) >= least;
++    }
++
++    /** Hamma maqsadlar uchun yana qancha quyma kerak. */
++    private int iron() {
++        int n = 0;
++        if (best("_pickaxe") < 3) n += 3;
++        if (craft.count(s -> s.is(Items.SHIELD)) == 0) n += 1;
++        if (best("_sword") < 3) n += 2;
++        for (int p = 0; p < 4; p++) if (!wears(p, 3)) n += PIECE[p];
++        if (!has(Items.BUCKET) && !has(Items.WATER_BUCKET)) n += 3;
++        return n;
++    }
++
++    private boolean has(Item i) {
++        return craft.count(s -> s.is(i)) > 0;
++    }
++
++    /** Bir tick. False - qiladigan ish qolmadi. */
++    boolean step(int t) {
++        if (craft.busy()) {
++            label = craft.label;
++            int r = craft.tick(t);
++            if (r != 0) label = "";
++            if (r < 0 && ++failed > 6) {
++                failed = 0;
++                blocks = null;
++            }
++            if (r > 0) failed = 0;
++            return true;
++        }
++        int need = blocks == ROCK || blocks == COAL ? 1 : blocks == IRON ? 2 : blocks == GEM ? 3 : 0;
++        if (need > 0 && best("_pickaxe") < need) blocks = null; // cho'kich sindi yoki o'lib yo'qotdi: qaytadan yasaydi
++        if (blocks != null) {
++            if (craft.count(counts) >= until) blocks = null;
++            else if (craft.pack(t)) {
++                return true;
++            } else if (blocks == IRON && brain.stock(t)) {
++                label = "Yo'lga ovqat g'amlamoqda";
++                return true;
++            } else {
++                label = name() + ": " + craft.count(counts) + " / " + until;
++                boolean black = blocks == IRON && craft.count(NetCraft.COAL) < 8; // yo'lda uchragan ko'mir ham olinadi: yoqilg'i
++                brain.collect(black ? FUEL_TOO : blocks, t, blocks == IRON ? 16 : blocks == GEM ? -54 : blocks == COAL ? 44 : blocks == ROCK ? 40 : Integer.MIN_VALUE);
++                return true;
++            }
++        }
++        Recipe next = next();
++        if (next == null && blocks == null && !craft.busy()) {
++            done = true;
++            return false;
++        }
++        if (next != null) make(next, 0);
++        return true;
++    }
++
++    private String name() {
++        return blocks == LOGS ? "Daraxt kesmoqda" : blocks == ROCK ? "Tosh qazimoqda" : blocks == IRON ? "Temir qidirmoqda" : blocks == GEM ? "Olmos qidirmoqda" : "Ko'mir qidirmoqda";
++    }
++
++    private Recipe next() {
++        int pick = best("_pickaxe"), sword = best("_sword");
++        if (pick < 1) return NetCraft.pick('P', Items.WOODEN_PICKAXE);
++        if (pick < 2) return NetCraft.pick('S', Items.STONE_PICKAXE);
++        if (sword < 2) return NetCraft.sword('S', Items.STONE_SWORD);
++        if (best("_axe") < 2) return NetCraft.axe('S', Items.STONE_AXE);
++        if (pick == 2 && craft.count(s -> s.is(Items.STONE_PICKAXE)) < 3) return NetCraft.pick('S', Items.STONE_PICKAXE); // konda bittasi yetmaydi
++        if (pick < 3) return NetCraft.pick('I', Items.IRON_PICKAXE);
++        if (!has(Items.SHIELD)) return NetCraft.SHIELD;
++        for (int p : ORDER) if (!wears(p, 3)) return NetCraft.armor('I', p, IRON_ARMOR[p]);
++        if (sword < 3) return NetCraft.sword('I', Items.IRON_SWORD);
++        if (!has(Items.BUCKET) && !has(Items.WATER_BUCKET)) return NetCraft.BUCKET;
++        if (!diamonds) return null;
++        if (pick < 4) return NetCraft.pick('D', Items.DIAMOND_PICKAXE);
++        if (sword < 4) return NetCraft.sword('D', Items.DIAMOND_SWORD);
++        for (int p : ORDER) if (!wears(p, 4)) return NetCraft.armor('D', p, GEM_ARMOR[p]);
++        return null;
++    }
++
++    private void gather(Predicate<BlockState> b, Predicate<ItemStack> c, int n) {
++        blocks = b;
++        counts = c;
++        until = n;
++        brain.forget();
++    }
++
++    /** Yetishmagan xom ashyoni yasaydi, eritadi yoki yig'adi; hammasi bor bo'lsa yasashni boshlaydi. */
++    private void make(Recipe r, int depth) {
++        if (r.table() && !near(Blocks.CRAFTING_TABLE) && !has(Items.CRAFTING_TABLE)) {
++            make(NetCraft.TABLE, depth + 1);
++            return;
++        }
++        for (var e : r.need().entrySet()) {
++            int want = e.getValue();
++            Predicate<ItemStack> k = r.key().get(e.getKey());
++            if (craft.count(k) >= want) continue;
++            switch (e.getKey()) {
++                case 'P' -> {
++                    if (craft.count(NetCraft.LOG) > 0) craft.start(NetCraft.PLANKS);
++                    else gather(LOGS, NetCraft.LOG, 13);
++                }
++                case 'L' -> gather(LOGS, NetCraft.LOG, 13);
++                case '/' -> make(NetCraft.STICKS, depth + 1);
++                case 'S' -> gather(ROCK, NetCraft.STONE, best("_pickaxe") < 2 ? 20 : 24);
++                case 'D' -> gather(GEM, NetCraft.DIAMOND, want);
++                default -> ingots(want);
++            }
++            return;
++        }
++        craft.start(r);
++    }
++
++    private void ingots(int want) {
++        int raw = craft.count(RAW), lack = want - craft.count(NetCraft.IRON);
++        if (raw >= lack) {
++            if (!near(Blocks.FURNACE) && !has(Items.FURNACE)) {
++                make(NetCraft.FURNACE, 1);
++                return;
++            }
++            // qalqon va tayoqlarga 10 taxta qoladi; yog'och taxta qilib yoqilsa, to'rt baravar ko'p narsa eritadi
++            int planks = craft.count(NetCraft.PLANK), spare = Math.max(0, planks - 10), fuel = craft.count(NetCraft.COAL) * 8 + spare * 3 / 2;
++            if (fuel >= lack) craft.smelt(RAW, Math.min(raw, fuel));
++            else if (craft.count(NetCraft.LOG) > 0) craft.start(NetCraft.PLANKS);
++            else gather(LOGS, NetCraft.LOG, 7);
++            return;
++        }
++        gather(IRON, RAW, Math.max(lack, Math.min(20, iron() - craft.count(NetCraft.IRON))));
++    }
++
++    private boolean near(net.minecraft.world.level.block.Block b) {
++        return craft.near(b) != null;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/net/NetSight.java b/src/client/java/dev/visudo/client/net/NetSight.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..24ea27ef0f2f7c91d9d94179db030b50dee2f1df
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/net/NetSight.java
+@@ -0,0 +1,172 @@
++package dev.visudo.client.net;
++
++import dev.visudo.core.Pathfinder;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashSet;
++import java.util.IdentityHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.function.Predicate;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++import net.minecraft.world.phys.shapes.CollisionContext;
++
++/**
++ * Offline botning ko'zi va yo'l hisobi. Og'ir qidiruvlar alohida oqimda bajariladi: o'yin qotmaydi, botlar ham navbat kutib turmaydi. Shuning
++ * uchun bu yerda hamma narsa boshida olingan nusxadan (o'rni, sumkasi) hisoblanadi.
++ */
++final class NetSight {
++    private static final AtomicInteger COUNT = new AtomicInteger();
++    static final ExecutorService WORK = Executors.newFixedThreadPool(2, r -> {
++        Thread t = new Thread(r, "visudo-bots-" + COUNT.incrementAndGet());
++        t.setDaemon(true);
++        t.setPriority(Thread.MIN_PRIORITY + 1);
++        return t;
++    });
++    private static final double REACH = 4.3;
++
++    /** Topilgan blok, uni kovlash uchun turiladigan joy va yetib bo'lmagani ma'lum bo'lganlar. */
++    record Found(BlockPos target, BlockPos stand, Set<Long> bad) {
++    }
++
++    final NetWorld world;
++    private final Vec3 eye;
++    private final Pathfinder.Node from;
++    private final ItemStack[] bag;
++    private final boolean tunnel;
++    private final int blocks;
++    private final Map<BlockState, Double> speeds = new IdentityHashMap<>();
++    private int looks;
++
++    private final Set<Long> shun;
++
++    NetSight(NetBot bot, boolean tunnel, Set<Long> shun) {
++        this.shun = Set.copyOf(shun);
++        world = bot.world;
++        eye = bot.body.eye();
++        from = new Pathfinder.Node(net.minecraft.util.Mth.floor(bot.body.x), net.minecraft.util.Mth.floor(bot.body.y + 0.5), net.minecraft.util.Mth.floor(bot.body.z));
++        bag = new ItemStack[bot.bag.length];
++        int n = 0;
++        for (int i = 0; i < bag.length; i++) {
++            bag[i] = bot.bag[i].copy();
++            if (i >= 9 && i < 45 && dev.visudo.client.Natural.filler(bag[i])) n += bag[i].getCount();
++        }
++        blocks = n;
++        this.tunnel = tunnel;
++    }
++
++    NetWorld.Terrain terrain() {
++        return tunnel ? new NetWorld.Terrain(world, (s, p) -> speeds.computeIfAbsent(s, k -> ticks(k, p)), blocks, shun) : new NetWorld.Terrain(world, null, 0, shun);
++    }
++
++    private double ticks(BlockState s, BlockPos p) {
++        int tool = bestTool(bag, s);
++        float hard = s.getDestroySpeed(world, p);
++        if (hard < 0) return 1000;
++        ItemStack t = tool < 0 ? ItemStack.EMPTY : bag[tool];
++        boolean right = !s.requiresCorrectToolForDrops() || t.isCorrectToolForDrops(s);
++        return hard == 0 ? 1 : Math.min(200, hard * (right ? 30 : 100) / Math.max(1, t.isEmpty() ? 1 : t.getDestroySpeed(s)));
++    }
++
++    static int bestTool(ItemStack[] bag, BlockState st) {
++        int best = -1;
++        float top = 1;
++        for (int i = 9; i < 45; i++) {
++            float s = bag[i].isEmpty() ? 1 : bag[i].getDestroySpeed(st) + (bag[i].isCorrectToolForDrops(st) ? 0.5f : 0);
++            if (s > top) {
++                top = s;
++                best = i;
++            }
++        }
++        return best;
++    }
++
++    Pathfinder.Result path(int gx, int gy, int gz, int nodes, int near) {
++        NetWorld.Terrain t = terrain();
++        if (!tunnel) return Pathfinder.find(t, from, gx, Pathfinder.standable(t, gx, gy, gz) ? gy : Integer.MIN_VALUE, gz, nodes);
++        return search(t, gx, gy, gz, nodes, near);
++    }
++
++    private Pathfinder.Result search(NetWorld.Terrain t, int gx, int gy, int gz, int nodes, int near) {
++        Pathfinder.Search s = new Pathfinder.Search(t, from, gx, gy, gz, nodes, Pathfinder.DEFAULT, 1.6, near);
++        while (!s.step(2000)) {
++            // tugaguncha
++        }
++        return s.result();
++    }
++
++    /** Ko'rinib turgan eng yaqin mos blok, unga yetib bo'ladigan. */
++    Found scan(Predicate<BlockState> want, Set<Long> skip) {
++        Set<Long> bad = new HashSet<>(skip), fresh = new HashSet<>();
++        for (int i = 0; i < 6; i++) {
++            looks = 200;
++            BlockPos at = null;
++            for (int r = 1; r <= 3 && at == null; r += 2) at = world.nearest(eye.x, eye.y - NetBody.EYE, eye.z, r, want, p -> !bad.contains(p.asLong()) && visible(p));
++            if (at == null) break;
++            if (view(world, eye, at) != null) return new Found(at, from(), fresh);
++            BlockPos stand = standFor(at);
++            if (stand != null) return new Found(at, stand, fresh);
++            bad.add(at.asLong());
++            fresh.add(at.asLong());
++        }
++        return new Found(null, null, fresh);
++    }
++
++    private BlockPos from() {
++        return new BlockPos(from.x(), from.y(), from.z());
++    }
++
++    /** Blokning biror yuzi botning ko'ziga ko'rinib turibdimi: tosh ichidagi yoki devor ortidagisini bot bilmaydi. */
++    private boolean visible(BlockPos p) {
++        Vec3 c = Vec3.atCenterOf(p);
++        for (Direction d : Direction.values()) {
++            BlockPos q = p.relative(d);
++            if (world.getBlockState(q).isSolidRender() || (c.x - eye.x) * d.getStepX() + (c.y - eye.y) * d.getStepY() + (c.z - eye.z) * d.getStepZ() > -0.45) continue;
++            if (looks-- <= 0) return false;
++            Vec3 at = c.add(d.getStepX() * 0.49, d.getStepY() * 0.49, d.getStepZ() * 0.49);
++            BlockHitResult hit = world.clip(new ClipContext(eye, at, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()));
++            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p)) return true;
++        }
++        return false;
++    }
++
++    /** Ko'zdan blok ko'rinib, qo'l yetsa - uning ko'ringan yuzi. */
++    static BlockHitResult view(NetWorld world, Vec3 eye, BlockPos p) {
++        for (Direction d : Direction.values()) {
++            Vec3 at = Vec3.atCenterOf(p).add(d.getStepX() * 0.45, d.getStepY() * 0.45, d.getStepZ() * 0.45);
++            if (at.distanceTo(eye) > REACH) continue;
++            BlockHitResult hit = world.clip(new ClipContext(eye, at.add(at.subtract(eye).normalize().scale(0.2)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
++            if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(p)) return hit;
++        }
++        return null;
++    }
++
++    private BlockPos standFor(BlockPos p) {
++        NetWorld.Terrain t = terrain();
++        List<BlockPos> spots = new ArrayList<>();
++        for (BlockPos f : BlockPos.betweenClosed(p.offset(-3, -5, -3), p.offset(3, 2, 3))) {
++            if (Pathfinder.standable(t, f.getX(), f.getY(), f.getZ()) && !t.wet(f.getX(), f.getY(), f.getZ())
++                && view(world, new Vec3(f.getX() + 0.5, f.getY() + NetBody.EYE, f.getZ() + 0.5), p) != null) spots.add(f.immutable());
++        }
++        spots.sort(Comparator.comparingDouble(f -> f.distToCenterSqr(eye.x, eye.y - NetBody.EYE, eye.z)));
++        for (BlockPos f : spots.subList(0, Math.min(3, spots.size()))) if (Pathfinder.find(t, from, f.getX(), f.getY(), f.getZ(), 3000).complete()) return f;
++        if (!tunnel || Math.abs(p.getY() - eye.y) > 24) return null;
++        // ochiq joydan bo'lmaydi: yoniga kovlab boradi
++        Pathfinder.Result r = search(t, p.getX(), p.getY(), p.getZ(), 6000, 2);
++        List<Pathfinder.Node> way = r.path();
++        if (!r.complete() || way.isEmpty()) return null;
++        Pathfinder.Node end = way.get(way.size() - 1);
++        return new BlockPos(end.x(), end.y(), end.z());
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/net/NetSite.java b/src/client/java/dev/visudo/client/net/NetSite.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b1a3eb384a15a3f3f879340e68eb6629b7af744
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/net/NetSite.java
+@@ -0,0 +1,327 @@
++package dev.visudo.client.net;
++
++import com.google.gson.JsonArray;
++import com.google.gson.JsonElement;
++import com.google.gson.JsonNull;
++import com.google.gson.JsonObject;
++import dev.visudo.client.SeedLog;
++import dev.visudo.client.army.ClientArmy;
++import dev.visudo.client.army.SeedBook;
++import dev.visudo.client.army.SiteMap;
++import dev.visudo.core.Modules;
++import dev.visudo.web.ArmyApi;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.monster.Enemy;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Armiya sayti offline botlar uchun: modsiz serverda ham xarita, botlar va moblar ko'rinadi. Yer siz va botlar oddiy o'yinchi sifatida
++ * olgan chunklardan yig'iladi, serverdan qo'shimcha hech narsa so'ralmaydi.
++ */
++public final class NetSite implements ArmyApi.Backend {
++    private static NetSite now;
++    private final SiteMap map = new SiteMap();
++    private final Set<String> selected = new LinkedHashSet<>();
++    private volatile String state = "{\"tick\":0,\"units\":[],\"enemies\":[],\"mobs\":[],\"selected\":[],\"missions\":[],\"log\":[],\"proposal\":null}";
++    private volatile long tick;
++
++    /** Saytni ochadi (yoki ochig'ini ko'rsatadi). */
++    public static void open(boolean announce) {
++        if (now == null) now = new NetSite();
++        ClientArmy.openSite(now, announce);
++    }
++
++    static void close() {
++        if (now == null) return;
++        now = null;
++        ClientArmy.closeSite();
++    }
++
++    static void tick(Minecraft mc) {
++        if (now != null && mc.player != null && mc.level != null) now.step(mc);
++    }
++
++    private void step(Minecraft mc) {
++        tick++;
++        LocalPlayer me = mc.player;
++        ClientLevel lv = mc.level;
++        List<double[]> eyes = new ArrayList<>();
++        eyes.add(new double[] {me.getX(), me.getZ(), 6});
++        List<NetBot> bots = NetSquad.playing();
++        for (NetBot b : bots) if (lv.dimension().equals(b.dimension)) eyes.add(new double[] {b.body.x, b.body.z, 5});
++        map.update(new NetView(lv), eyes, tick, 1);
++        if (tick % 5 == 0) state = write(mc, me, lv, bots).toString();
++    }
++
++    private static double r1(double v) {
++        return Math.round(v * 10) / 10.0;
++    }
++
++    private static JsonObject at(JsonObject o, double x, double y, double z, float yaw) {
++        o.addProperty("x", r1(x));
++        o.addProperty("y", r1(y));
++        o.addProperty("z", r1(z));
++        o.addProperty("yaw", Math.round(yaw));
++        return o;
++    }
++
++    private JsonObject write(Minecraft mc, LocalPlayer me, ClientLevel lv, List<NetBot> bots) {
++        JsonObject o = new JsonObject();
++        o.addProperty("tick", tick);
++        o.addProperty("world", "server");
++        JsonObject own = at(new JsonObject(), me.getX(), me.getY(), me.getZ(), me.getYRot());
++        own.addProperty("name", me.getName().getString());
++        o.add("owner", own);
++        Set<String> names = new HashSet<>();
++        JsonArray units = new JsonArray();
++        for (NetSquad.Row r : NetSquad.rows()) {
++            names.add(r.name());
++            NetBot b = bots.stream().filter(x -> x.name.equals(r.name())).findFirst().orElse(null);
++            boolean here = b != null && lv.dimension().equals(b.dimension);
++            JsonObject j = at(new JsonObject(), here ? r.x() : me.getX(), here ? r.y() : -200, here ? r.z() : me.getZ(), b == null ? 0 : b.body.yaw);
++            j.addProperty("id", r.name());
++            j.addProperty("name", r.name());
++            j.addProperty("role", "worker");
++            j.addProperty("hp", r.health());
++            j.addProperty("max", 20);
++            j.addProperty("food", r.food());
++            j.addProperty("label", b != null && !here ? r.label() + " (boshqa olamda)" : r.label());
++            Vec3 to = NetSquad.heading(r.name());
++            if (to != null && here) {
++                j.addProperty("tx", r1(to.x));
++                j.addProperty("tz", r1(to.z));
++            }
++            units.add(j);
++        }
++        o.add("units", units);
++        JsonArray foes = new JsonArray(), mobs = new JsonArray();
++        Set<Integer> known = new HashSet<>();
++        for (Entity e : lv.entitiesForRendering()) {
++            if (!(e instanceof LivingEntity l) || !l.isAlive() || e == me || names.contains(e.getName().getString())) continue;
++            known.add(e.getId());
++            put(l instanceof Enemy ? foes : mobs, e.getId(), type(e), e.getX(), e.getY(), e.getZ(), l.yBodyRot, Math.round(l.getHealth()), l instanceof Player ? e.getName().getString() : null, l.isBaby());
++        }
++        for (NetBot b : bots) { // botlar uzoqda bo'lsa, ular ko'rayotgan moblar ham
++            if (!lv.dimension().equals(b.dimension)) continue;
++            for (NetBot.Seen e : b.seen.values()) {
++                if (e.id == b.entityId || !known.add(e.id) || !e.type.getCategory().isFriendly() && e.type.getCategory() != net.minecraft.world.entity.MobCategory.MONSTER || e.type.getCategory() == net.minecraft.world.entity.MobCategory.MISC) continue;
++                put(e.type.getCategory() == net.minecraft.world.entity.MobCategory.MONSTER ? foes : mobs, e.id, BuiltInRegistries.ENTITY_TYPE.getKey(e.type).getPath(), e.x, e.y, e.z, 0, 20, null, false);
++            }
++        }
++        o.add("enemies", foes);
++        o.add("mobs", mobs);
++        JsonArray sel = new JsonArray();
++        synchronized (selected) {
++            selected.retainAll(names);
++            selected.forEach(sel::add);
++        }
++        o.add("selected", sel);
++        o.add("missions", new JsonArray());
++        o.add("log", new JsonArray());
++        o.add("proposal", JsonNull.INSTANCE);
++        JsonObject ai = new JsonObject();
++        ai.addProperty("enabled", false);
++        o.add("ai", ai);
++        JsonObject lim = new JsonObject();
++        lim.addProperty("maxDistance", 100000);
++        lim.addProperty("maxVolume", 0);
++        lim.addProperty("maxEdge", 0);
++        o.add("limits", lim);
++        o.add("schematics", new JsonArray());
++        o.addProperty("body", "");
++        o.addProperty("guards", false);
++        o.addProperty("supply", "inventory");
++        o.addProperty("net", true);
++        o.addProperty("dim", lv.dimension().identifier().getPath());
++        o.addProperty("mapVer", map.ver());
++        o.addProperty("mapEpoch", map.epoch());
++        o.addProperty("chunks", map.chunks());
++        o.addProperty("maxUnits", NetSquad.MAX);
++        SeedBook b = SeedLog.book();
++        if (b != null) o.add("atlas", atlas(b));
++        return o;
++    }
++
++    private static String type(Entity e) {
++        return BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
++    }
++
++    private static void put(JsonArray to, int id, String type, double x, double y, double z, float yaw, int hp, String name, boolean baby) {
++        if (to.size() >= 80) return;
++        JsonObject j = at(new JsonObject(), x, y, z, yaw);
++        j.addProperty("id", id);
++        j.addProperty("type", type);
++        j.addProperty("hp", hp);
++        if (name != null) j.addProperty("name", name);
++        if (baby) j.addProperty("baby", true);
++        to.add(j);
++    }
++
++    private static JsonObject atlas(SeedBook b) {
++        JsonObject o = new JsonObject();
++        o.addProperty("status", b.status());
++        o.addProperty("percent", b.percent());
++        o.addProperty("progress", -1);
++        if (b.seed() != null && !b.seed().isEmpty()) o.addProperty("seed", b.seed());
++        JsonArray relics = new JsonArray();
++        for (SeedBook.Find f : b.finds()) {
++            JsonObject j = new JsonObject();
++            j.addProperty("t", f.title());
++            j.addProperty("x", f.x());
++            j.addProperty("z", f.z());
++            j.addProperty("n", f.nether());
++            j.addProperty("by", f.by());
++            if (f.doubtful()) j.addProperty("bad", true);
++            relics.add(j);
++        }
++        o.add("relics", relics);
++        o.addProperty("biomes", 0);
++        o.addProperty("open", 0);
++        JsonArray spots = new JsonArray();
++        for (SeedBook.Place p : b.places()) {
++            JsonObject j = SiteMap.place(p.kind(), p.title(), p.x(), p.z());
++            j.addProperty("n", p.nether());
++            spots.add(j);
++        }
++        o.add("spots", spots);
++        return o;
++    }
++
++    // ---- sayt so'raganda (tarmoq oqimi) ----
++
++    @Override
++    public String state() {
++        return state;
++    }
++
++    @Override
++    public String map(int known) {
++        return map.json(known, 0, map.epoch(), 0);
++    }
++
++    @Override
++    public String map(int known, int pal, int epoch, int states) {
++        return map.json(known, pal, epoch, states);
++    }
++
++    @Override
++    public String deep(int cx, int cz, int states) {
++        return map.deep(cx, cz, states, tick);
++    }
++
++    @Override
++    public byte[] resource(String path) {
++        return ClientArmy.siteResource(path);
++    }
++
++    @Override
++    public byte[] world(boolean nether, int lod, int tx, int tz) {
++        SeedBook b = SeedLog.book();
++        if (b == null || lod < 0 || lod > 8) return null;
++        int[] px = b.tile(new SeedBook.Tile(nether, lod, tx, tz));
++        return px == null ? null : SiteMap.png(px);
++    }
++
++    @Override
++    public String places(boolean nether, int x, int z) {
++        SeedBook b = SeedLog.book();
++        if (b == null || b.seed() == null || b.seed().isEmpty()) return null;
++        JsonArray a = new JsonArray();
++        int k = nether ? 8 : 1;
++        for (SeedBook.Place p : b.placesAround(x * k, z * k)) if (p.nether() == nether && Math.abs(p.x() - x) <= 4096 / k && Math.abs(p.z() - z) <= 4096 / k) a.add(SiteMap.place(p.kind(), p.title(), p.x(), p.z()));
++        if (a.isEmpty()) return null; // hali hisoblanmoqda
++        JsonObject o = new JsonObject();
++        o.add("places", a);
++        return o.toString();
++    }
++
++    private List<String> units(JsonElement e) {
++        List<String> all = NetSquad.rows().stream().map(NetSquad.Row::name).toList();
++        if (e == null || e.isJsonPrimitive() && !e.getAsString().equals("selected")) return all;
++        if (e.isJsonArray()) {
++            List<String> out = new ArrayList<>();
++            for (JsonElement x : e.getAsJsonArray()) if (x.isJsonPrimitive() && all.contains(x.getAsString())) out.add(x.getAsString());
++            return out;
++        }
++        synchronized (selected) {
++            return List.copyOf(selected);
++        }
++    }
++
++    @Override
++    public String submit(JsonObject c) {
++        String type = c.has("type") && c.get("type").isJsonPrimitive() ? c.get("type").getAsString().toLowerCase(Locale.ROOT) : "";
++        Minecraft mc = Minecraft.getInstance();
++        switch (type) {
++            case "select" -> {
++                List<String> u = units(c.get("units"));
++                String mode = c.has("mode") ? c.get("mode").getAsString() : "set";
++                synchronized (selected) {
++                    if (mode.equals("set") || mode.equals("clear")) selected.clear();
++                    if (mode.equals("remove")) u.forEach(selected::remove);
++                    else if (!mode.equals("clear")) for (String s : u) if (!mode.equals("toggle") || !selected.remove(s)) selected.add(s);
++                }
++                return "tanlandi";
++            }
++            case "order" -> {
++                List<String> u = units(c.get("units"));
++                if (u.isEmpty()) throw new IllegalArgumentException("bot tanlanmagan");
++                String kind = c.has("kind") ? c.get("kind").getAsString().toLowerCase(Locale.ROOT) : "";
++                switch (kind) {
++                    case "follow" -> mc.execute(() -> u.forEach(n -> NetSquad.order(n, "FOLLOW", null)));
++                    case "stop" -> mc.execute(() -> u.forEach(n -> NetSquad.order(n, "STAY", null)));
++                    case "farm" -> mc.execute(() -> u.forEach(n -> NetSquad.order(n, "FARM", null)));
++                    case "store" -> mc.execute(() -> u.forEach(n -> NetSquad.order(n, "STORE", null)));
++                    case "gear" -> mc.execute(() -> u.forEach(n -> NetSquad.order(n, "GEAR", null)));
++                    case "scout" -> mc.execute(() -> u.forEach(n -> NetSquad.order(n, "SCOUT", null)));
++                    case "move", "attack_move", "guard" -> {
++                        JsonArray a = c.getAsJsonArray("at");
++                        if (a == null || a.size() < 2) throw new IllegalArgumentException("nuqta kerak");
++                        double x = a.get(0).getAsDouble(), z = a.get(a.size() - 1).getAsDouble();
++                        if (!(Math.abs(x) < 3e7 && Math.abs(z) < 3e7)) throw new IllegalArgumentException("nuqta noto'g'ri");
++                        mc.execute(() -> {
++                            if (mc.level == null) return;
++                            NetView v = new NetView(mc.level);
++                            int ix = (int) Math.floor(x), iz = (int) Math.floor(z);
++                            double y = a.size() > 2 ? a.get(1).getAsDouble() : v.has(ix >> 4, iz >> 4) ? v.top(ix, iz, false, true) + 1 : 64;
++                            for (int i = 0; i < u.size(); i++) NetSquad.go(u.get(i), new Vec3(x + i % 3 * 1.5, y, z + i / 3 * 1.5));
++                        });
++                    }
++                    case "attack" -> {
++                        int id;
++                        try {
++                            id = Integer.parseInt(c.get("target").getAsString());
++                        } catch (RuntimeException e) {
++                            throw new IllegalArgumentException("nishon kerak");
++                        }
++                        mc.execute(() -> {
++                            if (mc.level != null && mc.level.getEntity(id) instanceof Player) return; // o'yinchilarga hujum qilinmaydi
++                            u.forEach(n -> NetSquad.hunt(n, id));
++                        });
++                    }
++                    default -> throw new IllegalArgumentException("Offline botlar bu buyruqni bajarmaydi. Ular yuradi, ergashadi, mob uradi va sid qidiradi");
++                }
++                return "buyruq berildi";
++            }
++            case "disband" -> {
++                mc.execute(() -> {
++                    if (Modules.get("offline-bots") != null) Modules.setEnabled(Modules.get("offline-bots"), false);
++                });
++                return "botlar chiqadi";
++            }
++            default -> throw new IllegalArgumentException("Bu ish uchun armiya kerak: u bir kishilik dunyoda yoki visudo o'rnatilgan serverda ishlaydi");
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/net/NetSquad.java b/src/client/java/dev/visudo/client/net/NetSquad.java
+index c482c619d0339fd1d87437f27cd22eda1672767a..9a466c5980f3d9d6bcb12fec1c19f177937d15db 100644
+--- a/src/client/java/dev/visudo/client/net/NetSquad.java
++++ b/src/client/java/dev/visudo/client/net/NetSquad.java
+@@ -64,6 +64,7 @@ public final class NetSquad {
+     }
+ 
+     public static void start(String names) {
++        dev.visudo.core.Friends.shared().ours(names);
+         InetSocketAddress a = server();
+         if (a == null) throw new IllegalStateException("Bu botlar serverga kiradi. Bir kishilik dunyoda army modulini ishlating");
+         address = a;
+@@ -75,6 +76,8 @@ public final class NetSquad {
+     }
+ 
+     public static void stop() {
++        NetSite.close();
++        dev.visudo.core.Friends.shared().ours(null);
+         for (Member m : TEAM) if (m.bot != null) m.bot.leave("tugadi");
+         TEAM.clear();
+         address = null;
+@@ -90,6 +93,7 @@ public final class NetSquad {
+ 
+     /** Har klient tickida. {@code want} - nechta bot bo'lishi kerak. */
+     public static void tick(int want) {
++        NetSite.tick(Minecraft.getInstance());
+         ticks++;
+         if (address == null) return;
+         InetSocketAddress here = server();
+@@ -98,7 +102,6 @@ public final class NetSquad {
+             return;
+         }
+         Minecraft mc = Minecraft.getInstance();
+-        NetBrain.payDebt();
+         want = Math.max(0, Math.min(MAX, want));
+         while (TEAM.size() > want) {
+             Member m = TEAM.remove(TEAM.size() - 1);
+@@ -122,6 +125,7 @@ public final class NetSquad {
+         m.bot = new NetBot(m.name, address, host, Minecraft.getInstance().getConnection().registryAccess());
+         m.brain = new NetBrain(m.bot, m.number);
+         m.brain.order = order == NetBrain.Order.GATHER ? NetBrain.Order.FOLLOW : order;
++        m.brain.build = site;
+         m.playing = 0;
+         m.bot.connect();
+     }
+@@ -193,10 +197,110 @@ public final class NetSquad {
+         each(NetBrain.Order.GATHER, block);
+     }
+ 
++    /** Hali kirmaganlari ham kirishi bilan razvedkaga chiqadi. */
++    public static void scout() {
++        order = NetBrain.Order.SCOUT;
++        for (Member m : TEAM) if (m.brain != null) m.brain.give(order);
++    }
++
++    /** Hamma bot noldan jihozlanadi: yog'och, tosh, temir, qalqon, zirh; {@code diamonds} - olmosgacha. */
++    public static void gear(boolean diamonds) {
++        each(NetBrain.Order.GEAR, null);
++        for (Member m : TEAM) if (m.brain != null) m.brain.gear.diamonds = diamonds;
++    }
++
++    /** Pishgan ekinni yig'ib, qayta ekadi; sumkasi to'lsa sandiqqa bo'shatadi. */
++    public static void farm() {
++        each(NetBrain.Order.FARM, null);
++    }
++
++    public static void store() {
++        each(NetBrain.Order.STORE, null);
++    }
++
++    /** Har bot hozir turgan joyi va shu nuqta orasida yuradi. */
++    public static void patrol(Vec3 to) {
++        each(NetBrain.Order.PATROL, null);
++        for (Member m : TEAM) {
++            if (m.brain == null || m.bot == null || m.bot.world == null) continue;
++            m.brain.chores.from = m.bot.body.pos();
++            m.brain.chores.to = to;
++        }
++    }
++
++    private static dev.visudo.client.BuildPlan site;
++
++    /** Hamma bot birga quradi. Bloklar botlarning sumkasidan olinadi: yetmaganini oldiga tashlab bersa bo'ladi. */
++    public static void build(String file, net.minecraft.core.BlockPos corner, int turns) {
++        var pieces = dev.visudo.client.army.Blueprints.pieces(file, turns);
++        if (pieces.isEmpty()) throw new IllegalStateException("Chizmada quriladigan blok yo'q");
++        site = new dev.visudo.client.BuildPlan(file.replaceFirst("\\.[^.]*$", ""), corner, pieces);
++        each(NetBrain.Order.BUILD, null);
++        for (Member m : TEAM) if (m.brain != null) m.brain.build = site;
++    }
++
++    /** Qurilish holati {qurilgan, hammasi} yoki qurilish yo'q bo'lsa null. */
++    public static int[] progress() {
++        if (site == null || order != NetBrain.Order.BUILD) return null;
++        for (Member m : TEAM) if (m.bot != null && m.bot.world != null && m.brain != null && m.brain.build == site) return new int[] {site.built(m.brain.me), site.size()};
++        return null;
++    }
++
++    private static NetBrain brain(String name) {
++        for (Member m : TEAM) if (m.name.equals(name) && m.brain != null) return m.brain;
++        return null;
++    }
++
++    /** Bitta botga buyruq (qo'mondon rejimi). */
++    public static void go(String name, Vec3 at) {
++        NetBrain b = brain(name);
++        if (b != null) b.go(at);
++    }
++
++    public static void hunt(String name, int entity) {
++        NetBrain b = brain(name);
++        if (b != null) b.hunt(entity);
++    }
++
++    public static void order(String name, String what, Block block) {
++        NetBrain b = brain(name);
++        if (b == null) return;
++        b.give(NetBrain.Order.valueOf(what));
++        b.wanted = block;
++    }
++
++    /** Bot ketayotgan nuqta yoki null. */
++    public static Vec3 heading(String name) {
++        NetBrain b = brain(name);
++        return b == null ? null : b.heading();
++    }
++
++    static int size() {
++        return Math.max(1, TEAM.size());
++    }
++
+     public static void give() {
+         each(NetBrain.Order.GIVE, null);
+     }
+ 
++    static List<NetBrain> brains() {
++        List<NetBrain> out = new ArrayList<>();
++        for (Member m : TEAM) if (m.brain != null && m.bot != null && m.bot.phase == NetBot.Phase.PLAYING) out.add(m.brain);
++        return out;
++    }
++
++    static List<NetBot> playing() {
++        List<NetBot> out = new ArrayList<>();
++        for (Member m : TEAM) if (m.bot != null && m.bot.phase == NetBot.Phase.PLAYING && m.bot.world != null) out.add(m.bot);
++        return out;
++    }
++
++    /** Shu chunkni ko'rib turgan botning olami yoki null. */
++    static NetWorld seeing(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dim, int cx, int cz) {
++        for (NetBot b : playing()) if (dim.equals(b.dimension) && b.world.loaded(cx << 4, cz << 4)) return b.world;
++        return null;
++    }
++
+     public static List<Row> rows() {
+         List<Row> out = new ArrayList<>();
+         for (Member m : TEAM) {
+diff --git a/src/client/java/dev/visudo/client/net/NetView.java b/src/client/java/dev/visudo/client/net/NetView.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..44619451c7ce451910ab8f718e86b5441bb22d83
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/net/NetView.java
+@@ -0,0 +1,81 @@
++package dev.visudo.client.net;
++
++import dev.visudo.client.army.Ground;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.biome.Biome;
++import net.minecraft.world.level.block.LeavesBlock;
++import net.minecraft.world.level.block.state.BlockState;
++
++/** Sayt xaritasi uchun yer: avval o'yinchi ko'rib turgan chunk, bo'lmasa offline bot ko'rib turgani. */
++final class NetView implements Ground {
++    private final ClientLevel lv;
++    private final Ground own;
++    private NetWorld last;
++
++    NetView(ClientLevel lv) {
++        this.lv = lv;
++        this.own = new Ground.OfLevel(lv);
++    }
++
++    private NetWorld world(int cx, int cz) {
++        if (last != null && last.loaded(cx << 4, cz << 4)) return last;
++        return last = NetSquad.seeing(lv.dimension(), cx, cz);
++    }
++
++    @Override
++    public Object dimension() {
++        return lv.dimension();
++    }
++
++    @Override
++    public boolean has(int cx, int cz) {
++        return own.has(cx, cz) || world(cx, cz) != null;
++    }
++
++    @Override
++    public BlockState at(int x, int y, int z) {
++        BlockState s = own.at(x, y, z);
++        if (s != null) return s;
++        NetWorld w = world(x >> 4, z >> 4);
++        return w == null ? null : w.getBlockState(new BlockPos(x, y, z));
++    }
++
++    @Override
++    public int minY() {
++        return lv.getMinY();
++    }
++
++    @Override
++    public int height() {
++        return lv.getHeight();
++    }
++
++    @Override
++    public int top(int x, int z, boolean leaves, boolean water) {
++        if (own.has(x >> 4, z >> 4)) return own.top(x, z, leaves, water);
++        NetWorld w = world(x >> 4, z >> 4);
++        if (w == null) return minY() - 1;
++        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
++        for (int y = w.roof(x, z); y >= minY(); y--) {
++            BlockState s = w.getBlockState(p.set(x, y, z));
++            boolean wet = !s.getFluidState().isEmpty();
++            if (wet && !water || !wet && !s.blocksMotion() || !leaves && s.getBlock() instanceof LeavesBlock) continue;
++            return y;
++        }
++        return minY() - 1;
++    }
++
++    @Override
++    public int color(BlockState st, int x, int y, int z) {
++        return st.getMapColor(lv, new BlockPos(x, y, z)).col;
++    }
++
++    @Override
++    public int[] tint(int x, int y, int z) {
++        if (own.has(x >> 4, z >> 4)) return own.tint(x, y, z);
++        Biome b = Minecraft.getInstance().player == null ? null : lv.getBiome(Minecraft.getInstance().player.blockPosition()).value();
++        return b == null ? new int[] {0x91BD59, 0x77AB2F, 0x3F76E4} : new int[] {b.getGrassColor(x, z) & 0xFFFFFF, b.getFoliageColor() & 0xFFFFFF, b.getWaterColor() & 0xFFFFFF};
++    }
++}
