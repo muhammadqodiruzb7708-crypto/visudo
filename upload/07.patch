@@ -1,0 +1,1054 @@
+diff --git a/src/client/java/dev/visudo/client/modules/FoeModule.java b/src/client/java/dev/visudo/client/modules/FoeModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..75a5d23bc652b3e47b8d100d04e65ef20763fcd3
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/FoeModule.java
+@@ -0,0 +1,165 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Arc;
++import dev.visudo.core.BoolSetting;
++import dev.visudo.core.Category;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.DoubleSetting;
++import dev.visudo.core.Module;
++import java.util.function.Predicate;
++import net.minecraft.client.KeyMapping;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.Options;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.util.Mth;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.ai.attributes.Attributes;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Raqib tanlaydigan jang modullarining umumiy qismi: kim nishon bo'ladi, oldindan nishonga olish, WASD bilan yurish va bir tickda buyum ishlatish. */
++abstract class FoeModule extends Module {
++    protected final BoolSetting players, hostile, passive;
++    protected final DoubleSetting range;
++
++    protected FoeModule(String name, String text, double reach, double max) {
++        super(name, text, Category.COMBAT);
++        players = add(new BoolSetting("players", "Boshqa o'yinchilarni nishon qiladi.", true));
++        hostile = add(new BoolSetting("hostile", "Dushman maxluqlarni nishon qiladi.", true));
++        passive = add(new BoolSetting("passive", "Tinch hayvonlarni nishon qiladi.", false));
++        range = add(new DoubleSetting("range", "Nishon eng ko'pi bilan qancha uzoqda bo'ladi (blok).", reach, 1, max));
++        group("Nishon", players, hostile, passive, range);
++    }
++
++    /** O'yin tayyormi: dunyo ochiq, o'yinchi tirik, oyna yopiq. */
++    static boolean ready(Minecraft mc) {
++        return mc.player != null && mc.level != null && mc.gameMode != null && mc.screen == null && mc.player.isAlive() && !mc.player.isSpectator();
++    }
++
++    protected LivingEntity target(Minecraft mc, boolean seen) {
++        LocalPlayer p = mc.player;
++        LivingEntity best = null;
++        double near = range.get();
++        for (Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(near + 1))) {
++            if (!Fight.wanted(p, e, players.get(), hostile.get(), passive.get(), false)) continue;
++            double d = Fight.distance(p.getEyePosition(), e.getBoundingBox());
++            if (d > near || seen && !p.hasLineOfSight(e)) continue;
++            near = d;
++            best = (LivingEntity) e;
++        }
++        return best;
++    }
++
++    static int slot(LocalPlayer p, Predicate<ItemStack> want) {
++        for (int i = 0; i < 9; i++) if (!p.getInventory().getItem(i).isEmpty() && want.test(p.getInventory().getItem(i))) return i;
++        return -1;
++    }
++
++    static double reach(LocalPlayer p) {
++        return Math.min(3.0, p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
++    }
++
++    static double distance(LocalPlayer p, Entity e) {
++        return Fight.distance(p.getEyePosition(), e.getBoundingBox());
++    }
++
++    /** Nishonning haqiqiy tezligi (blok/tick): boshqa o'yinchilarda faqat joy o'zgarishidan bilinadi. */
++    static Vec3 speed(Entity e) {
++        return new Vec3(e.getX() - e.xo, e.getY() - e.yo, e.getZ() - e.zo);
++    }
++
++    /** Harakatlanayotgan nishonga otish burchagi {yaw, pitch, tick} yoki yetmasa null. */
++    static double[] lead(LocalPlayer p, LivingEntity e, double speed, double gravity) {
++        Vec3 eye = p.getEyePosition().add(0, -0.1, 0), v = speed(e), at = e.position().add(0, e.getBbHeight() * 0.6, 0);
++        double t = at.distanceTo(eye) / speed;
++        Arc.Shot s = null;
++        for (int i = 0; i < 4; i++) {
++            double fall = e.onGround() ? 0 : v.y * t;
++            Vec3 to = at.add(v.x * t, fall, v.z * t).subtract(eye);
++            s = Arc.aim(Math.hypot(to.x, to.z), to.y, speed, gravity);
++            if (s == null) return null;
++            t = s.ticks();
++        }
++        Vec3 to = at.add(v.x * t, e.onGround() ? 0 : v.y * t, v.z * t).subtract(eye);
++        return new double[] {Fight.yaw(to.x, to.z), s.pitch(), t};
++    }
++
++    /** Shu burchakka buriladi; yana necha gradus qolganini qaytaradi. */
++    static double turn(LocalPlayer p, double yaw, double pitch, double most) {
++        float dy = Mth.wrapDegrees((float) yaw - p.getYRot()), dp = (float) pitch - p.getXRot();
++        p.setYRot(p.getYRot() + (float) Mth.clamp(dy, -most, most));
++        p.setXRot((float) Mth.clamp(p.getXRot() + Mth.clamp(dp, -most, most), -90, 90));
++        return Math.hypot(Math.max(0, Math.abs(dy) - most), Math.max(0, Math.abs(dp) - most));
++    }
++
++    /** Dunyodagi (dx, dz) tomonga W A S D bilan yuradi, qaragan tomonini o'zgartirmaydi; (0, 0) - to'xtaydi. */
++    protected void walk(Minecraft mc, double dx, double dz, boolean sprint) {
++        Options o = mc.options;
++        boolean go = Math.hypot(dx, dz) > 1e-4;
++        float a = go ? Mth.wrapDegrees(Fight.yaw(dx, dz) - mc.player.getYRot()) : 0, b = Math.abs(a);
++        Turns.key(this, o.keyUp, go && b < 67.5);
++        Turns.key(this, o.keyDown, go && b > 112.5);
++        Turns.key(this, o.keyRight, go && a > 22.5 && a < 157.5);
++        Turns.key(this, o.keyLeft, go && a < -22.5 && a > -157.5);
++        Turns.key(this, o.keySprint, go && sprint && b < 40);
++    }
++
++    protected void stopWalking(Minecraft mc) {
++        Options o = mc.options;
++        for (KeyMapping k : new KeyMapping[] {o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keySprint, o.keyJump, o.keyShift}) Turns.key(this, k, false);
++        Turns.drop(this, Part.MOVE, Part.LOOK);
++    }
++
++    /** Shu tomonga qadam tashlasa jarga, lavaga yoki suvga tushmaydimi. */
++    static boolean footing(LocalPlayer p, double dx, double dz) {
++        double n = Math.max(0.01, Math.hypot(dx, dz));
++        BlockPos q = BlockPos.containing(p.getX() + dx / n * 0.9, p.getY() + 0.1, p.getZ() + dz / n * 0.9);
++        for (int k = 1; k <= 3; k++) {
++            var s = p.level().getBlockState(q.below(k));
++            if (PilotTerrain.harmful(s) || !s.getFluidState().isEmpty()) return false;
++            if (!s.getCollisionShape(p.level(), q.below(k)).isEmpty()) return true;
++        }
++        return false;
++    }
++
++    private static float nudge = 0.02f;
++
++    /** Buyumni shu burchakda ishlatadi, keyin nigohni joyiga qaytaradi. */
++    static boolean useAt(Minecraft mc, double yaw, double pitch, InteractionHand hand) {
++        LocalPlayer p = mc.player;
++        float y = p.getYRot(), x = p.getXRot();
++        p.setYRot((float) yaw);
++        p.setXRot((float) pitch);
++        try {
++            var r = mc.gameMode.useItem(p, hand);
++            if (r instanceof net.minecraft.world.InteractionResult.Success) p.swing(hand);
++            return r.consumesAction();
++        } finally {
++            // buyum paketi serverdagi nigohni ham o'zgartiradi; o'yin burilmagan nigohni qayta yubormaydi, shuning uchun sezilmas siljitamiz
++            nudge = -nudge;
++            p.setYRot(y + nudge);
++            p.setXRot(x);
++        }
++    }
++
++    /** Oyoq ostidagi qattiq yergacha masofa, ko'pi bilan {@code most}. */
++    static double height(LocalPlayer p, double most) {
++        Vec3 from = p.position();
++        var hit = p.level().clip(new ClipContext(from, from.add(0, -most, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p));
++        return hit.getType() == HitResult.Type.MISS ? most : from.y - hit.getLocation().y;
++    }
++
++    /** Blokning ustki yuzini bosadi (buyumni shu yuzaga ishlatadi). */
++    static boolean click(Minecraft mc, BlockPos at, Direction face, InteractionHand hand) {
++        Vec3 on = Vec3.atCenterOf(at).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
++        var r = mc.gameMode.useItemOn(mc.player, hand, new net.minecraft.world.phys.BlockHitResult(on, face, at, false));
++        if (r instanceof net.minecraft.world.InteractionResult.Success) mc.player.swing(hand);
++        return r.consumesAction();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/FriendsModule.java b/src/client/java/dev/visudo/client/modules/FriendsModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c82fb4142bbad62a3e37af244af0182b990538d5
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/FriendsModule.java
+@@ -0,0 +1,83 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.Chat;
++import dev.visudo.core.ActionSetting;
++import dev.visudo.core.Category;
++import dev.visudo.core.Friends;
++import dev.visudo.core.ListSetting;
++import dev.visudo.core.Module;
++import java.io.IOException;
++import java.nio.file.Path;
++import java.util.List;
++import java.util.TreeSet;
++import net.fabricmc.loader.api.FabricLoader;
++import net.minecraft.client.Minecraft;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.phys.EntityHitResult;
++import org.slf4j.LoggerFactory;
++
++/** Do'stlar ro'yxatini tahrirlash. Ro'yxat modul o'chiq bo'lsa ham ishlaydi; modulni yoqish qaralgan o'yinchini qo'shadi yoki olib tashlaydi. */
++public final class FriendsModule extends Module {
++    private final ListSetting near = add(new ListSetting("o'yinchi", "Serverdagi o'yinchilar.", "hech kim yo'q", FriendsModule::online));
++    private final ListSetting saved = add(new ListSetting("do'st", "Ro'yxatdagi do'stlar.", "ro'yxat bo'sh", () -> Friends.shared().all()));
++
++    public FriendsModule() {
++        super("friends", "Do'stlar: jang modullari ularni urmaydi. Klavishaga bog'lab, o'yinchiga qarab bossangiz qo'shadi yoki olib tashlaydi.", Category.COMBAT);
++        add(new ActionSetting("qo'shish", "Tanlangan o'yinchini do'st qiladi.", () -> change(near.get(), true)));
++        add(new ActionSetting("olib-tashlash", "Tanlangan do'stni ro'yxatdan o'chiradi.", () -> change(saved.get(), false)));
++        group("Qo'shish", near, setting("qo'shish"));
++        group("Ro'yxat", saved, setting("olib-tashlash"));
++        try {
++            Friends.shared().load(file());
++        } catch (IOException | RuntimeException e) {
++            LoggerFactory.getLogger("visudo").warn("Could not read the friends list", e);
++        }
++    }
++
++    private static Path file() {
++        return FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("friends.txt");
++    }
++
++    private static List<String> online() {
++        Minecraft mc = Minecraft.getInstance();
++        if (mc.player == null || mc.getConnection() == null) return List.of();
++        TreeSet<String> out = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
++        for (var i : mc.getConnection().getOnlinePlayers()) {
++            String n = i.getProfile().name();
++            if (!n.equals(mc.player.getGameProfile().name()) && !Friends.shared().has(n)) out.add(n);
++        }
++        return List.copyOf(out);
++    }
++
++    static void change(String name, boolean add) {
++        if (name.isEmpty()) throw new IllegalStateException(add ? "Qo'shadigan o'yinchi yo'q" : "Ro'yxat bo'sh");
++        boolean done = add ? Friends.shared().add(name) : Friends.shared().remove(name);
++        if (!done) throw new IllegalStateException(add ? "Qo'shib bo'lmadi: " + name : "Ro'yxatda yo'q: " + name);
++        try {
++            Friends.shared().save(file());
++        } catch (IOException e) {
++            throw new IllegalStateException("Ro'yxatni saqlab bo'lmadi");
++        }
++        Chat.info(name + (add ? " endi do'st" : " endi do'st emas"));
++    }
++
++    @Override
++    public boolean persistEnabled() {
++        return false;
++    }
++
++    @Override
++    protected void onEnable() {
++        if (Minecraft.getInstance().hitResult instanceof EntityHitResult h && h.getEntity() instanceof Player o) {
++            String n = o.getGameProfile().name();
++            change(n, !Friends.shared().all().contains(n));
++        } else {
++            Chat.info("O'yinchiga qarab turib bosing yoki modul sahifasidan tanlang");
++        }
++    }
++
++    @Override
++    protected void onTick() {
++        dev.visudo.core.Modules.setEnabled(this, false);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/HighwayBuilderModule.java b/src/client/java/dev/visudo/client/modules/HighwayBuilderModule.java
+index 1f5df7b72d27ecbee4de0b8f775a29c6534c25d6..86f490e689a2eb2b7b302cecf8943784afd34545 100644
+--- a/src/client/java/dev/visudo/client/modules/HighwayBuilderModule.java
++++ b/src/client/java/dev/visudo/client/modules/HighwayBuilderModule.java
+@@ -38,7 +38,7 @@ public final class HighwayBuilderModule extends Module {
+     private final BoolSetting mine = add(new BoolSetting("mine", "Yo'ldagi bloklarni qazib tozalaydi.", true));
+     private final BoolSetting walk = add(new BoolSetting("walk", "Qator tayyor bo'lsa o'zi oldinga yuradi.", true));
+     private final BoolSetting any = add(new BoolSetting("any-block", "Maxsus blok bo'lmasa hotbardagi har qanday oddiy blokni ishlatadi.", true));
+-    private final Place.Hand hand = new Place.Hand();
++    private final Place.Hand hand = new Place.Hand(Turns.WORK);
+     private HighwayPlan plan;
+     private BlockPos current;
+     private boolean walking, finished, warned;
+@@ -91,7 +91,7 @@ public final class HighwayBuilderModule extends Module {
+     @Override
+     protected void onDisable() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (walking) mc.options.keyUp.setDown(false);
++        if (walking) Turns.key(this, mc.options.keyUp, false);
+         walking = false;
+         if (mc.gameMode != null && current != null) mc.gameMode.stopDestroyBlock();
+         current = null;
+@@ -182,7 +182,7 @@ public final class HighwayBuilderModule extends Module {
+         boolean acted = false;
+         if (dig != null) {
+             int tool = pickaxe(p);
+-            if (tool >= 0) hand.select(p, tool);
++            if (!(tool >= 0 ? hand.select(p, tool) : hand.free())) return;
+             current = at(dig);
+             acted = Breaking.dig(mc, current);
+         } else {
+@@ -234,7 +234,7 @@ public final class HighwayBuilderModule extends Module {
+ 
+     private void setWalking(Minecraft mc, boolean on) {
+         if (on != walking) {
+-            mc.options.keyUp.setDown(on);
++            Turns.key(this, mc.options.keyUp, on);
+             walking = on;
+         }
+     }
+diff --git a/src/client/java/dev/visudo/client/modules/HoleFillModule.java b/src/client/java/dev/visudo/client/modules/HoleFillModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ec7f8d6555bfa874149f1274ce914753d365b70
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/HoleFillModule.java
+@@ -0,0 +1,60 @@
++package dev.visudo.client.modules;
++
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.phys.AABB;
++
++/** Raqib kirib oladigan xavfsiz chuqurlarni (to'rt tomoni va tagi portlashga chidamli) uning yaqinida obsidian bilan to'ldiradi. */
++public final class HoleFillModule extends FoeModule {
++    private int wait, filled;
++
++    public HoleFillModule() {
++        super("hole-fill", "Raqib yashirinishi mumkin bo'lgan chuqurlarni obsidian bilan to'ldiradi.", 7, 10);
++    }
++
++    public int filled() {
++        return filled;
++    }
++
++    @Override
++    protected void onEnable() {
++        wait = filled = 0;
++    }
++
++    private static boolean hard(Minecraft mc, BlockPos q) {
++        return mc.level.getBlockState(q).getBlock().getExplosionResistance() >= 600;
++    }
++
++    static boolean hole(Minecraft mc, BlockPos q) {
++        if (!Place.canReplace(mc.level, q) || !Place.canReplace(mc.level, q.above()) || !hard(mc, q.below())) return false;
++        for (Direction d : Direction.Plane.HORIZONTAL) if (!hard(mc, q.relative(d))) return false;
++        return true;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (wait-- > 0 || !ready(mc) || Fight.isBusy()) return;
++        LocalPlayer p = mc.player;
++        int block = Place.findSlot(p, List.of("obsidian", "crying_obsidian"), false);
++        LivingEntity foe = block < 0 ? null : target(mc, false);
++        if (foe == null) return;
++        BlockPos feet = foe.blockPosition(), best = null;
++        for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, -2, -3), feet.offset(3, 1, 3))) {
++            if (!hole(mc, q) || !Place.possible(mc, q) || !mc.level.getEntities(null, new AABB(q)).isEmpty()) continue;
++            if (p.blockPosition().equals(q) || p.blockPosition().equals(q.above())) continue;
++            if (best == null || q.distSqr(feet) < best.distSqr(feet)) best = q.immutable();
++        }
++        if (best == null) {
++            wait = 5;
++            return;
++        }
++        BlockPos at = best;
++        if (Turns.quick(this, Turns.GUARD, mc, block, () -> Place.place(mc, at))) filled++;
++        wait = 2;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/HotbarFetch.java b/src/client/java/dev/visudo/client/modules/HotbarFetch.java
+index 89f3ee0da35b7c2df96ded764ca9a3f962b45f79..674825b4dabbfdbb6fc0a41af40c747b11102877 100644
+--- a/src/client/java/dev/visudo/client/modules/HotbarFetch.java
++++ b/src/client/java/dev/visudo/client/modules/HotbarFetch.java
+@@ -1,26 +1,36 @@
+ package dev.visudo.client.modules;
+ 
++import dev.visudo.core.Claims.Part;
+ import java.util.function.Predicate;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.world.inventory.ClickType;
+ import net.minecraft.world.item.ItemStack;
+ 
+-/** Gets an item into the hotbar from anywhere in the inventory, and puts things back afterwards. */
++/** Brings an item into the hand, from the hotbar or swapped out of the bag, and puts everything back afterwards. Takes its turn through {@link Turns}. */
+ final class HotbarFetch {
+-    private int bagSlot = -1, hotbar = -1, previous = -1;
++    private final int rank;
++    private int bagSlot = -1, hotbar = -1;
+ 
+-    /** Selects a wanted item, swapping it out of the bag if needed. False when there is none. */
++    HotbarFetch(int rank) {
++        this.rank = rank;
++    }
++
++    /** Whether the hand is ours to use now: nothing more important holds it. */
++    boolean free() {
++        return Turns.open(this, rank, Part.HAND);
++    }
++
++    /** Selects a wanted item, swapping it out of the bag if needed. False when there is none, or the hand is busy with something more important. */
+     boolean take(Minecraft mc, Predicate<ItemStack> wanted) {
+         LocalPlayer p = mc.player;
++        if (!free()) return false;
+         int selected = p.getInventory().getSelectedSlot();
++        if (wanted.test(p.getInventory().getItem(selected))) return Turns.select(this, rank, p, selected, 2);
+         for (int i = 0; i < 9; i++) {
+-            if (wanted.test(p.getInventory().getItem(i))) {
+-                select(p, i);
+-                return true;
+-            }
++            if (wanted.test(p.getInventory().getItem(i))) return Turns.select(this, rank, p, i, 2);
+         }
+-        if (bagSlot >= 0 || !Inv.ready(mc)) return false;
++        if (bagSlot >= 0 || !Inv.ready(mc) || !Turns.open(this, rank, Part.BAG)) return false;
+         for (int slot = Inv.BAG_FIRST; slot < Inv.BAG_END; slot++) {
+             if (!wanted.test(Inv.stack(p, slot))) continue;
+             int to = selected;
+@@ -30,28 +40,22 @@ final class HotbarFetch {
+                     break;
+                 }
+             }
++            if (!Turns.take(this, rank, 40, Part.BAG) || !Turns.select(this, rank, p, to, 2)) return false;
+             mc.gameMode.handleInventoryMouseClick(p.inventoryMenu.containerId, slot, to, ClickType.SWAP, p);
+             bagSlot = slot;
+             hotbar = to;
+-            select(p, to);
+             return true;
+         }
+         return false;
+     }
+ 
+-    private void select(LocalPlayer p, int slot) {
+-        int now = p.getInventory().getSelectedSlot();
+-        if (slot == now) return;
+-        if (previous < 0) previous = now;
+-        p.getInventory().setSelectedSlot(slot);
+-    }
+-
+     /** Swaps the borrowed stack back into the bag and selects the old slot again. Safe to call every tick. */
+     void restore(Minecraft mc) {
+         LocalPlayer p = mc.player;
+         if (p == null) {
+             bagSlot = -1;
+-            previous = -1;
++            Turns.restore(this, null);
++            Turns.drop(this);
+             return;
+         }
+         if (bagSlot >= 0) {
+@@ -59,7 +63,8 @@ final class HotbarFetch {
+             mc.gameMode.handleInventoryMouseClick(p.inventoryMenu.containerId, bagSlot, hotbar, ClickType.SWAP, p);
+             bagSlot = -1;
+         }
+-        if (previous >= 0) p.getInventory().setSelectedSlot(previous);
+-        previous = -1;
++        Turns.drop(this, Part.BAG);
++        if (Turns.away(this)) Turns.restore(this, p);
++        else Turns.drop(this, Part.HAND);
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/InstinctModule.java b/src/client/java/dev/visudo/client/modules/InstinctModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..1722f22d21b178d69ed25f09f6ee0f7602b0a6b0
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/InstinctModule.java
+@@ -0,0 +1,107 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.BoolSetting;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.DoubleSetting;
++import dev.visudo.core.FlankPlan;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.util.Mth;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Yaqin jangni o'zi olib boradi: raqibning orqasiga aylanib o'tadi, qurol tiklanmaguncha uning qo'li yetmaydigan masofada turadi,
++ * tiklangan zahoti kirib uradi va chiqadi. Qalqon ko'targan raqibga oldindan bolta, orqasidan qilich ishlatadi (qalqon faqat old tomonni to'sadi).
++ * Raqib zarbasi kelayotganda qalqonni {@code auto-shield} ko'taradi.
++ */
++public final class InstinctModule extends FoeModule {
++    private final DoubleSetting safe = add(new DoubleSetting("chekinish", "Qurol tiklanguncha shu masofada turadi (blok).", 3.9, 3.2, 6));
++    private final BoolSetting jump = add(new BoolSetting("kritik", "Orqasida turib, sakrab kritik zarba beradi.", true));
++    private final Place.Hand hand = new Place.Hand(Turns.ATTACK + 1);
++    private int hits, behind, side = 1, blockedFor, idle, shieldDown;
++
++    public InstinctModule() {
++        super("instinct", "Raqibning orqasiga aylanib o'tib uradi, zarbasi yetmaydigan masofani saqlaydi.", 10, 24);
++        group("Jang", safe, jump);
++    }
++
++    public int hits() {
++        return hits;
++    }
++
++    /** Ulardan nechtasi orqadan urildi. */
++    public int behind() {
++        return behind;
++    }
++
++    @Override
++    protected void onEnable() {
++        hits = behind = idle = blockedFor = 0;
++        shieldDown = 0;
++    }
++
++    @Override
++    protected void onDisable() {
++        Minecraft mc = Minecraft.getInstance();
++        stopWalking(mc);
++        hand.restore(mc.player);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (shieldDown > 0) shieldDown--;
++        LivingEntity foe = !ready(mc) || Fight.isBusy() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying ? null : target(mc, true);
++        if (foe == null || !Turns.take(hand, Turns.ATTACK + 1, 2, Part.LOOK, Part.MOVE)) {
++            stopWalking(mc);
++            if (++idle > 20 && Turns.away(hand)) hand.restore(p);
++            return;
++        }
++        idle = 0;
++        boolean shield = foe.isBlocking() && shieldDown == 0;
++        double angle = FlankPlan.angle(foe.getYHeadRot(), p.getX() - foe.getX(), p.getZ() - foe.getZ()); // 0 - ko'z oldida, 180 - orqasida
++        boolean back = Math.abs(angle) > 100;
++        int weapon = Fight.weapon(p, shield && !back);
++        boolean mine = weapon < 0 ? hand.free() : hand.select(p, weapon);
++        Vec3 aim = foe.getBoundingBox().getCenter().add(speed(foe).multiply(1.5, 0, 1.5));
++        double off = Fight.face(p, aim, 60), d = distance(p, foe), reach = reach(p);
++        float charge = p.getAttackStrengthScale(0.5f);
++        double cooldown = Math.max(1, p.getCurrentItemAttackStrengthDelay()), left = Math.max(0, (0.95 - charge) * cooldown);
++
++        boolean enter = left <= 3 || d > safe.get() + 2;
++        double want = enter ? Math.max(1.4, reach - 0.9) : foe instanceof Player || !back ? safe.get() : reach - 0.4;
++        if (++blockedFor > 12 && p.horizontalCollision) { // devorga tiqildi: boshqa tomondan aylanadi
++            side = -side;
++            blockedFor = 0;
++        } else if (Math.abs(angle) > 25 && Math.abs(angle) < 155 && blockedFor > 30) {
++            side = angle >= 0 ? 1 : -1;
++            blockedFor = 0;
++        }
++        double[] go = FlankPlan.step(foe.getX(), foe.getZ(), foe.getYHeadRot(), p.getX(), p.getZ(), want, side);
++        if (!footing(p, go[0], go[1])) {
++            side = -side;
++            go = FlankPlan.step(foe.getX(), foe.getZ(), foe.getYHeadRot(), p.getX(), p.getZ(), want, side);
++            if (!footing(p, go[0], go[1])) go = new double[] {0, 0};
++        }
++        walk(mc, go[0], go[1], true);
++        boolean noCrit = p.onClimbable() || p.isInWater();
++        Turns.key(this, mc.options.keyJump, p.onGround() && (p.horizontalCollision && Math.hypot(go[0], go[1]) > 0.1 || jump.get() && !noCrit && d < reach + 1 && left <= 6 && left >= 2 && !(shield && !back)) || p.isInWater());
++
++        if (!mine || off > 15 || left > 0 || d > reach || !p.hasLineOfSight(foe)) return;
++        if (!p.onGround() && !noCrit && p.getDeltaMovement().y > 0 && p.fallDistance <= 0) return; // tushishni kutadi: kritik
++        if (p.isUsingItem()) {
++            if (MobShieldModule.raisedByUs()) MobShieldModule.lower(mc, 3);
++            return;
++        }
++        if (!p.onGround() && p.fallDistance > 0) p.setSprinting(false);
++        mc.gameMode.attack(p, foe);
++        p.swing(InteractionHand.MAIN_HAND);
++        if (shield && !back) shieldDown = 90;
++        hits++;
++        if (back) behind++;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/Inv.java b/src/client/java/dev/visudo/client/modules/Inv.java
+index 900acaff8fc9fbc2470501e5ee86a9b0ad356167..a7f21ac1eb3601aed0dfa13765fd3d3d1f0461df 100644
+--- a/src/client/java/dev/visudo/client/modules/Inv.java
++++ b/src/client/java/dev/visudo/client/modules/Inv.java
+@@ -1,6 +1,7 @@
+ package dev.visudo.client.modules;
+ 
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.world.inventory.ClickType;
+@@ -14,10 +15,10 @@ final class Inv {
+     private Inv() {
+     }
+ 
+-    /** True when it is safe to click: in a world, no screen open, nothing held on the cursor, not eating or drawing. */
++    /** True when it is safe to click: in a world, no inventory open (chat or a menu is fine), nothing held on the cursor, not eating or drawing. */
+     static boolean ready(Minecraft mc) {
+         LocalPlayer p = mc.player;
+-        return p != null && mc.gameMode != null && mc.screen == null && p.containerMenu == p.inventoryMenu
++        return p != null && mc.gameMode != null && !(mc.screen instanceof AbstractContainerScreen) && p.containerMenu == p.inventoryMenu
+             && p.containerMenu.getCarried().isEmpty() && !p.isUsingItem();
+     }
+ 
+diff --git a/src/client/java/dev/visudo/client/modules/InventorySortModule.java b/src/client/java/dev/visudo/client/modules/InventorySortModule.java
+index 2ae2e7f26727b80d61a17b85eb6a968d5d38911d..53cf8dab814b063c871ef8bfded3d978f91d60bb 100644
+--- a/src/client/java/dev/visudo/client/modules/InventorySortModule.java
++++ b/src/client/java/dev/visudo/client/modules/InventorySortModule.java
+@@ -50,7 +50,7 @@ public final class InventorySortModule extends Module {
+             Modules.setEnabled(this, false);
+             return;
+         }
+-        if (!Inv.ready(mc)) return;
++        if (!Inv.ready(mc) || !Turns.open(this, Turns.IDLE, dev.visudo.core.Claims.Part.BAG)) return;
+         if (++ticks > 400) {
+             finish("Tartiblash juda cho'zildi, to'xtatildi.");
+             return;
+diff --git a/src/client/java/dev/visudo/client/modules/KillAuraModule.java b/src/client/java/dev/visudo/client/modules/KillAuraModule.java
+index 5880b037bf913b482e3e80555db40de2eb60182e..6f556d40bec3ea8ae90a1d5475557658530fe2e2 100644
+--- a/src/client/java/dev/visudo/client/modules/KillAuraModule.java
++++ b/src/client/java/dev/visudo/client/modules/KillAuraModule.java
+@@ -2,13 +2,13 @@ package dev.visudo.client.modules;
+ 
+ import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
++import dev.visudo.core.Claims.Part;
+ import dev.visudo.core.ChoiceSetting;
+ import dev.visudo.core.DoubleSetting;
+ import dev.visudo.core.IntSetting;
+ import dev.visudo.core.Module;
+ import dev.visudo.core.Targeting;
+ import dev.visudo.core.Targeting.Cand;
+-import dev.visudo.core.Weapons;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.List;
+@@ -30,28 +30,31 @@ import net.minecraft.world.phys.Vec3;
+ /**
+  * Hits creatures near you for you. Turns the player towards the chosen creature (you can see it turn), waits for the
+  * attack cooldown to recover, and swings with the ordinary attack. The reach is never longer than the game's own
+- * reach, and it only hits what it can see. Your own tamed pets and armor stands are left alone.
++ * reach, and it only hits what it can see. Friends, tamed animals, armor stands and neutral creatures that are calm are left alone.
+  */
+ public final class KillAuraModule extends Module {
+     private static final String NEAR = "Yaqin", WEAK = "Zaif", AIM = "Qarshisidagi";
++    private static final String CRIT_FALL = "yiqilayotganda", CRIT_JUMP = "o'zi sakraydi";
+     private final BoolSetting hostile = add(new BoolSetting("hostile", "Dushman maxluqlarni uradi.", true));
++    private final BoolSetting neutral = add(new BoolSetting("betaraf", "O'zi tegmagan enderman, zombi piglin va shunga o'xshashlarni ham uradi.", false));
+     private final BoolSetting passive = add(new BoolSetting("passive", "Tinch hayvonlarni uradi.", false));
+     private final BoolSetting players = add(new BoolSetting("players", "Boshqa o'yinchilarni uradi.", false));
+-    private final DoubleSetting range = add(new DoubleSetting("range", "Eng uzoq masofa (blok). O'yinning o'z masofasidan oshmaydi.", 3.0, 1.0, 6.0));
++    private final DoubleSetting range = add(new DoubleSetting("range", "Eng uzoq masofa (blok). O'yinning o'z masofasidan oshmaydi.", 3.0, 1.0, 3.0));
+     private final DoubleSetting fov = add(new DoubleSetting("fov", "Ko'rish burchagi (daraja); 360 = hamma tomon.", 360, 30, 360));
+     private final ChoiceSetting order = add(new ChoiceSetting("target", "Avval kimni tanlaydi.", NEAR, NEAR, WEAK, AIM));
+     private final DoubleSetting cooldown = add(new DoubleSetting("cooldown", "Zarba qachon uriladi (1.0 = to'liq tiklanganda).", 0.95, 0.0, 1.0));
+     private final BoolSetting rotate = add(new BoolSetting("rotate", "Nishonga qarab buriladi.", true));
+     private final IntSetting turn = add(new IntSetting("turn", "Bir tikda eng ko'pi bilan necha gradus buriladi.", 45, 10, 180));
+-    private final BoolSetting weapon = add(new BoolSetting("weapon", "Hotbardagi eng yaxshi qilich yoki boltani oladi.", true));
+-    private final Place.Hand hand = new Place.Hand();
+-    private int idle, hits;
++    private final BoolSetting weapon = add(new BoolSetting("weapon", "Hotbardagi eng yaxshi qilichni, qalqonli raqibga esa boltani oladi.", true));
++    private final ChoiceSetting crit = add(new ChoiceSetting("kritik", "Kritik zarba: yiqilayotganda kutib uradi yoki o'zi sakrab uradi.", CRIT_FALL, "yo'q", CRIT_FALL, CRIT_JUMP));
++    private final Place.Hand hand = new Place.Hand(Turns.ATTACK);
++    private int idle, hits, crits, held;
+     private int lastTargetId = -1;
+ 
+     public KillAuraModule() {
+         super("kill-aura", "Yaqin maxluqlarga o'zi qarab, to'g'ri vaqtda uradi.", Category.COMBAT);
+-        group("Nishon", players, hostile, passive, order, range, fov);
+-        group("Zarba", cooldown, weapon, rotate, turn);
++        group("Nishon", players, hostile, neutral, passive, order, range, fov);
++        group("Zarba", cooldown, weapon, crit, rotate, turn);
+         showIf(rotate::get, turn);
+     }
+ 
+@@ -60,9 +63,14 @@ public final class KillAuraModule extends Module {
+         return hits;
+     }
+ 
++    /** Ulardan nechtasi kritik bo'ldi. */
++    public int crits() {
++        return crits;
++    }
++
+     @Override
+     protected void onEnable() {
+-        idle = hits = 0;
++        idle = hits = crits = held = 0;
+         lastTargetId = -1;
+     }
+ 
+@@ -71,35 +79,13 @@ public final class KillAuraModule extends Module {
+         hand.restore(Minecraft.getInstance().player);
+     }
+ 
+-    private boolean wanted(LocalPlayer p, Entity e) {
+-        if (e == p || !(e instanceof LivingEntity le) || !le.isAlive() || le.isRemoved() || e instanceof ArmorStand) return false;
+-        if (e instanceof TamableAnimal t && t.isTame()) return false;
+-        if (e instanceof Player) return players.get();
+-        if (e instanceof Enemy) return hostile.get();
+-        return passive.get();
+-    }
+-
+-    private static double reachDistance(Vec3 eye, AABB box) {
+-        double dx = Math.max(Math.max(box.minX - eye.x, 0), eye.x - box.maxX);
+-        double dy = Math.max(Math.max(box.minY - eye.y, 0), eye.y - box.maxY);
+-        double dz = Math.max(Math.max(box.minZ - eye.z, 0), eye.z - box.maxZ);
+-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+-    }
+-
+-    private static float yawTo(double dx, double dz) {
+-        return (float) Math.toDegrees(Math.atan2(-dx, dz)); // yaw 0 looks along +z
+-    }
+-
+-    private static float pitchTo(double dx, double dy, double dz) {
+-        return (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+-    }
+-
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (p == null || mc.level == null || mc.gameMode == null || mc.screen != null || !p.isAlive() || p.isUsingItem()) return;
+-        double reach = Math.min(range.get(), p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) + 0.8);
++        if (p == null || mc.level == null || mc.gameMode == null || mc.screen != null || !p.isAlive() || Fight.isBusy()) return;
++        if (p.isUsingItem() && !MobShieldModule.raisedByUs()) return; // o'yinchining o'zi yeyapti yoki otmoqda
++        double reach = Math.min(range.get(), p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+         Vec3 eye = p.getEyePosition();
+         double yaw = p.getYRot(), pitch = p.getXRot();
+         double ly = Math.toRadians(yaw), lp = Math.toRadians(pitch);
+@@ -107,9 +93,9 @@ public final class KillAuraModule extends Module {
+         List<Cand> cands = new ArrayList<>();
+         Map<Integer, LivingEntity> byId = new HashMap<>();
+         for (Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(reach + 1.5))) {
+-            if (!wanted(p, e)) continue;
++            if (!Fight.wanted(p, e, players.get(), hostile.get(), passive.get(), neutral.get())) continue;
+             LivingEntity le = (LivingEntity) e;
+-            double d = reachDistance(eye, le.getBoundingBox());
++            double d = Fight.distance(eye, le.getBoundingBox());
+             if (d > reach || !p.hasLineOfSight(le)) continue;
+             Vec3 c = le.getBoundingBox().getCenter();
+             double dx = c.x - eye.x, dy = c.y - eye.y, dz = c.z - eye.z, len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+@@ -128,27 +114,27 @@ public final class KillAuraModule extends Module {
+         LivingEntity target = byId.get(sorted.get(0).id());
+         lastTargetId = target.getId();
+         if (weapon.get()) {
+-            List<String> paths = new ArrayList<>();
+-            for (int i = 0; i < 9; i++) paths.add(Inv.path(p.getInventory().getItem(i)));
+-            int best = Weapons.best(paths);
+-            if (best >= 0) hand.select(p, best);
++            int best = Fight.weapon(p, target.isBlocking());
++            if (best >= 0 && !hand.select(p, best)) return;
+         }
+-        double off = 0;
+-        if (rotate.get()) {
+-            Vec3 c = target.getBoundingBox().getCenter();
+-            double dx = c.x - eye.x, dy = c.y - eye.y, dz = c.z - eye.z;
+-            float wantYaw = yawTo(dx, dz), wantPitch = pitchTo(dx, dy, dz);
+-            float dyaw = Mth.wrapDegrees(wantYaw - p.getYRot()), dpitch = wantPitch - p.getXRot();
+-            float t = turn.get();
+-            float sy = Mth.clamp(dyaw, -t, t), sp = Mth.clamp(dpitch, -t, t);
+-            p.setYRot(p.getYRot() + sy);
+-            p.setXRot(Mth.clamp(p.getXRot() + sp, -90f, 90f));
+-            off = Math.hypot(dyaw - sy, dpitch - sp);
++        if (!hand.free()) return; // qo'l muhimroq ishda
++        double off = rotate.get() && Turns.take(hand, Turns.ATTACK, 2, Part.LOOK) ? Fight.face(p, target.getBoundingBox().getCenter(), turn.get()) : rotate.get() ? 180 : 0;
++        float strength = p.getAttackStrengthScale(0.5f);
++        boolean noCrit = p.onClimbable() || p.isInWater() || p.isPassenger() || p.isFallFlying() || p.getAbilities().flying;
++        if (crit.get().equals(CRIT_JUMP) && p.onGround() && !noCrit && strength > 0.45 && !target.isBlocking()) p.jumpFromGround(); // tepaga yetguncha qurol tiklanadi
++        if (off > 12 || !Targeting.ready(strength, cooldown.get())) return;
++        boolean critical = Targeting.critical(p.onGround(), p.fallDistance, p.getDeltaMovement().y, noCrit);
++        if (!crit.get().equals("yo'q") && !p.onGround() && !noCrit && !critical && held++ < 12) return; // hali ko'tarilmoqda: tushishni kutadi
++        held = 0;
++        if (p.isUsingItem()) { // qalqon ko'tarilgan: tushiradi, keyingi tickda uradi
++            MobShieldModule.lower(mc, 3);
++            return;
+         }
+-        if (off > 12 || !Targeting.ready(p.getAttackStrengthScale(0.5f), cooldown.get())) return;
++        if (critical && p.isSprinting()) p.setSprinting(false); // yugurib urilgani kritik bo'lmaydi
+         mc.gameMode.attack(p, target);
+         p.swing(InteractionHand.MAIN_HAND);
+         hits++;
++        if (critical) crits++;
+     }
+ 
+     /** The id of the creature chosen in the last tick, or -1 (for tests). */
+diff --git a/src/client/java/dev/visudo/client/modules/KitSaverModule.java b/src/client/java/dev/visudo/client/modules/KitSaverModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..83667cb574e26b16a58192d6c0091ed86de4c408
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/KitSaverModule.java
+@@ -0,0 +1,108 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.Chat;
++import dev.visudo.core.ActionSetting;
++import dev.visudo.core.Category;
++import dev.visudo.core.ChoiceSetting;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.KitPlan;
++import dev.visudo.core.Module;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.List;
++import net.fabricmc.loader.api.FabricLoader;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.item.ItemStack;
++
++/** Inventar tartibini (hotbar, sumka, ikkinchi qo'l) nomlangan to'plam qilib saqlaydi va tugma bilan qayta teradi. */
++public final class KitSaverModule extends Module {
++    private static final int OFFHAND = 45;
++    private final ChoiceSetting which = add(new ChoiceSetting("to'plam", "Qaysi to'plam bilan ishlaydi.", "1", "1", "2", "3", "4", "5"));
++    private List<String> target = List.of();
++    private int wait, moves, tries;
++
++    public KitSaverModule() {
++        super("kit-saver", "Inventar tartibini saqlaydi va bir tugma bilan qayta teradi.", Category.COMBAT);
++        add(new ActionSetting("saqlash", "Hozirgi tartibni tanlangan to'plamga yozadi.", this::save));
++        add(new ActionSetting("terish", "Inventarni tanlangan to'plamdagidek teradi.", this::load));
++    }
++
++    public int moves() {
++        return moves;
++    }
++
++    /** Terish tugadimi. */
++    public boolean idle() {
++        return target.isEmpty();
++    }
++
++    private Path file() {
++        return FabricLoader.getInstance().getConfigDir().resolve("visudo").resolve("kit-" + which.get() + ".txt");
++    }
++
++    /** Menyu kataklari 9-44 va 45: buyumning nomi (dori va sehrlar bilan farqlanadi). */
++    private static List<String> now(LocalPlayer p) {
++        List<String> out = new ArrayList<>();
++        for (int s = Inv.BAG_FIRST; s <= OFFHAND; s++) out.add(key(Inv.stack(p, s)));
++        return out;
++    }
++
++    private static String key(ItemStack s) {
++        if (s.isEmpty()) return "";
++        var potion = s.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
++        String more = potion == null ? "" : potion.potion().flatMap(h -> h.unwrapKey().map(k -> "/" + k.toString())).orElse("");
++        return Inv.path(s) + more.replaceAll("\\s", "");
++    }
++
++    private void save() {
++        LocalPlayer p = Minecraft.getInstance().player;
++        if (p == null) throw new IllegalStateException("Avval dunyoga kiring");
++        try {
++            Files.createDirectories(file().getParent());
++            Files.write(file(), now(p));
++            Chat.info(which.get() + "-to'plam saqlandi");
++        } catch (IOException e) {
++            throw new IllegalStateException("To'plam yozilmadi: " + e.getMessage(), e);
++        }
++    }
++
++    private void load() {
++        if (Minecraft.getInstance().player == null) throw new IllegalStateException("Avval dunyoga kiring");
++        if (!Files.exists(file())) throw new IllegalStateException(which.get() + "-to'plam hali saqlanmagan");
++        try {
++            List<String> lines = Files.readAllLines(file());
++            while (lines.size() < OFFHAND - Inv.BAG_FIRST + 1) lines.add("");
++            target = lines;
++            tries = moves = 0;
++            if (!isEnabled()) dev.visudo.core.Modules.setEnabled(this, true);
++        } catch (IOException e) {
++            throw new IllegalStateException("To'plam o'qilmadi: " + e.getMessage(), e);
++        }
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (target.isEmpty() || wait-- > 0 || p == null || !Inv.ready(mc) || !Turns.take(this, Turns.WORK, 4, Part.BAG)) return;
++        int[] move = KitPlan.next(target, now(p));
++        if (move == null || ++tries > 90) {
++            Chat.info(move == null ? which.get() + "-to'plam terildi" : "To'plam to'liq terilmadi: buyumlar yetishmaydi");
++            target = List.of();
++            Turns.drop(this, Part.BAG);
++            return;
++        }
++        Inv.exchange(mc, move[0] + Inv.BAG_FIRST, move[1] + Inv.BAG_FIRST);
++        moves++;
++        wait = 1;
++    }
++
++    @Override
++    protected void onDisable() {
++        target = List.of();
++        Turns.drop(this, Part.BAG);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/LungeFlyModule.java b/src/client/java/dev/visudo/client/modules/LungeFlyModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bafcf25d260640df2a9436e58faa423a2230f20
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/LungeFlyModule.java
+@@ -0,0 +1,156 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.BoolSetting;
++import dev.visudo.core.ChoiceSetting;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.LungePlan;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Nayza burtishi (Lunge sehri) va shamol sharigi bilan uchish. Sharik havoda ushlab turadi, nayza har tiklanganda oldinga otadi.
++ * Sharik bitta tick ichida otiladi va qo'l darhol nayzaga qaytadi: shunda nayzaning tiklanishi noldan boshlanmaydi.
++ * Nishonga yetganda yo'lni {@code mace-pvp} davom ettiradi (u yoqilgan bo'lsa).
++ */
++public final class LungeFlyModule extends FoeModule {
++    public static final String AHEAD = "qaragan tomonga", CHASE = "raqibni quvadi", ESCAPE = "xavfda qochadi";
++    private final ChoiceSetting mode = add(new ChoiceSetting("mode", "Qayerga uchadi.", AHEAD, AHEAD, CHASE, ESCAPE));
++    private final BoolSetting wind = add(new BoolSetting("shamol-sharig'i", "Hotbardagi shamol sharigi bilan havoda ushlab turadi.", true));
++    private final BoolSetting hungry = add(new BoolSetting("och-qolmasin", "Ochlik 8 dan pasaysa to'xtaydi (har burtish ochlik yeydi).", true));
++    private final dev.visudo.core.IntSetting low = add(new dev.visudo.core.IntSetting("jon", "Qochish rejimi: jon shundan kam bo'lsa raqibdan uzoqlashadi.", 8, 1, 19));
++    private final Place.Hand hand = new Place.Hand(Turns.COMBO);
++    private int jabs, winds, airborne, rest;
++    private double gone;
++    private Vec3 last;
++
++    public LungeFlyModule() {
++        super("lunge-fly", "Nayza burtishi va shamol sharigi bilan tez uchadi: oldinga, raqib ortidan yoki undan qochib.", 32, 64);
++        showIf(() -> !mode.get().equals(AHEAD), players, hostile, passive, range);
++        showIf(() -> mode.get().equals(ESCAPE), low);
++    }
++
++    public int jabs() {
++        return jabs;
++    }
++
++    public int winds() {
++        return winds;
++    }
++
++    /** Yoqilgandan beri gorizontal yo'l (blok). */
++    public double gone() {
++        return gone;
++    }
++
++    @Override
++    protected void onEnable() {
++        if (!Spears.EXIST) throw new IllegalStateException("Bu Minecraft versiyasida nayza yo'q: 1.21.11 yoki yangirog'ida ishlaydi");
++        jabs = winds = airborne = rest = 0;
++        gone = 0;
++        last = null;
++    }
++
++    @Override
++    protected void onDisable() {
++        Minecraft mc = Minecraft.getInstance();
++        stopWalking(mc);
++        hand.restore(mc.player);
++    }
++
++    /** Lunge darajasi eng yuqori, teng bo'lsa eng tez tiklanadigan nayza. */
++    private static int spear(LocalPlayer p) {
++        int best = -1;
++        double top = 0;
++        for (int i = 0; i < 9; i++) {
++            ItemStack s = p.getInventory().getItem(i);
++            int level = Spears.lunge(p.level(), s);
++            if (level == 0) continue;
++            double v = level * 100 - Spears.recover(s);
++            if (best < 0 || v > top) {
++                top = v;
++                best = i;
++            }
++        }
++        return best;
++    }
++
++    private void idle(Minecraft mc) {
++        stopWalking(mc);
++        if (Turns.away(hand)) hand.restore(mc.player);
++        last = null;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (rest > 0) rest--;
++        if (!ready(mc) || Fight.isBusy() || p.isPassenger() || p.isFallFlying() || p.isInWater() || p.getAbilities().flying
++            || hungry.get() && p.getFoodData().getFoodLevel() < 8 && !p.getAbilities().mayfly) {
++            idle(mc);
++            return;
++        }
++        int spear = spear(p);
++        double dx, dz;
++        LivingEntity foe = null;
++        if (mode.get().equals(AHEAD)) {
++            double y = Math.toRadians(p.getYRot());
++            dx = -Math.sin(y);
++            dz = Math.cos(y);
++        } else {
++            foe = target(mc, false);
++            boolean flee = mode.get().equals(ESCAPE);
++            if (foe == null || flee && p.getHealth() > low.get()) {
++                idle(mc);
++                return;
++            }
++            Vec3 to = foe.position().add(speed(foe).scale(8)).subtract(p.position());
++            dx = flee ? -to.x : to.x;
++            dz = flee ? -to.z : to.z;
++            if (!flee && Math.hypot(dx, dz) < 5) { // yetdi: qolganini urish modullari qiladi
++                idle(mc);
++                return;
++            }
++        }
++        if (spear < 0 || !Turns.take(hand, Turns.COMBO, 2, Part.HAND, Part.LOOK, Part.MOVE)) {
++            if (spear < 0) idle(mc);
++            return;
++        }
++        if (last != null) gone += Math.hypot(p.getX() - last.x, p.getZ() - last.z);
++        last = p.position();
++        double n = Math.max(1e-6, Math.hypot(dx, dz));
++        dx /= n;
++        dz /= n;
++        if (!hand.select(p, spear)) return;
++        if (foe != null) turn(p, Fight.yaw(dx, dz), 0, 60); // gorizontal qarab burtilgani eng uzoqqa olib boradi
++        else p.setXRot(p.getXRot() * 0.5f);
++        walk(mc, dx, dz, true);
++        airborne = p.onGround() ? 0 : airborne + 1;
++        int ball = wind.get() ? slot(p, s -> s.is(Items.WIND_CHARGE)) : -1;
++        boolean loaded = ball >= 0 && !p.getCooldowns().isOnCooldown(p.getInventory().getItem(ball));
++        boolean clear = p.level().noCollision(p, p.getBoundingBox().expandTowards(dx * 3, 1.5, dz * 3).deflate(0.05)) || !p.onGround();
++        switch (LungePlan.decide(new LungePlan.Input(p.onGround(), p.getDeltaMovement().y, height(p, 8), Spears.ready(p), loaded && airborne >= 1, clear, true))) {
++            case JUMP -> {
++                if (rest == 0) {
++                    p.jumpFromGround();
++                    rest = 2;
++                }
++            }
++            case WIND -> {
++                float yaw = p.getYRot();
++                // sal orqaga qaratib otilsa, portlash tepaga va oldinga itaradi
++                if (Turns.quick(hand, Turns.COMBO, mc, ball, () -> useAt(mc, yaw + 180, 80, InteractionHand.MAIN_HAND))) winds++;
++            }
++            case JAB -> {
++                if (Spears.jab(mc)) jabs++;
++            }
++            default -> {
++            }
++        }
++    }
++}
