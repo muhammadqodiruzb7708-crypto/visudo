@@ -1,0 +1,20 @@
+diff --git a/versions/1.21.10.py b/versions/1.21.10.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ec40c47281a03af323d89cc3375fe2f63cd05ef
+--- /dev/null
++++ b/versions/1.21.10.py
+@@ -0,0 +1,14 @@
++"""1.21.10 va undan oldingilar: Identifier hali ResourceLocation deb ataladi, ruxsatlar raqam bilan, nayza yo'q."""
++everywhere((r'(?<![\w$])Identifier\b', 'ResourceLocation'), (r'net/minecraft/resources/Identifier\b', 'net/minecraft/resources/ResourceLocation'), (r'\.identifier\(\)', '.location()'),
++           (r'projectile\.throwableitemprojectile\.', 'projectile.'), (r'boss\.enderdragon\.EnderDragonPart', 'boss.EnderDragonPart'))
++patch('src/main/resources/fabric.mod.json', ('"minecraft": "~1.21.11"', '"minecraft": "' + version + '"'))
++back('ArmyNet.java', ('import net.minecraft.server.permissions.Permissions;\n', ''), ('p.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)', 'p.hasPermissions(2)'))
++back('Arsenal.java', ('case SPEAR -> s.is(ItemTags.SPEARS);', 'case SPEAR -> false; // bu versiyada nayza yo\'q'))
++overlay('1.21.10')
++everywhere((r'animal\.equine\.AbstractHorse', 'animal.horse.AbstractHorse'), (r'animal\.golem\.AbstractGolem', 'animal.AbstractGolem'), (r'npc\.villager\.AbstractVillager', 'npc.AbstractVillager'), (r'vehicle\.boat\.', 'vehicle.'),
++           (r'client\.model\.player\.PlayerModel', 'client.model.PlayerModel'), (r'net\.minecraft\.util\.Util\b', 'net.minecraft.Util'), (r'\bg\.renderOutline\(', 'dev.visudo.client.Old.outline(g, '))
++back('NetBot.java', ('EventLoopGroupHolder.remote(false)', 'false'), ('import net.minecraft.server.network.EventLoopGroupHolder;\n', ''))
++back('CameraMixin.java', ('Level level, Entity entity', 'BlockGetter level, Entity entity'), ('import net.minecraft.world.level.Level;', 'import net.minecraft.world.level.BlockGetter;'))
++back('CorpsGameTest.java', ('level().getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS)', 'level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)'))
++everywhere(*[(r'gamerule ' + a + r'\b', 'gamerule ' + b) for a, b in (('advance_time', 'doDaylightCycle'), ('natural_health_regeneration', 'naturalRegeneration'), ('random_tick_speed', 'randomTickSpeed'), ('send_command_feedback', 'sendCommandFeedback'),
++    ('show_advancement_messages', 'announceAdvancements'), ('spawn_mobs', 'doMobSpawning'), ('spawn_monsters', 'doMobSpawning'))])
