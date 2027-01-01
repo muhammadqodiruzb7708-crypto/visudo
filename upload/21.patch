@@ -1,0 +1,1286 @@
+diff --git a/src/main/java/dev/visudo/client/army/Relics.java b/src/main/java/dev/visudo/client/army/Relics.java
+index eb427432d2c444d8a372e7f5bced532b581db528..152bd7857af880671053454638354edd333c5f82 100644
+--- a/src/main/java/dev/visudo/client/army/Relics.java
++++ b/src/main/java/dev/visudo/client/army/Relics.java
+@@ -20,7 +20,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
+ import net.minecraft.nbt.CompoundTag;
+ import net.minecraft.nbt.ListTag;
+ import net.minecraft.resources.Identifier;
+-import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.WorldGenLevel;
+@@ -50,7 +49,7 @@ final class Relics {
+     /** Bloklar guruhlari: yog'och turi yoki toshning mo'rligi farqlanmaydi. {@code WEAK} dan yuqorisi tabiatda ham uchraydi. */
+     static final byte NONE = 0, PLANKS = 1, LOG = 2, WOOD_STAIRS = 3, WOOD_SLAB = 4, WOOD_FENCE = 5, TRAPDOOR = 6, WOOD_DOOR = 7, CHEST = 8, BRICK = 10,
+         OBSIDIAN = 14, GOLD = 15, BARS = 17, CUT_SAND = 20, SAND_STAIRS = 21, SAND_SLAB = 22, ORANGE = 24, BLUE = 25, SNOW = 30, COBBLE = 33, COBBLE_STAIRS = 34, NETHER_BRICK = 40, NETHER_FENCE = 41, NETHER_STAIRS = 42,
+-        BELL = 50, WEAK = 100, RACK = 101, SANDSTONE = 102, POLISHED = 103, ANY = 104;
++        BELL = 50, TUFF = 60, COPPER = 61, MUD = 62, WEAK = 100, RACK = 101, SANDSTONE = 102, POLISHED = 103, ANY = 104;
+     private static final byte[] CAT = new byte[BuiltInRegistries.BLOCK.size() + 64];
+ 
+     static {
+@@ -73,7 +72,10 @@ final class Relics {
+             if (p.endsWith("_door")) return WOOD_DOOR;
+             return NONE;
+         }
++        if (p.startsWith("waxed_")) return COPPER; // o'yinchi ham qo'yishi mumkin, lekin shaklga tushmaydi
+         return switch (p) {
++            case "tuff_bricks", "chiseled_tuff_bricks", "polished_tuff", "chiseled_tuff", "tuff_brick_stairs", "tuff_brick_slab", "tuff_brick_wall", "polished_tuff_stairs", "polished_tuff_slab", "polished_tuff_wall" -> TUFF;
++            case "mud_bricks", "packed_mud", "mud_brick_stairs", "mud_brick_slab", "mud_brick_wall" -> MUD;
+             case "chest", "trapped_chest" -> CHEST;
+             case "stone_bricks", "mossy_stone_bricks", "cracked_stone_bricks", "chiseled_stone_bricks", "polished_blackstone_bricks", "cracked_polished_blackstone_bricks", "chiseled_polished_blackstone" -> BRICK;
+             // eskirgan devorda g'isht o'rnida zina yoki plita qolgan bo'ladi: hammasi bitta guruh
+@@ -135,8 +137,8 @@ final class Relics {
+     private final List<Shape> world = new ArrayList<>(), nether = new ArrayList<>();
+ 
+     /** Shakllar o'yin fayllaridan bir marta o'qiladi; server oqimida chaqiriladi. */
+-    Relics(ServerLevel lv) {
+-        var files = lv.getServer().getStructureManager();
++    Relics(WorldRules lv) {
++        var files = lv.files();
+         for (Rotation r : Rotation.values()) {
+             int[] turn = {SeedCracker.INT, 4, r.ordinal(), r.ordinal()};
+             for (String n : WRECK_OCEAN) {
+@@ -179,6 +181,12 @@ final class Relics {
+                 List<int[]> ways = List.of(join(turn, SeedCracker.INT, c[0], c[1], c[2]), join(turn, SeedCracker.INT, c[0], c[3], c[4])); // odatiy yoki zombi qishloq
+                 add(world, Kind.VILLAGE, files.get(Identifier.withDefaultNamespace("village/" + n)).orElse(null), n.substring(n.lastIndexOf('/') + 1), r, Mirror.NONE, BlockPos.ZERO, ways);
+             }
++            for (int i = 1; i <= 2; i++) {
++                add(world, Kind.TRIAL_CHAMBERS, files.get(Identifier.withDefaultNamespace("trial_chambers/corridor/end_" + i)).orElse(null), "end_" + i, r, Mirror.NONE, BlockPos.ZERO, List.of(join(turn, SeedCracker.INT, 2, i - 1, i - 1)));
++            }
++            for (int i = 1; i <= 5; i++) {
++                add(world, Kind.TRAIL_RUINS, files.get(Identifier.withDefaultNamespace("trail_ruins/tower/tower_" + i)).orElse(null), "tower_" + i, r, Mirror.NONE, BlockPos.ZERO, List.of(join(turn, SeedCracker.INT, 5, i - 1, i - 1)));
++            }
+         }
+         pieces(lv);
+     }
+@@ -242,7 +250,7 @@ final class Relics {
+     // ---- kod bilan quriladigan inshootlar ----
+ 
+     /** Piramida, ibodatxona, jodugar uyi va qal'a boshi faylda emas, kodda: ular xayoliy bo'sh maydonga bir marta qurib ko'riladi. */
+-    private void pieces(ServerLevel lv) {
++    private void pieces(WorldRules lv) {
+         Direction[] around = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+         for (int d = 0; d < 4; d++) {
+             int[] turn = {SeedCracker.INT, 4, d, d};
+@@ -257,7 +265,8 @@ final class Relics {
+         StructurePiece make(RandomSource r);
+     }
+ 
+-    private static void piece(ServerLevel lv, Kind kind, String name, Direction way, Maker maker, List<Shape> to, int[] roll) {
++    private static void piece(WorldRules rules, Kind kind, String name, Direction way, Maker maker, List<Shape> to, int[] roll) {
++        var lv = rules.height();
+         StructurePiece p = null;
+         for (long s = 0; s < 400 && p == null; s++) {
+             StructurePiece q = maker.make(RandomSource.create(s * 0x9E3779B97F4A7C15L)); // yonma-yon sidlarning birinchi soni bir xil bo'ladi
+@@ -266,7 +275,7 @@ final class Relics {
+         if (p == null) return;
+         BoundingBox box = p.getBoundingBox();
+         Map<BlockPos, BlockState> stage = new HashMap<>();
+-        ProtoChunk chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.EMPTY, lv, PalettedContainerFactory.create(lv.registryAccess()), null);
++        ProtoChunk chunk = new ProtoChunk(new ChunkPos(0, 0), UpgradeData.EMPTY, lv, PalettedContainerFactory.create(rules.registries()), null);
+         InvocationHandler h = (self, m, args) -> switch (m.getName()) {
+             case "setBlock" -> {
+                 stage.put(((BlockPos) args[0]).immutable(), (BlockState) args[1]);
+@@ -362,6 +371,84 @@ final class Relics {
+         return new Match(new Clue(best.shape.kind, best.cx, best.cz, ways.toArray(new int[0][])), best.shape.name, best.hits, best.misses);
+     }
+ 
++    /** Shaklning shuncha qismi joyida bo'lishi kerak: eskiradigan yoki yer bosadigan inshootlarda kamroq. */
++    private static double share(Kind k) {
++        return switch (k) {
++            case OCEAN_RUIN -> 0.45;
++            case VILLAGE, RUINED_PORTAL, NETHER_PORTAL, TRAIL_RUINS -> 0.55;
++            case SHIPWRECK, SWAMP_HUT, IGLOO, FORTRESS, TRIAL_CHAMBERS -> 0.7;
++            default -> 0.8;
++        };
++    }
++
++    private static boolean rings(Shape s, Long2ByteOpenHashMap seen, int bx, int by, int bz) {
++        long[] bells = s.byCat.get(BELL);
++        if (bells == null) return false;
++        for (long k : bells) if (seen.get(BlockPos.asLong(BlockPos.getX(k) + bx, BlockPos.getY(k) + by, BlockPos.getZ(k) + bz)) == BELL) return true;
++        return false;
++    }
++
++    /**
++     * Chunklari to'liq ma'lum joy uchun: shaklning yo'q bloklari ham hisobga olinadi, shuning uchun g'orxona yoki uyga o'xshashi
++     * adashtirmaydi. {@code seen} - bir-biriga yaqin turgan hamma "g'alati" blok.
++     */
++    Match exact(Long2ByteOpenHashMap seen, boolean hell) {
++        List<long[]> anchors = anchors(seen);
++        record Found(Shape shape, int cx, int cz, int by, int hits, int misses, double score) {
++        }
++        List<Found> found = new ArrayList<>();
++        for (Shape s : hell ? nether : world) {
++            Set<Long> tried = new HashSet<>();
++            int strong = 0;
++            for (byte b : s.cells.values()) if (b < WEAK) strong++;
++            for (long[] a : anchors) {
++                long[] same = s.byCat.get((byte) a[1]);
++                if (same == null) continue;
++                int ax = BlockPos.getX(a[0]), ay = BlockPos.getY(a[0]), az = BlockPos.getZ(a[0]);
++                for (long c : same) {
++                    int bx = ax - BlockPos.getX(c), by = ay - BlockPos.getY(c), bz = az - BlockPos.getZ(c);
++                    if ((bx & 15) != 0 || (bz & 15) != 0 || !s.kind.allows(bx >> 4, bz >> 4) || !tried.add(BlockPos.asLong(bx, by, bz))) continue;
++                    if (s.kind == Kind.TRIAL_CHAMBERS && (by < -41 || by > -21)) continue;
++                    int hits = 0, misses = 0, left = strong;
++                    for (Long2ByteMap.Entry e : s.cells.long2ByteEntrySet()) {
++                        byte want = e.getByteValue();
++                        if (want >= WEAK) continue;
++                        long k = e.getLongKey();
++                        byte got = seen.get(BlockPos.asLong(BlockPos.getX(k) + bx, BlockPos.getY(k) + by, BlockPos.getZ(k) + bz));
++                        if (got == want) hits++;
++                        else if (got != NONE) misses++;
++                        left--;
++                        if (hits + left < strong * share(s.kind)) break;
++                    }
++                    if (hits < strong * share(s.kind) || misses * 4 > hits) continue;
++                    // xonalar bir-biriga ulangan inshootda begona blok ko'p bo'lishi tabiiy; qishloq markazida esa doim qo'ng'iroq bor
++                    boolean joined = s.kind == Kind.TRIAL_CHAMBERS || s.kind == Kind.TRAIL_RUINS || s.kind == Kind.VILLAGE;
++                    if (s.kind == Kind.VILLAGE && !rings(s, seen, bx, by, bz)) continue;
++                    if (!joined) for (long p : seen.keySet()) { // shaklda bo'sh turishi kerak bo'lgan joydagi begona bloklar
++                        int x = BlockPos.getX(p) - bx, y = BlockPos.getY(p) - by, z = BlockPos.getZ(p) - bz;
++                        if (x >= s.box[0] && y >= s.box[1] && z >= s.box[2] && x <= s.box[3] && y <= s.box[4] && z <= s.box[5] && s.cells.get(BlockPos.asLong(x, y, z)) == NONE) misses++;
++                    }
++                    if (misses * 3 > hits) continue;
++                    found.add(new Found(s, bx >> 4, bz >> 4, by, hits, misses, hits - 2.0 * misses - 0.5 * (strong - hits - misses)));
++                }
++            }
++        }
++        if (found.isEmpty()) return null;
++        found.sort((a, b) -> Double.compare(b.score, a.score));
++        Found best = found.getFirst();
++        List<int[]> ways = new ArrayList<>();
++        for (Found f : found) {
++            if (f.score < best.score * 0.93) break;
++            if (f.shape.kind != best.shape.kind || f.cx != best.cx || f.cz != best.cz) return null;
++            for (int[] w : f.shape.ways) {
++                // sinov xonalarining chuqurligi ham qur'adan: 21 xil balandlikdan biri
++                int[] way = f.shape.kind == Kind.TRIAL_CHAMBERS ? join(new int[] {SeedCracker.INT, 21, f.by + 41, f.by + 41}, w) : w;
++                if (ways.stream().noneMatch(o -> Arrays.equals(o, way))) ways.add(way);
++            }
++        }
++        return new Match(new Clue(best.shape.kind, best.cx, best.cz, ways.toArray(new int[0][])), best.shape.name, best.hits, best.misses);
++    }
++
+     /** Tekshiruvchi uchun: eng ko'p blok mos kelgan shakllar (chunk burchagi shart qilinmaydi). */
+     String explain(Long2ByteOpenHashMap seen, boolean hell) {
+         List<Map.Entry<String, Integer>> all = new ArrayList<>();
+diff --git a/src/main/java/dev/visudo/client/army/Rescue.java b/src/main/java/dev/visudo/client/army/Rescue.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..10394ca5c1a85956072b806bdb18b9760bf1e29d
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/Rescue.java
+@@ -0,0 +1,82 @@
++package dev.visudo.client.army;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** End da orol chetidan uchib ketgan bot ender pearl bilan qaytadi: qaysi burchakda otsa orolga tushishini oldindan hisoblaydi. */
++final class Rescue {
++    private Rescue() {
++    }
++
++    /** True - pearl otildi yoki u uchib boryapti. */
++    static boolean tick(Bot m, ServerLevel lv, long now) {
++        if (now < m.savedUntil) return true;
++        if (m.onGround() || m.getDeltaMovement().y > -0.35 || m.fallDistance < 3 || below(m, lv)) return false;
++        if (m.slotOf(Items.ENDER_PEARL) < 0) return false;
++        float[] a = aim(m, lv);
++        if (a == null) return false;
++        int i = m.slotOf(Items.ENDER_PEARL);
++        ItemStack it = m.getInventory().getItem(i);
++        m.stopUsingItem();
++        m.getInventory().setSelectedSlot(i);
++        m.setYRot(a[0]);
++        m.setXRot(a[1]);
++        ThrownEnderpearl p = new ThrownEnderpearl(lv, m, it.copyWithCount(1));
++        p.shootFromRotation(m, a[1], a[0], 0, 1.5f, 0);
++        lv.addFreshEntity(p);
++        it.shrink(1);
++        m.swing(InteractionHand.MAIN_HAND);
++        m.savedUntil = now + 50;
++        return true;
++    }
++
++    /** Ostida yer bormi: tushayotgan yo'li bo'ylab. */
++    private static boolean below(Bot m, ServerLevel lv) {
++        Vec3 v = m.getDeltaMovement();
++        for (int k = 0; k <= 12; k += 4) {
++            BlockPos p = BlockPos.containing(m.getX() + v.x * k, m.getY(), m.getZ() + v.z * k);
++            for (int y = p.getY(); y > lv.getMinY(); y--) if (!Delver.open(lv, new BlockPos(p.getX(), y, p.getZ()))) return true;
++        }
++        return false;
++    }
++
++    /** Orolga eng ishonchli tushadigan burchak: {yaw, pitch} yoki null. */
++    private static float[] aim(Bot m, ServerLevel lv) {
++        double to = Math.toDegrees(Math.atan2(-m.getZ(), -m.getX())) - 90;
++        float[] best = null;
++        double score = -1;
++        for (int dy = -20; dy <= 20; dy += 10) for (int pitch = -80; pitch <= 40; pitch += 5) {
++            float yaw = (float) (to + dy);
++            Vec3 at = fly(m, lv, yaw, pitch);
++            if (at == null) continue;
++            double q = 200 - Math.hypot(at.x, at.z) - Math.abs(dy) * 0.2; // markazga yaqini ishonchli
++            if (q > score) {
++                score = q;
++                best = new float[] {yaw, pitch};
++            }
++        }
++        return best;
++    }
++
++    private static Vec3 fly(Bot m, ServerLevel lv, float yaw, float pitch) {
++        double ry = Math.toRadians(yaw), rp = Math.toRadians(pitch);
++        Vec3 v = new Vec3(-Math.sin(ry) * Math.cos(rp), -Math.sin(rp), Math.cos(ry) * Math.cos(rp)).scale(1.5).add(m.getKnownMovement().x, m.onGround() ? 0 : m.getKnownMovement().y, m.getKnownMovement().z);
++        Vec3 p = m.getEyePosition().subtract(0, 0.1, 0);
++        for (int t = 0; t < 160 && p.y > lv.getMinY(); t++) {
++            v = v.add(0, -0.03, 0).scale(0.99);
++            Vec3 q = p.add(v);
++            BlockHitResult h = lv.clip(new ClipContext(p, q, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, m));
++            if (h.getType() != HitResult.Type.MISS) return h.getDirection() == net.minecraft.core.Direction.UP && !lv.getBlockState(h.getBlockPos()).is(net.minecraft.world.level.block.Blocks.END_PORTAL) ? h.getLocation() : null;
++            p = q;
++        }
++        return null;
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/Runner.java b/src/main/java/dev/visudo/client/army/Runner.java
+index bd5f58f81a03deb329133e1db9461f24d4eb43b1..c5c94db05e16b43282c4cb42fb8135274390eb30 100644
+--- a/src/main/java/dev/visudo/client/army/Runner.java
++++ b/src/main/java/dev/visudo/client/army/Runner.java
+@@ -71,6 +71,10 @@ final class Runner {
+         /** Stronghold suv ostida bo'lsa: kovlab tushishni boshlaydigan quruq joy. */
+         BlockPos shore;
+         boolean landed;
++        /** Karavot bilan jang (qarang: Bomb): yotqizilgan karavot boshi, bot turadigan katak va karavot tomoni. */
++        BlockPos bed, nest, cot;
++        Direction aim;
++        long laidAt, boomAt = -1000, nestAt;
+         long hallAt, sinkAt, refugeAt;
+         /** Ajdaho bulutidan chiqib boradigan joy. */
+         BlockPos refuge;
+@@ -232,8 +236,13 @@ final class Runner {
+         }
+         String spare = null;
+         if (u.trip == null) {
++            spare = Bomb.craftable(m);
++            if (spare != null && u.postponed.getOrDefault(spare, 0L) > now) spare = null;
++            // kamon va o'q: atayin izlanmaydi, materiali yo'lda yig'ilgan bo'lsa yasaladi
++            if (spare == null && count(m, Items.BOW) == 0 && count(m, Items.STRING) >= 3 && u.postponed.getOrDefault("bow", 0L) <= now) spare = "bow";
++            if (spare == null && count(m, Items.BOW) > 0 && count(m, Items.ARROW) < 32 && count(m, Items.FEATHER) > 0 && count(m, Items.FLINT) > 0 && u.postponed.getOrDefault("arrow*33", 0L) <= now) spare = "arrow*" + (count(m, Items.ARROW) + 4);
+             int iron = count(m, Items.RAW_IRON) + count(m, Items.IRON_INGOT);
+-            for (var e : SPARE_IRON.entrySet()) if (iron >= e.getValue() && !Skills.owns(m, e.getKey()) && u.postponed.getOrDefault(e.getKey(), 0L) <= now) spare = e.getKey();
++            if (spare == null) for (var e : SPARE_IRON.entrySet()) if (iron >= e.getValue() && !Skills.owns(m, e.getKey()) && u.postponed.getOrDefault(e.getKey(), 0L) <= now) spare = e.getKey();
+         } else {
+             spare = u.tripFor;
+         }
+@@ -259,6 +268,7 @@ final class Runner {
+             s.stocked = true;
+             s.foodUntil = 0;
+         }
++        if (Bomb.collect(u, m, lv, s, now)) return;
+         if (Care.hunt(u, m, lv, now, 48)) return;
+         Care.roam(u, m, lv, u.care, now);
+         u.label = s.stage;
+diff --git a/src/main/java/dev/visudo/client/army/SeedBook.java b/src/main/java/dev/visudo/client/army/SeedBook.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1af1e250b776b8f401336350c7538b747158832
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/SeedBook.java
+@@ -0,0 +1,622 @@
++package dev.visudo.client.army;
++
++import com.google.gson.Gson;
++import com.google.gson.GsonBuilder;
++import com.google.gson.JsonArray;
++import com.google.gson.JsonElement;
++import com.google.gson.JsonObject;
++import com.google.gson.JsonParser;
++import dev.visudo.core.SeedCracker;
++import dev.visudo.core.SeedCracker.Clue;
++import dev.visudo.core.SeedCracker.Kind;
++import it.unimi.dsi.fastutil.longs.Long2ByteMap;
++import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
++import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
++import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.StandardCopyOption;
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.ConcurrentLinkedQueue;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.function.Consumer;
++import java.util.function.Supplier;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.chunk.LevelChunkSection;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++
++/**
++ * O'yinchining sayohat daftari: yo'lida uchragan inshootlar (kema, portal, piramida, qishloq...) koordinatasi bilan bitta faylga
++ * yoziladi, sid shulardan hisoblanadi. Istalgan serverda ishlaydi: faqat server o'yinchiga o'zi yuborgan chunklar o'qiladi.
++ * Aniq bo'lmaguncha sid aytilmaydi.
++ */
++public final class SeedBook {
++    /** Topilgan inshoot. {@code doubtful} - boshqalariga mos kelmadi. */
++    public record Find(String title, String look, int x, int z, boolean nether, String by, boolean doubtful) {
++    }
++
++    /** Sid bo'yicha hisoblangan joy. */
++    public record Place(String kind, String title, int x, int z, boolean nether) {
++    }
++
++    private record Entry(Clue clue, String look, String by, boolean[] wrong) {
++        boolean nether() {
++            return clue.kind() == Kind.FORTRESS || clue.kind() == Kind.NETHER_PORTAL;
++        }
++
++        int x() {
++            return clue.x() * 16 + 8;
++        }
++
++        int z() {
++            return clue.z() * 16 + 8;
++        }
++    }
++
++    /** Navbatdagi chunk: qo'shnilari ham kelgach (yoki kutib bo'lgach) tekshiriladi. */
++    private record Todo(boolean nether, int cx, int cz, String by, long since) {
++    }
++
++    private static final Logger LOG = LoggerFactory.getLogger("visudo/sid");
++    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
++    private static final int CROWD = 9000, KEEP = 6000;
++    /** Server yuborgan qisqartma bilan tekshirilganda shuncha bit kam ma'lumot yetadi. */
++    private static final double SPARE = 7;
++    private final Path file, scratch;
++    private final Consumer<String> say;
++    private final List<Entry> entries = new ArrayList<>();
++    private final List<SeedMap.Sighting> biomes = new ArrayList<>();
++    private final Map<Boolean, Long2ObjectOpenHashMap<Long2ByteOpenHashMap>> strong = new HashMap<>();
++    private final Map<Boolean, LongOpenHashSet> known = new HashMap<>();
++    private final ArrayDeque<Todo> todo = new ArrayDeque<>();
++    private final LongOpenHashSet tried = new LongOpenHashSet();
++    private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
++    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
++        Thread t = new Thread(r, "visudo-sid");
++        t.setDaemon(true);
++        t.setPriority(Thread.MIN_PRIORITY);
++        return t;
++    });
++    private volatile boolean closed;
++    private volatile Relics shapes;
++    private volatile SeedMap map;
++    private Long low, full, hash;
++    private boolean noHash, solving, moving, dirty;
++    private volatile double progress = -1;
++    private int solvedWith, biomesTried, chunks;
++    private long clock, savedAt;
++    private double centreX = 1e9, centreZ;
++    private List<SeedMap.Spot> spots = List.of();
++    private String status = "Inshoot izlanmoqda";
++
++    /** {@code scratch} - vaqtinchalik papka; {@code say} - o'yinchiga xabar. */
++    public SeedBook(Path file, Path scratch, Consumer<String> say) {
++        this.file = file;
++        this.scratch = scratch;
++        this.say = say;
++        load();
++    }
++
++    // ---- o'qish uchun ----
++
++    public String seed() {
++        return full == null ? null : full.toString();
++    }
++
++    public String status() {
++        return solving && progress >= 0 ? status + " " + (int) (progress * 100) + "%" : status;
++    }
++
++    public int chunks() {
++        return chunks;
++    }
++
++    boolean knows(int cx, int cz) {
++        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (!known.getOrDefault(false, new LongOpenHashSet()).contains(ChunkPos.asLong(cx + dx, cz + dz))) return false;
++        return true;
++    }
++
++    public int percent() {
++        if (full != null) return 100;
++        if (low != null) return 97;
++        List<Clue> c = clues();
++        double b = SeedCracker.bits(c) / enough();
++        return (int) Math.min(SeedCracker.work(c) > SeedCracker.LIMIT ? 90 : 95, b * 100);
++    }
++
++    public List<Find> finds() {
++        List<Find> out = new ArrayList<>();
++        for (Entry e : entries) out.add(new Find(e.clue.kind().title, e.look, e.x(), e.z(), e.nether(), e.by, e.wrong[0]));
++        return out;
++    }
++
++    public List<Place> places() {
++        List<Place> out = new ArrayList<>();
++        for (SeedMap.Spot s : spots) out.add(new Place(s.kind(), SeedMap.title(s.kind()), s.x(), s.z(), s.nether()));
++        return out;
++    }
++
++    /** Tekshiruvchi uchun: shu sidga mos kelmaydigan yozuvlar. */
++    List<String> wrongFor(long seed) {
++        List<String> out = new ArrayList<>();
++        for (Entry e : entries) if (!SeedCracker.fits(seed, e.clue)) out.add(e.clue.kind() + " " + e.look + " " + e.x() + "," + e.z() + " joy " + SeedCracker.fits(seed, new Clue(e.clue.kind(), e.clue.x(), e.clue.z(), null)));
++        return out;
++    }
++
++    public Path file() {
++        return file;
++    }
++
++    // ---- kuzatish ----
++
++    /** Server o'yinchiga kirishda yuborgan sid qisqartmasi. */
++    public void hash(long h) {
++        if (hash == null && !noHash) hash = h;
++    }
++
++    /** Yangi chunk keldi. {@code low} - birinchi bo'limning pastki Y i. */
++    public void chunk(boolean nether, int cx, int cz, LevelChunkSection[] secs, int bottom, String by) {
++        if (closed || full != null) return;
++        long key = ChunkPos.asLong(cx, cz);
++        if (!known.computeIfAbsent(nether, k -> new LongOpenHashSet()).add(key)) return;
++        chunks++;
++        Long2ByteOpenHashMap found = new Long2ByteOpenHashMap();
++        for (int s = 0; s < secs.length && found.size() < CROWD; s++) {
++            if (secs[s].hasOnlyAir() || !secs[s].maybeHas(SeedBook::odd)) continue;
++            int y0 = bottom + s * 16, snow = 0;
++            for (int i = 0; i < 4096; i++) {
++                byte c = Relics.cat(secs[s].getBlockState(i & 15, i >> 8, i >> 4 & 15));
++                if (c == Relics.NONE || c >= Relics.WEAK || c == Relics.SNOW && ++snow > 160) continue;
++                found.put(BlockPos.asLong((cx << 4) + (i & 15), y0 + (i >> 8), (cz << 4) + (i >> 4 & 15)), c);
++            }
++        }
++        if (!nether) shaft(cx, cz, secs, bottom, by);
++        if (found.isEmpty()) return;
++        strong.computeIfAbsent(nether, k -> new Long2ObjectOpenHashMap<>()).put(key, found);
++        if (found.size() >= 4) todo.add(new Todo(nether, cx, cz, by, clock));
++    }
++
++    private static boolean odd(net.minecraft.world.level.block.state.BlockState s) {
++        byte c = Relics.cat(s);
++        return c != Relics.NONE && c < Relics.WEAK;
++    }
++
++    /** Tashlandiq shaxtaning birinchi xonasi: 8x8 tuproq pol, burchagi doim chunkning (2, 2) katagida. */
++    private void shaft(int cx, int cz, LevelChunkSection[] secs, int bottom, String by) {
++        for (int y = bottom + 1; y < 56; y++) {
++            if (!dirt(secs, bottom, 5, y, 5) || !dirt(secs, bottom, 8, y, 8)) continue;
++            int n = 0, side = 0;
++            for (int x = 0; x < 8; x++) {
++                for (int z = 0; z < 8; z++) if (dirt(secs, bottom, 2 + x, y, 2 + z)) n++;
++                if (!at(secs, bottom, 2 + x, y, 1).is(Blocks.DIRT)) side++;
++                if (!at(secs, bottom, 1, y, 2 + x).is(Blocks.DIRT)) side++;
++            }
++            if (n < 58 || side < 13) continue;
++            add(new Entry(new Clue(Kind.MINESHAFT, cx, cz, new int[][] {{SeedCracker.DOUBLE, 4, 1}}), "tuproq polli xona", by, new boolean[1]));
++            return;
++        }
++    }
++
++    private static net.minecraft.world.level.block.state.BlockState at(LevelChunkSection[] secs, int bottom, int x, int y, int z) {
++        int s = y - bottom >> 4;
++        return s < 0 || s >= secs.length ? Blocks.AIR.defaultBlockState() : secs[s].getBlockState(x, y & 15, z);
++    }
++
++    private static boolean dirt(LevelChunkSection[] secs, int bottom, int x, int y, int z) {
++        return at(secs, bottom, x, y, z).is(Blocks.DIRT) && at(secs, bottom, x, y + 1, z).isAir();
++    }
++
++    private boolean around(Todo t) {
++        LongOpenHashSet k = known.get(t.nether);
++        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (!k.contains(ChunkPos.asLong(t.cx + dx, t.cz + dz))) return false;
++        return true;
++    }
++
++    /** Chunkdagi g'alati bloklarni bir-biriga yaqinligi bo'yicha to'playdi va har to'plamni shakllar bilan solishtiradi. */
++    private void inspect(Todo t) {
++        Long2ObjectOpenHashMap<Long2ByteOpenHashMap> all = strong.get(t.nether);
++        Long2ByteOpenHashMap mine = all.get(ChunkPos.asLong(t.cx, t.cz));
++        if (mine == null) return;
++        Map<Long, List<long[]>> cells = new HashMap<>(); // 5 blokli kataklar
++        for (int dx = -2; dx <= 2; dx++) {
++            for (int dz = -2; dz <= 2; dz++) {
++                Long2ByteOpenHashMap m = all.get(ChunkPos.asLong(t.cx + dx, t.cz + dz));
++                if (m == null) continue;
++                for (Long2ByteMap.Entry e : m.long2ByteEntrySet()) {
++                    long p = e.getLongKey();
++                    cells.computeIfAbsent(BlockPos.asLong(Math.floorDiv(BlockPos.getX(p), 5), Math.floorDiv(BlockPos.getY(p), 5), Math.floorDiv(BlockPos.getZ(p), 5)), k -> new ArrayList<>()).add(new long[] {p, e.getByteValue()});
++                }
++            }
++        }
++        LongOpenHashSet done = new LongOpenHashSet();
++        for (long p : mine.keySet().toLongArray()) {
++            long first = BlockPos.asLong(Math.floorDiv(BlockPos.getX(p), 5), Math.floorDiv(BlockPos.getY(p), 5), Math.floorDiv(BlockPos.getZ(p), 5));
++            if (!done.add(first)) continue;
++            Long2ByteOpenHashMap group = new Long2ByteOpenHashMap();
++            ArrayDeque<Long> open = new ArrayDeque<>(List.of(first));
++            long id = 0;
++            while (!open.isEmpty() && group.size() < CROWD) {
++                long c = open.poll();
++                for (long[] b : cells.get(c)) group.put(b[0], (byte) b[1]);
++                id += c * 0x9E3779B97F4A7C15L;
++                for (int x = -1; x <= 1; x++) {
++                    for (int y = -1; y <= 1; y++) {
++                        for (int z = -1; z <= 1; z++) {
++                            long n = BlockPos.asLong(BlockPos.getX(c) + x, BlockPos.getY(c) + y, BlockPos.getZ(c) + z);
++                            if (cells.containsKey(n) && done.add(n)) open.add(n);
++                        }
++                    }
++                }
++            }
++            if (group.size() < 9 || !tried.add(id ^ group.size() ^ (t.nether ? 1L << 60 : 0))) continue;
++            later(() -> {
++                Relics r = shapes();
++                return r == null ? null : r.exact(group, t.nether);
++            }, r -> {
++                if (r != null) add(new Entry(r.clue(), r.name(), t.by, new boolean[1]));
++            });
++        }
++    }
++
++    private Relics shapes() {
++        if (shapes == null) shapes = new Relics(rules());
++        return shapes;
++    }
++
++    private synchronized SeedMap map() {
++        if (map == null) map = SeedMap.of(rules());
++        return map;
++    }
++
++    private WorldRules rules() {
++        try {
++            return WorldRules.vanilla(scratch);
++        } catch (IOException e) {
++            throw new java.io.UncheckedIOException(e);
++        }
++    }
++
++    private void add(Entry n) {
++        if (full != null) return;
++        for (Entry o : entries) if (o.clue.kind() == n.clue.kind() && o.clue.x() == n.clue.x() && o.clue.z() == n.clue.z()) return;
++        if (n.clue.kind() == Kind.SHIPWRECK && entries.stream().anyMatch(o -> o.clue.kind() == Kind.VILLAGE && close(o, n))) return; // qishloq uyi kemaga o'xshab qoladi
++        if (n.clue.kind() == Kind.VILLAGE) entries.removeIf(o -> o.clue.kind() == Kind.SHIPWRECK && close(o, n));
++        // bir hududda bir turdan bitta inshoot bo'ladi: ikkinchisi - o'yinchi qurgan nusxa
++        if (n.clue.kind().room > 1 && entries.stream().anyMatch(o -> o.clue.kind() == n.clue.kind() && o.clue.regionX() == n.clue.regionX() && o.clue.regionZ() == n.clue.regionZ())) return;
++        entries.add(n);
++        dirty = true;
++        if (low != null && !SeedCracker.fits(low, n.clue)) n.wrong[0] = true;
++        say.accept(n.by + " topdi: " + n.clue.kind().title + " (" + n.x() + ", " + n.z() + ") - sidga " + percent() + "%");
++    }
++
++    private static boolean close(Entry a, Entry b) {
++        return Math.hypot(a.x() - b.x(), a.z() - b.z()) < 110;
++    }
++
++    private List<Clue> clues() {
++        List<Clue> l = new ArrayList<>();
++        for (Entry e : entries) if (!e.wrong[0]) l.add(e.clue);
++        return l;
++    }
++
++    private double enough() {
++        return SeedCracker.ENOUGH - (hash != null ? SPARE : 0);
++    }
++
++    /** O'yinchi turgan joyning biomi (F3 dagi yozuv): server qisqartmani yashirgan bo'lsa kerak bo'ladi. */
++    public void biome(int x, int y, int z, String name) {
++        if (full != null || biomes.size() >= 600 || name.isEmpty()) return;
++        for (SeedMap.Sighting s : biomes) if (Math.hypot(s.qx() * 4 - x, s.qz() * 4 - z) < (s.biome().equals(name) ? 72 : 24)) return;
++        biomes.add(new SeedMap.Sighting(x >> 2, y >> 2, z >> 2, name));
++        dirty = true;
++    }
++
++    // ---- hisoblash ----
++
++    /** Har tickda; {@code x}, {@code z} - o'yinchi joyi oddiy olam hisobida. */
++    public void tick(double x, double z) {
++        clock++;
++        for (Runnable r; (r = inbox.poll()) != null; ) r.run();
++        for (int i = 0; i < 2 && !todo.isEmpty(); i++) {
++            Todo t = todo.poll();
++            if (around(t) || clock - t.since > 200) inspect(t);
++            else todo.add(t);
++        }
++        if (dirty && clock - savedAt > 100) {
++            savedAt = clock;
++            save();
++        }
++        if (clock % 400 == 0) for (var m : strong.values()) if (m.size() > KEEP && todo.isEmpty()) m.clear();
++        if (full != null) {
++            follow(x, z);
++            return;
++        }
++        if (solving || clock % 20 != 0) return;
++        List<Clue> c = clues();
++        if (low == null) {
++            if (c.size() > solvedWith && SeedCracker.ready(c, enough())) solve(c);
++            else if (progress < 0) status = c.isEmpty() ? "Inshoot izlanmoqda" : c.size() + " inshoot, " + percent() + "%";
++        } else if (biomes.size() >= SeedMap.ENOUGH && biomes.size() >= biomesTried + 6) {
++            finish(new long[] {low});
++        } else if (progress < 0) {
++            status = "Asosiy qismi topildi, biomlar yig'ilmoqda (" + biomes.size() + "/" + SeedMap.ENOUGH + ")";
++        }
++    }
++
++    private static int threads() {
++        return Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
++    }
++
++    private void solve(List<Clue> c) {
++        solving = true;
++        solvedWith = c.size();
++        status = "Sid hisoblanmoqda";
++        progress = 0;
++        List<Entry> used = new ArrayList<>(entries);
++        used.removeIf(e -> e.wrong[0]);
++        int[] dropped = new int[1];
++        later(() -> SeedCracker.solve(c, threads(), 256, () -> closed, p -> progress = p, dropped), lows -> {
++            solving = false;
++            progress = -1;
++            if (lows == null || lows.length == 0) {
++                status = "Kuzatuvlar bir-biriga mos kelmadi, yana inshoot kerak";
++                return;
++            }
++            if (dropped[0] >= 0) used.get(dropped[0]).wrong[0] = true;
++            dirty = true;
++            if (lows.length == 1) low = lows[0];
++            else if (hash == null) {
++                status = lows.length + " ta sid mos keldi, yana inshoot kerak";
++                return;
++            }
++            finish(lows);
++        });
++    }
++
++    private void finish(long[] lows) {
++        solving = true;
++        progress = 0;
++        biomesTried = biomes.size();
++        status = "To'liq sid tekshirilmoqda";
++        List<SeedMap.Sighting> seen = List.copyOf(biomes);
++        Long h = hash;
++        later(() -> {
++            if (h != null) for (long l : lows) {
++                Long f = SeedMap.byHash(l, h);
++                if (f != null) return f;
++            }
++            if (lows.length == 1 && seen.size() >= SeedMap.ENOUGH && map() != null) return map().upper(lows[0], seen, threads(), () -> closed);
++            return null;
++        }, f -> {
++            solving = false;
++            progress = -1;
++            if (f != null) {
++                full = f;
++                low = f & (1L << 48) - 1;
++                status = "Sid topildi";
++                for (Entry e : entries) e.wrong[0] = !SeedCracker.fits(low, e.clue);
++                dirty = true;
++                LOG.info("Seed found from {} structures", entries.size());
++                found.run();
++                return;
++            }
++            if (h != null && lows.length == 1) { // server qisqartmani almashtirib yuborgan: biomlar bilan aniqlaymiz
++                hash = null;
++                noHash = true;
++            }
++            status = "Yana inshoot yoki biom kerak";
++        });
++    }
++
++    private Runnable found = () -> {
++    };
++
++    /** Sid aniq topilganda bir marta chaqiriladi. */
++    public void whenFound(Runnable r) {
++        found = r;
++    }
++
++    private void follow(double x, double z) {
++        if (moving || Math.hypot(x - centreX, z - centreZ) < 800) return;
++        moving = true;
++        centreX = x;
++        centreZ = z;
++        long s = full;
++        later(() -> map() == null ? List.<SeedMap.Spot>of() : map().spots(s, (int) x, (int) z, 8), l -> {
++            moving = false;
++            if (l == null) return;
++            spots = l;
++            dirty = true;
++        });
++    }
++
++    private <T> void later(Supplier<T> job, Consumer<T> then) {
++        if (closed) return;
++        worker.execute(() -> {
++            T r = null;
++            try {
++                r = job.get();
++            } catch (RuntimeException e) {
++                LOG.warn("Seed book job failed", e);
++            }
++            T out = r;
++            if (!closed) inbox.add(() -> then.accept(out));
++        });
++    }
++
++    // ---- butun olam xaritasi (sid topilgach) ----
++
++    /** Biom rasmi bo'lagi: {@code lod} oshgan sari bitta nuqta kattaroq joyni ko'rsatadi. */
++    public record Tile(boolean nether, int lod, int tx, int tz) {
++        public int span() {
++            return 256 << lod;
++        }
++    }
++
++    private final Map<Tile, int[]> tiles = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(256, 0.75f, true) {
++        @Override
++        protected boolean removeEldestEntry(Map.Entry<Tile, int[]> e) {
++            return size() > 1500;
++        }
++    });
++    private static final int[] WAIT = new int[0];
++    private final ExecutorService painter = Executors.newFixedThreadPool(threads(), r -> {
++        Thread t = new Thread(r, "visudo-biom");
++        t.setDaemon(true);
++        t.setPriority(Thread.MIN_PRIORITY);
++        return t;
++    });
++    private volatile List<SeedMap.Spot> wide = List.of();
++    private volatile boolean looking;
++    private double wideX = 1e9, wideZ;
++
++    /** 64x64 rang yoki null (hali tayyor emas: fonda chizilmoqda). */
++    public int[] tile(Tile t) {
++        if (full == null || closed) return null;
++        int[] have = tiles.get(t);
++        if (have != null) return have == WAIT ? null : have;
++        tiles.put(t, WAIT);
++        long s = full;
++        painter.execute(() -> {
++            try {
++                if (map() != null) tiles.put(t, map().paint(s, t.nether, t.tx * t.span(), t.tz * t.span(), 4 << t.lod));
++            } catch (RuntimeException e) {
++                LOG.warn("Biome tile failed", e);
++            }
++        });
++        return null;
++    }
++
++    /** Sid bo'yicha shu nuqtadagi biom nomi; sid noma'lum yoki hali tayyor emas - bo'sh. */
++    public String biomeAt(boolean nether, int x, int z) {
++        return full == null || map == null ? "" : map.biome(full, nether, x, z);
++    }
++
++    /** Xaritaning ko'rinayotgan markazi atrofidagi inshootlar (oddiy olam hisobida); siljiganda fonda yangilanadi. */
++    public List<Place> placesAround(double x, double z) {
++        if (full != null && !looking && !closed && Math.hypot(x - wideX, z - wideZ) > 900) {
++            looking = true;
++            wideX = x;
++            wideZ = z;
++            long s = full;
++            painter.execute(() -> {
++                try {
++                    if (map() != null) wide = map().spots(s, (int) x, (int) z, 40);
++                } catch (RuntimeException e) {
++                    LOG.warn("Places failed", e);
++                } finally {
++                    looking = false;
++                }
++            });
++        }
++        List<Place> out = new ArrayList<>();
++        for (SeedMap.Spot p : wide) out.add(new Place(p.kind(), SeedMap.title(p.kind()), p.x(), p.z(), p.nether()));
++        return out;
++    }
++
++    /** Tekshiruv va sinov uchun: sidni qo'lda beradi. */
++    public void know(long seed) {
++        full = seed;
++        low = seed & (1L << 48) - 1;
++        status = "Sid topilgan";
++        dirty = true;
++    }
++
++    // ---- fayl ----
++
++    private void load() {
++        try {
++            if (!Files.exists(file)) return;
++            JsonObject o = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
++            for (JsonElement e : o.getAsJsonArray("inshootlar")) {
++                JsonObject j = e.getAsJsonObject();
++                int[][] ways = GSON.fromJson(j.get("belgi"), int[][].class);
++                entries.add(new Entry(new Clue(Kind.valueOf(j.get("kod").getAsString()), j.get("chunkX").getAsInt(), j.get("chunkZ").getAsInt(), ways), j.get("korinish").getAsString(), j.get("topgan").getAsString(),
++                    new boolean[] {j.has("shubhali")}));
++            }
++            for (JsonElement e : o.getAsJsonArray("biomlar")) {
++                JsonObject j = e.getAsJsonObject();
++                biomes.add(new SeedMap.Sighting(j.get("x").getAsInt() >> 2, j.get("y").getAsInt() >> 2, j.get("z").getAsInt() >> 2, j.get("biom").getAsString()));
++            }
++            if (o.has("sid")) {
++                full = Long.parseLong(o.get("sid").getAsString());
++                low = full & (1L << 48) - 1;
++                status = "Sid topilgan";
++            }
++        } catch (IOException | RuntimeException e) {
++            LOG.warn("Could not read {}", file, e);
++        }
++    }
++
++    private void save() {
++        dirty = false;
++        if (entries.isEmpty() && full == null) return;
++        JsonObject o = new JsonObject();
++        o.addProperty("izoh", "Yo'lda uchragan inshootlar. Sid aniq topilgach shu yerga yoziladi");
++        o.addProperty("holat", status);
++        if (full != null) o.addProperty("sid", full.toString());
++        JsonArray a = new JsonArray();
++        for (Entry e : entries) {
++            JsonObject j = new JsonObject();
++            j.addProperty("tur", e.clue.kind().title);
++            j.addProperty("kod", e.clue.kind().name());
++            j.addProperty("x", e.x());
++            j.addProperty("z", e.z());
++            j.addProperty("nether", e.nether());
++            j.addProperty("chunkX", e.clue.x());
++            j.addProperty("chunkZ", e.clue.z());
++            j.addProperty("korinish", e.look);
++            j.addProperty("topgan", e.by);
++            if (e.wrong[0]) j.addProperty("shubhali", true);
++            j.add("belgi", GSON.toJsonTree(e.clue.ways()));
++            a.add(j);
++        }
++        o.add("inshootlar", a);
++        JsonArray p = new JsonArray();
++        for (Place s : places()) {
++            JsonObject j = new JsonObject();
++            j.addProperty("tur", s.title);
++            j.addProperty("x", s.x);
++            j.addProperty("z", s.z);
++            j.addProperty("nether", s.nether);
++            p.add(j);
++        }
++        o.add("joylar", p);
++        JsonArray b = new JsonArray();
++        for (SeedMap.Sighting s : biomes) {
++            JsonObject j = new JsonObject();
++            j.addProperty("biom", s.biome());
++            j.addProperty("x", s.qx() * 4);
++            j.addProperty("y", s.qy() * 4);
++            j.addProperty("z", s.qz() * 4);
++            b.add(j);
++        }
++        o.add("biomlar", b);
++        try {
++            Files.createDirectories(file.getParent());
++            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
++            Files.writeString(tmp, GSON.toJson(o), StandardCharsets.UTF_8);
++            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
++        } catch (IOException e) {
++            LOG.warn("Could not save {}", file, e);
++        }
++    }
++
++    public void close() {
++        if (closed) return;
++        closed = true;
++        worker.shutdownNow();
++        painter.shutdownNow();
++        if (dirty) save();
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/SeedMap.java b/src/main/java/dev/visudo/client/army/SeedMap.java
+index 3b8be106ec1f2145d806ae762e1f90267f93521e..6c683a8b511b953e3bc5162c218b7e9253a9abd3 100644
+--- a/src/main/java/dev/visudo/client/army/SeedMap.java
++++ b/src/main/java/dev/visudo/client/army/SeedMap.java
+@@ -16,7 +16,6 @@ import net.minecraft.core.QuartPos;
+ import net.minecraft.core.RegistryAccess;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.server.MinecraftServer;
+-import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.biome.Biome;
+@@ -58,22 +57,37 @@ final class SeedMap {
+     private final BiomeSource over, hell;
+     private final NoiseGeneratorSettings overRules, hellRules;
+ 
+-    private SeedMap(MinecraftServer s, NoiseBasedChunkGenerator a, NoiseBasedChunkGenerator b) {
+-        registries = s.registryAccess();
+-        files = s.getStructureManager();
+-        overGen = a;
+-        overHeight = net.minecraft.world.level.LevelHeightAccessor.create(s.overworld().getMinY(), s.overworld().getHeight());
+-        over = a.getBiomeSource();
+-        overRules = a.generatorSettings().value();
+-        hell = b == null ? null : b.getBiomeSource();
+-        hellRules = b == null ? null : b.generatorSettings().value();
++    private SeedMap(WorldRules w) {
++        registries = w.registries();
++        files = w.files();
++        overGen = w.over();
++        overHeight = w.height();
++        over = overGen.getBiomeSource();
++        overRules = overGen.generatorSettings().value();
++        hell = w.nether() == null ? null : w.nether().getBiomeSource();
++        hellRules = w.nether() == null ? null : w.nether().generatorSettings().value();
+     }
+ 
+     /** Null - bu dunyo oddiy qoida bilan yaratilmagan (masalan, tekis dunyo). */
++    static SeedMap of(WorldRules w) {
++        return w.over() == null ? null : new SeedMap(w);
++    }
++
+     static SeedMap of(MinecraftServer s) {
+-        ServerLevel n = s.getLevel(Level.NETHER);
+-        if (!(s.overworld().getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator a)) return null;
+-        return new SeedMap(s, a, n != null && n.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator b ? b : null);
++        return of(WorldRules.of(s));
++    }
++
++    /**
++     * Server har bir o'yinchiga sidning qisqartmasini (hash) yuboradi: biomlar chegarasini chizish uchun. Pastki 48 bit ma'lum bo'lsa,
++     * qolgan 16 bit shu bilan aniq tekshiriladi. Mos kelmasa null (server uni almashtirib yuborgan).
++     */
++    static Long byHash(long low, long hash) {
++        for (long s : likely(low)) if (net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(s) == hash) return s;
++        for (int hi = 0; hi < 65536; hi++) {
++            long s = low | (long) hi << 48;
++            if (net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(s) == hash) return s;
++        }
++        return null;
+     }
+ 
+     private RandomState rules(long seed, boolean nether) {
+@@ -254,6 +268,30 @@ final class SeedMap {
+         return false;
+     }
+ 
++    private final Map<String, RandomState> cached = new java.util.concurrent.ConcurrentHashMap<>();
++
++    /** Sid bo'yicha biomlar rasmi: 64x64 nuqta, har nuqta {@code step} blok; {@code x}, {@code z} - chap yuqori burchak. */
++    int[] paint(long seed, boolean nether, int x, int z, int step) {
++        BiomeSource src = nether ? hell : over;
++        int[] out = new int[64 * 64];
++        if (src == null) return out;
++        Climate.Sampler c = cached.computeIfAbsent(seed + (nether ? "n" : ""), k -> rules(seed, nether)).sampler();
++        for (int j = 0; j < 64; j++) {
++            for (int i = 0; i < 64; i++) {
++                String b = src.getNoiseBiome(x + i * step + step / 2 >> 2, nether ? 16 : 18, z + j * step + step / 2 >> 2, c).unwrapKey().map(k -> k.identifier().getPath()).orElse("");
++                out[j * 64 + i] = 0xFF000000 | dev.visudo.core.BiomeColors.rgb(b);
++            }
++        }
++        return out;
++    }
++
++    String biome(long seed, boolean nether, int x, int z) {
++        BiomeSource src = nether ? hell : over;
++        if (src == null) return "";
++        Climate.Sampler c = cached.computeIfAbsent(seed + (nether ? "n" : ""), k -> rules(seed, nether)).sampler();
++        return src.getNoiseBiome(x >> 2, nether ? 16 : 18, z >> 2, c).unwrapKey().map(k -> k.identifier().getPath()).orElse("");
++    }
++
+     static String title(String kind) {
+         return switch (kind) {
+             case "strongholds" -> "Stronghold (End portali)";
+diff --git a/src/main/java/dev/visudo/client/army/SeedTiles.java b/src/main/java/dev/visudo/client/army/SeedTiles.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4cb62c8bbf0d8ce482aaa3558a49f2ce896b1df8
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/SeedTiles.java
+@@ -0,0 +1,82 @@
++package dev.visudo.client.army;
++
++import com.google.gson.JsonArray;
++import com.google.gson.JsonObject;
++import java.awt.image.BufferedImage;
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import javax.imageio.ImageIO;
++
++/** Sid ma'lum bo'lganda butun olamning biom xaritasi va inshootlari: sayt so'ragan bo'lagi shu yerda chizilib, eslab qolinadi. */
++final class SeedTiles {
++    static final int MAX_LOD = 8;
++    private final SeedMap map;
++    private final long seed;
++    private final Map<Long, byte[]> tiles = java.util.Collections.synchronizedMap(keep(3000));
++    private final Map<Long, String> places = keep(200);
++
++    SeedTiles(SeedMap map, long seed) {
++        this.map = map;
++        this.seed = seed;
++    }
++
++    long seed() {
++        return seed;
++    }
++
++    private static <V> Map<Long, V> keep(int n) {
++        return new LinkedHashMap<>(64, 0.75f, true) {
++            @Override
++            protected boolean removeEldestEntry(Map.Entry<Long, V> e) {
++                return size() > n;
++            }
++        };
++    }
++
++    /** 64x64 PNG; {@code lod} oshgan sari bir nuqta kattaroq joyni ko'rsatadi (4 blokdan boshlab). */
++    byte[] tile(boolean nether, int lod, int tx, int tz) {
++        if (lod < 0 || lod > MAX_LOD) return null;
++        long span = 256L << lod, x = tx * span, z = tz * span;
++        if (Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000) return null;
++        long k = ((tx & 0xFFFFFFFL) << 32 | (tz & 0xFFFFFFFL) << 4 | lod) * 2 + (nether ? 1 : 0);
++        byte[] have = tiles.get(k); // bir necha bo'lak birga chizilsin: qulf ostida hisoblanmaydi
++        if (have == null) tiles.put(k, have = png(map.paint(seed, nether, (int) x, (int) z, 4 << lod)));
++        return have;
++    }
++
++    static byte[] png(int[] argb) {
++        BufferedImage i = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
++        i.setRGB(0, 0, 64, 64, argb, 0, 64);
++        ByteArrayOutputStream b = new ByteArrayOutputStream(2048);
++        try {
++            ImageIO.write(i, "png", b);
++        } catch (IOException e) {
++            throw new IllegalStateException(e);
++        }
++        return b.toByteArray();
++    }
++
++    /** Shu nuqta atrofidagi inshootlar ({@code x}, {@code z} - shu olamning o'z koordinatasi). */
++    synchronized String places(boolean nether, int x, int z) {
++        int scale = nether ? 8 : 1, cx = Math.floorDiv(x * scale + 1024, 2048), cz = Math.floorDiv(z * scale + 1024, 2048);
++        if (Math.abs((long) cx) > 14000 || Math.abs((long) cz) > 14000) return null;
++        return places.computeIfAbsent(((long) cx << 32 | cz & 0xFFFFFFFFL) * 2 + (nether ? 1 : 0), q -> {
++            JsonArray a = new JsonArray();
++            for (SeedMap.Spot s : map.spots(seed, cx * 2048, cz * 2048, 10)) if (s.nether() == nether) a.add(place(s.kind(), SeedMap.title(s.kind()), s.x(), s.z()));
++            JsonObject o = new JsonObject();
++            o.add("places", a);
++            return o.toString();
++        });
++    }
++
++    static JsonObject place(String kind, String title, int x, int z) {
++        JsonObject j = new JsonObject();
++        j.addProperty("k", kind);
++        j.addProperty("t", title);
++        j.addProperty("x", x);
++        j.addProperty("z", z);
++        return j;
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/SiteMap.java b/src/main/java/dev/visudo/client/army/SiteMap.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8005da45def9d22dd5a421f6319787459d4fba56
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/SiteMap.java
+@@ -0,0 +1,43 @@
++package dev.visudo.client.army;
++
++import java.util.List;
++
++/** Sayt xaritasini boshqa joydan ham to'ldirish uchun: armiyasiz (masalan, offline botlar bilan) ham xuddi shu xarita ishlaydi. */
++public final class SiteMap {
++    private final Explored map = new Explored();
++
++    /** {@code eyes}: x, z va chunk radiusi. Har chaqiriqda ko'pi bilan {@code budget} chunk o'qiladi. */
++    public void update(Ground g, List<double[]> eyes, long tick, int budget) {
++        map.update(g, eyes, tick, budget);
++        map.dig(g, tick);
++    }
++
++    public String json(int known, int pal, int epoch, int states) {
++        return map.json(known, pal, epoch, states);
++    }
++
++    public String deep(int cx, int cz, int states, long tick) {
++        return map.deep(cx, cz, states, tick);
++    }
++
++    public int ver() {
++        return map.ver();
++    }
++
++    public int epoch() {
++        return map.epoch();
++    }
++
++    public int chunks() {
++        return map.chunkCount();
++    }
++
++    /** 64x64 rang -> PNG. */
++    public static byte[] png(int[] argb) {
++        return SeedTiles.png(argb);
++    }
++
++    public static com.google.gson.JsonObject place(String kind, String title, int x, int z) {
++        return SeedTiles.place(kind, title, x, z);
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/WorldRules.java b/src/main/java/dev/visudo/client/army/WorldRules.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..1474bd7700e01875322515e260c2332f484bf80e
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/WorldRules.java
+@@ -0,0 +1,61 @@
++package dev.visudo.client.army;
++
++import com.mojang.datafixers.DataFixer;
++import java.io.IOException;
++import java.nio.file.Path;
++import java.util.List;
++import net.minecraft.core.HolderLookup;
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.RegistryDataLoader;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.RegistryLayer;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.packs.PackType;
++import net.minecraft.server.packs.repository.ServerPacksSource;
++import net.minecraft.server.packs.resources.MultiPackResourceManager;
++import net.minecraft.tags.TagLoader;
++import net.minecraft.util.datafix.DataFixers;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.LevelHeightAccessor;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.dimension.LevelStem;
++import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
++import net.minecraft.world.level.levelgen.WorldDimensions;
++import net.minecraft.world.level.levelgen.presets.WorldPresets;
++import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
++import net.minecraft.world.level.storage.LevelStorageSource;
++
++/**
++ * Dunyo qanday yaratilishining ochiq qoidalari: biomlar jadvali, inshootlar ro'yxati va shakllari. Ular serverdan yoki (begona
++ * serverda o'ynaganda) o'yinning o'z fayllaridan olinadi. Sid bu yerda yo'q.
++ */
++record WorldRules(RegistryAccess registries, StructureTemplateManager files, LevelHeightAccessor height, NoiseBasedChunkGenerator over, NoiseBasedChunkGenerator nether) {
++    private static WorldRules vanilla;
++
++    static WorldRules of(MinecraftServer s) {
++        ServerLevel o = s.overworld(), n = s.getLevel(Level.NETHER);
++        return new WorldRules(s.registryAccess(), s.getStructureManager(), LevelHeightAccessor.create(o.getMinY(), o.getHeight()),
++            o.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator a ? a : null, n != null && n.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator b ? b : null);
++    }
++
++    /** O'yin fayllaridagi odatiy qoidalar. Bir necha soniya oladi: alohida oqimda chaqiriladi. {@code scratch} - vaqtinchalik papka. */
++    static synchronized WorldRules vanilla(Path scratch) throws IOException {
++        if (vanilla != null) return vanilla;
++        var files = new MultiPackResourceManager(PackType.SERVER_DATA, List.of(ServerPacksSource.createVanillaPackSource()));
++        var layers = RegistryLayer.createRegistryAccess();
++        var tags = TagLoader.loadTagsForExistingRegistries(files, layers.getLayer(RegistryLayer.STATIC));
++        List<HolderLookup.RegistryLookup<?>> known = TagLoader.buildUpdatedLookups(layers.getAccessForLoading(RegistryLayer.WORLDGEN), tags);
++        RegistryAccess.Frozen made = RegistryDataLoader.load(files, known, RegistryDataLoader.WORLDGEN_REGISTRIES);
++        RegistryAccess all = layers.replaceFrom(RegistryLayer.WORLDGEN, made).compositeAccess();
++        WorldDimensions dims = WorldPresets.createNormalWorldDimensions(all);
++        DataFixer fixer = DataFixers.getDataFixer();
++        HolderLookup<Block> blocks = all.lookupOrThrow(Registries.BLOCK);
++        var store = LevelStorageSource.createDefault(scratch).createAccess("qoidalar");
++        var templates = new StructureTemplateManager(files, store, fixer, blocks);
++        vanilla = new WorldRules(all, templates, LevelHeightAccessor.create(-64, 384),
++            dims.overworld() instanceof NoiseBasedChunkGenerator a ? a : null,
++            dims.get(LevelStem.NETHER).map(LevelStem::generator).orElse(null) instanceof NoiseBasedChunkGenerator b ? b : null);
++        return vanilla;
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Arc.java b/src/main/java/dev/visudo/core/Arc.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..173399d4b16f3f2ff5563a292bfd819f9979ca21
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/Arc.java
+@@ -0,0 +1,60 @@
++package dev.visudo.core;
++
++/** Otilgan narsaning uchishi: o'q, marvarid, tajriba shishasi. Nishonga tegadigan burchakni topadi. O'yinga bog'liq emas. */
++public final class Arc {
++    private Arc() {
++    }
++
++    /** Topilgan otish: {@code pitch} - gradus (manfiy - tepaga), {@code ticks} - necha tickda yetadi. */
++    public record Shot(double pitch, double ticks) {
++    }
++
++    /** Gorizontal {@code flat} masofada narsa qaysi balandlikda bo'ladi va necha tickda yetadi; yetmasa null. */
++    static double[] at(double pitch, double flat, double speed, double gravity) {
++        double r = Math.toRadians(pitch), vx = Math.cos(r) * speed, vy = -Math.sin(r) * speed, x = 0, y = 0;
++        for (int t = 1; t <= 200; t++) {
++            double nx = x + vx, ny = y + vy;
++            if (nx >= flat) {
++                double k = vx < 1e-9 ? 0 : (flat - x) / vx;
++                return new double[] {y + (ny - y) * k, t - 1 + k};
++            }
++            x = nx;
++            y = ny;
++            vx *= 0.99;
++            vy = vy * 0.99 - gravity;
++        }
++        return null;
++    }
++
++    /** Past yoy bilan {@code flat} uzoqlikdagi, {@code up} balandlikdagi nuqtaga tegish; yetmasa null. */
++    public static Shot aim(double flat, double up, double speed, double gravity) {
++        if (flat < 0.05) return new Shot(up >= 0 ? -90 : 90, Math.abs(up) / speed);
++        double bestPitch = 0, bestMiss = Double.MAX_VALUE, bestTicks = 0;
++        for (double p = 89; p >= -60; p -= 1) {
++            double[] h = at(p, flat, speed, gravity);
++            if (h == null) continue;
++            double miss = Math.abs(h[0] - up);
++            if (miss < bestMiss - 1e-6) {
++                bestMiss = miss;
++                bestPitch = p;
++                bestTicks = h[1];
++            }
++        }
++        for (double step = 0.5; step > 0.01; step /= 2) {
++            for (double p : new double[] {bestPitch - step, bestPitch + step}) {
++                double[] h = at(p, flat, speed, gravity);
++                if (h == null || Math.abs(h[0] - up) >= bestMiss) continue;
++                bestMiss = Math.abs(h[0] - up);
++                bestPitch = p;
++                bestTicks = h[1];
++            }
++        }
++        return bestMiss > 0.6 ? null : new Shot(bestPitch, bestTicks);
++    }
++
++    /** Kamon necha tick tortilsa, o'q qanday tezlikda chiqadi. */
++    public static double bowSpeed(int ticks) {
++        double f = ticks / 20.0;
++        return Math.min((f * f + f * 2) / 3, 1) * 3;
++    }
++}
