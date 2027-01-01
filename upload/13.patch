@@ -1,0 +1,1448 @@
+diff --git a/src/client/java/dev/visudo/client/net/NetBrain.java b/src/client/java/dev/visudo/client/net/NetBrain.java
+index d339fd3d26d33ee453a712f8053c0efa4c66b7ac..79d9c99f371d2822c13f603624b65bdb79424239 100644
+--- a/src/client/java/dev/visudo/client/net/NetBrain.java
++++ b/src/client/java/dev/visudo/client/net/NetBrain.java
+@@ -1,11 +1,13 @@
+ package dev.visudo.client.net;
+ 
++import dev.visudo.client.BuildPlan;
+ import dev.visudo.core.Pathfinder;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
++import java.util.function.Predicate;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.core.component.DataComponents;
+@@ -31,7 +33,9 @@ import net.minecraft.world.phys.shapes.CollisionContext;
+ /** Tarmoq botining miyasi: ergashadi, moblardan himoya qiladi, ovqat topib yeydi, blok yig'adi. O'yinchilarga hech qachon hujum qilmaydi. */
+ final class NetBrain {
+     enum Order {
+-        FOLLOW("Ortingizdan yurmoqda"), STAY("Shu yerda turibdi"), GATHER("Blok yig'moqda"), GIVE("Narsalarni olib kelmoqda");
++        FOLLOW("Ortingizdan yurmoqda"), STAY("Shu yerda turibdi"), GATHER("Blok yig'moqda"), GIVE("Narsalarni olib kelmoqda"), SCOUT("Sid uchun inshoot qidirmoqda"), GO("Buyurilgan joyga yurmoqda"), HUNT("Hujum qilmoqda"),
++        GEAR("O'zini jihozlamoqda"), BUILD("Qurmoqda"), FARM("Dehqonchilik qilmoqda"), STORE("Narsalarni sandiqqa taxlamoqda"),
++        PATROL("Patrulda");
+ 
+         final String title;
+ 
+@@ -40,55 +44,93 @@ final class NetBrain {
+         }
+     }
+ 
+-    /** Bir tickda butun guruh uchun yo'l qidirish vaqti (ns); ortig'i keyingi ticklarga qarz bo'lib qoladi. */
+-    private static final long NANOS_PER_TICK = 3_000_000L;
+-    private static final double REACH = 4.3, HIT = 2.9;
+-    private static long debt;
++    private static final double HIT = 2.9;
+ 
+     private final NetBot bot;
+     private final int number;
++    final NetCraft craft;
++    final NetGear gear;
++    final NetChores chores;
++    /** Qurilayotgan chizma: hamma botga bitta. */
++    BuildPlan build;
++    private int piece = -1, pieceAt, layAt;
++    /** Shu ishda tabiiy bloklarni kovlab va ko'prik qurib yurish mumkin. */
++    private boolean tunnel;
++    private final java.util.List<BlockPos> scaffold = new ArrayList<>();
++    private int shieldUntil, drawAt = -1;
+     Order order = Order.FOLLOW;
+     /** Himoya: yaqin kelgan yovuz moblar uriladi. */
+     boolean guard = true;
+     String label = "";
+     Block wanted;
+     private Vec3 post;
++    private int prey;
+     // yurish
+     private List<Pathfinder.Node> path = List.of();
+     private int idx, plannedAt = -100, stuckAt;
+     private boolean wide;
+-    private double stuckX, stuckY, stuckZ, goalX, goalY, goalZ;
++    private double goalX, goalY, goalZ;
+     // jang va ovqat
+     private int hitAt, eatUntil, eatSlot = -1, tidyAt, deadAt;
+     // kovlash
+     private BlockPos digging, target, stand;
+     private float progress;
+     private final Set<Long> bad = new HashSet<>();
++    /** Razvedka: markaz, navbatdagi nuqta raqami va unga eng yaqin kelingan masofa. */
++    private int spot, spotAt;
++    private double spotNear = 1e9;
+     private int targetAt, wantItem = -1, wantSince, giveSince, giveRounds, thrownAt = -100;
+ 
+     NetBrain(NetBot bot, int number) {
+         this.bot = bot;
+         this.number = number;
++        this.craft = new NetCraft(bot, this);
++        this.gear = new NetGear(bot, this, craft);
++        this.chores = new NetChores(bot, this);
+     }
+ 
+-    static void payDebt() {
+-        debt = Math.max(0, debt - NANOS_PER_TICK);
++    /** Shu nuqtaga borib turadi. */
++    void go(Vec3 at) {
++        give(Order.GO);
++        post = at;
++    }
++
++    /** Shu jonzotga hujum qiladi (o'yinchilarga emas). */
++    void hunt(int entity) {
++        give(Order.HUNT);
++        prey = entity;
++    }
++
++    Vec3 heading() {
++        return order == Order.GO ? post : null;
+     }
+ 
+     void give(Order o) {
+         order = o;
++        craft.cancel();
++        gear.reset();
++        stockAt = 0;
++        chores.reset();
++        tunnel = false;
++        if (piece >= 0 && build != null) build.release(piece);
++        piece = -1;
+         stopDigging();
+         target = null;
++        seen = false;
+         bad.clear();
+         path = List.of();
+         post = bot.body.pos();
+         giveSince = bot.ticks;
+         giveRounds = 0;
++        spot = 0;
++        spotNear = 1e9;
++        spotAt = bot.ticks;
+     }
+ 
+     /** {@code owner}: egasining joyi yoki null (boshqa olamda). */
+     void tick(Vec3 owner) {
+         int now = bot.ticks;
++        planned(now);
+         if (bot.health <= 0) {
+             label = "Halok bo'ldi, qaytadan tug'iladi";
+             stopDigging();
+@@ -99,8 +141,13 @@ final class NetBrain {
+         deadAt = 0;
+         if (eating(now)) return;
+         if (now >= tidyAt) tidy(now);
+-        if (guard && fight(now)) return;
+-        if (hungry(now)) return;
++        if (guard && fight(now)) {
++            craft.cancel();
++            return;
++        }
++        lowerShield(now);
++        if (breathe(now)) return;
++        if (!craft.busy() && hungry(now)) return;
+         label = order.title;
+         switch (order) {
+             case FOLLOW -> {
+@@ -117,6 +164,41 @@ final class NetBrain {
+                 if (post != null && post.distanceTo(bot.body.pos()) > 2) walk(post.x, post.y, post.z, now);
+             }
+             case GATHER -> gather(now);
++            case GEAR -> {
++                tunnel = true;
++                if (gear.step(now)) {
++                    if (!gear.label.isEmpty() && (order.title.equals(label) || craft.busy())) label = gear.label;
++                } else {
++                    dev.visudo.client.Chat.info(bot.name + " to'liq jihozlandi");
++                    give(Order.FOLLOW);
++                }
++            }
++            case BUILD -> build(now);
++            case FARM -> chores.farm(now);
++            case PATROL -> chores.patrol(now);
++            case STORE -> {
++                if (now < nearOwner && owner != null && owner.distanceTo(bot.body.pos()) > 3) {
++                    walk(owner.x, owner.y, owner.z, now);
++                    return;
++                }
++                int r = chores.store(now, false);
++                if (r > 0) give(Order.FOLLOW);
++                else if (r < 0 && owner != null && owner.distanceTo(bot.body.pos()) > 3 && now - giveSince < 700) nearOwner = now + 60; // egasining yonidan ko'rinishi mumkin
++                else if (r < 0 && now - giveSince > 200) {
++                    dev.visudo.client.Chat.info(bot.name + ": yaqinda sandiq yo'q");
++                    give(Order.FOLLOW);
++                }
++            }
++            case SCOUT -> scout(now);
++            case GO -> {
++                if (post != null && post.distanceTo(bot.body.pos()) > 1.2) walk(post.x, post.y, post.z, now);
++                else order = Order.STAY;
++            }
++            case HUNT -> {
++                NetBot.Seen e = bot.seen.get(prey);
++                if (e == null || e.dist(bot.body) > 60 || e.type == EntityType.PLAYER) give(Order.STAY);
++                else hunt(e, now);
++            }
+             case GIVE -> {
+                 if (owner == null) return;
+                 if (now - giveSince < 160 && pickUp(now, 8)) return; // yerda qolganini ham oladi
+@@ -148,6 +230,24 @@ final class NetBrain {
+         }
+     }
+ 
++    /** Botlar markaz atrofidagi nuqtalarni bo'lishib kezadi: chunklarni server yuboradi, daftar ulardan inshootlarni topadi. */
++    private void scout(int now) {
++        if (post == null) post = bot.body.pos();
++        int k = number + spot * NetSquad.size();
++        double r = 130 * Math.sqrt(k), a = k * 2.399963, x = post.x + Math.cos(a) * r, z = post.z + Math.sin(a) * r, d = Math.hypot(x - bot.body.x, z - bot.body.z);
++        if (d < spotNear - 6) {
++            spotNear = d;
++            spotAt = now;
++        }
++        if (d < 14 || now - spotAt > 500) { // yetdi yoki yo'l yo'q
++            spot++;
++            spotNear = 1e9;
++            spotAt = now;
++            return;
++        }
++        walk(x, bot.body.y, z, now);
++    }
++
+     private boolean missed(Vec3 owner) {
+         for (NetBot.Seen e : bot.seen.values()) if (e.type == EntityType.ITEM && e.dist(bot.body) < 8 && owner.distanceTo(new Vec3(e.x, e.y, e.z)) > 1.2) return true;
+         return false;
+@@ -160,10 +260,10 @@ final class NetBrain {
+ 
+     // ---- yurish ----
+ 
+-    private void walk(double x, double y, double z, int now) {
++    void walk(double x, double y, double z, int now) {
+         NetBody b = bot.body;
+         boolean moved = Math.abs(x - goalX) > 2 || Math.abs(y - goalY) > 2 || Math.abs(z - goalZ) > 2;
+-        if ((idx >= path.size() || (moved && now - plannedAt > 10) || now - plannedAt > 100) && now - plannedAt > 5 && debt == 0) {
++        if ((idx >= path.size() || (moved && now - plannedAt > 10) || now - plannedAt > 100) && now - plannedAt > 5 && way == null) {
+             goalX = x;
+             goalY = y;
+             goalZ = z;
+@@ -172,48 +272,98 @@ final class NetBrain {
+         follow(now);
+     }
+ 
++    /** Alohida oqimda hisoblanayotgan yo'l. */
++    private record Way(java.util.concurrent.Future<Pathfinder.Result> job, NetWorld world, double x, double y, double z, boolean item, int prey) {
++    }
++
++    private Way way;
++    private int stuckIdx, workIdx = -1, workSince;
++    /** O'tib bo'lmagan qadamlar: keyingi yo'l ularni aylanib o'tadi. */
++    private final Set<Long> shun = new HashSet<>();
++
+     private void plan(int now) {
++        if (way != null) return;
+         NetBody b = bot.body;
+-        long t0 = System.nanoTime();
+         plannedAt = now;
++        if (shun.size() > 24) shun.clear();
+         double d = Math.hypot(goalX - b.x, goalZ - b.z), k = d > 40 ? 40 / d : 1;
+-        NetWorld.Terrain t = new NetWorld.Terrain(bot.world);
+-        Pathfinder.Node from = new Pathfinder.Node(Mth.floor(b.x), Mth.floor(b.y + 0.5), Mth.floor(b.z));
+         int gx = Mth.floor(b.x + (goalX - b.x) * k), gz = Mth.floor(b.z + (goalZ - b.z) * k);
+-        int gy = k < 1 || !Pathfinder.standable(t, gx, Mth.floor(goalY + 0.05), gz) ? Integer.MIN_VALUE : Mth.floor(goalY + 0.05);
++        // chuqurlik ham asta-sekin; kovlamaydigan bot uchun uzoqdagi balandlik ahamiyatsiz
++        int gy = k == 1 ? Mth.floor(goalY + 0.05) : tunnel && Math.abs(goalY - b.y) > 12 ? Mth.floor(b.y + (goalY - b.y) * k) : Integer.MIN_VALUE;
+         // tog' yonbag'rida eng yaqin nuqta boshi berk joy bo'lishi mumkin: shunda kengroq izlaydi
+-        Pathfinder.Result found = Pathfinder.find(t, from, gx, gy, gz, wide ? 14000 : 3000);
++        int nodes = item ? 900 : tunnel ? wide ? 14000 : 5000 : wide ? 14000 : 3000, close = k < 1 || near > 0 ? Math.max(2, near) : 0;
++        NetSight eyes = new NetSight(bot, tunnel, shun);
++        way = new Way(NetSight.WORK.submit(() -> eyes.path(gx, gy, gz, nodes, close)), bot.world, goalX, goalY, goalZ, item, wantItem);
++    }
++
++    /** Hisoblangan yo'l tayyor bo'lsa, shundan yuradi; oradagi vaqtda yurib qo'yilgan qadamlar o'tkazib yuboriladi. */
++    private void planned(int now) {
++        if (way == null || !way.job.isDone()) return;
++        Way w = way;
++        way = null;
++        if (w.world != bot.world || w.x != goalX || w.y != goalY || w.z != goalZ) {
++            plannedAt = now - 100;
++            return;
++        }
++        Pathfinder.Result found;
++        try {
++            found = w.job.get();
++        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
++            plannedAt = now; // chunk shu payt yangilangan: birozdan keyin qayta hisoblanadi
++            return;
++        }
++        NetBody b = bot.body;
+         path = found.path();
+-        wide = !found.complete() && path.size() < 4 && !wide;
++        if (w.item && !found.complete() && path.size() < 3) bad.add((long) w.prey); // bu narsaga yetib bo'lmaydi
++        wide = !w.item && !found.complete() && path.size() < 4 && !wide;
+         idx = 1;
+-        debt += System.nanoTime() - t0;
++        for (int i = Math.min(8, path.size() - 1); i > 1; i--) {
++            Pathfinder.Node n = path.get(i);
++            if (Math.hypot(n.x() + 0.5 - b.x, n.z() + 0.5 - b.z) < 0.6 && Math.abs(n.y() - b.y) < 0.7) {
++                idx = i;
++                break;
++            }
++        }
++        plannedAt = now;
+         stuckAt = now;
+-        stuckX = b.x;
+-        stuckY = b.y;
+-        stuckZ = b.z;
+     }
+ 
+     private void follow(int now) {
+         NetBody b = bot.body;
+         while (idx < path.size()) {
+             Pathfinder.Node n = path.get(idx);
+-            if (Math.hypot(n.x() + 0.5 - b.x, n.z() + 0.5 - b.z) < (idx == path.size() - 1 ? 0.3 : 0.45) && Math.abs(n.y() - b.y) < 1.2) idx++;
++            if (Math.hypot(n.x() + 0.5 - b.x, n.z() + 0.5 - b.z) < (idx == path.size() - 1 ? 0.3 : 0.45) && Math.abs(n.y() - b.y) < (b.inWater || b.climbing ? 1.2 : 0.7)
++                && !(tunnel && !b.onGround && !b.inWater && !b.climbing && n.y() >= b.y - 0.5 && Pathfinder.needsFloor(terrain(), n.x(), n.y(), n.z()))) idx++; // sakrab turganda hali qo'yilmagan pog'ona sanalmaydi
+             else break;
+         }
+         if (idx >= path.size()) return;
+         Pathfinder.Node n = path.get(idx);
++        if (tunnel && work(path.get(Math.max(0, idx - 1)), n, now)) {
++            stuckAt = now;
++            if (idx != workIdx) {
++                workIdx = idx;
++                workSince = now;
++            } else if (now - workSince > 240) { // kovlash yoki qo'yish chiqmayapti
++                shun.add(BlockPos.asLong(n.x(), n.y(), n.z()));
++                path = List.of();
++                workSince = now;
++                stopDigging();
++            }
++            return;
++        }
++        workIdx = -1;
+         openDoor(n);
+         steer(n.x() + 0.5, n.y(), n.z() + 0.5, path.size() - idx > 5);
+-        if (now - stuckAt >= 40) {
+-            boolean stuck = Math.abs(b.x - stuckX) + Math.abs(b.y - stuckY) + Math.abs(b.z - stuckZ) < 0.6;
++        if (idx != stuckIdx) {
++            stuckIdx = idx;
+             stuckAt = now;
+-            stuckX = b.x;
+-            stuckY = b.y;
+-            stuckZ = b.z;
+-            if (stuck) {
++        } else if (now - stuckAt >= 50 || b.onGround && !b.inWater && !b.climbing && n.y() - b.y > 1.3 && now - stuckAt > 5) { // shu qadam chiqmayapti
++            if (now - stuckAt >= 50) {
++                shun.add(BlockPos.asLong(n.x(), n.y(), n.z()));
+                 b.jump = true;
+-                path = List.of();
+             }
++            path = List.of();
++            stuckAt = now;
+         }
+     }
+ 
+@@ -257,10 +407,76 @@ final class NetBrain {
+                 foe = e;
+             }
+         }
+-        if (foe == null) return false;
++        boolean hit = parry(now);
++        if (foe == null) return hit;
+         label = "Moblardan himoya qilmoqda";
+         stopDigging();
++        if (hit) return true;
++        if (retreat(now)) return true;
++        if (shoot(foe, now)) return true;
+         hunt(foe, now);
++        shield(foe, now);
++        return true;
++    }
++
++    private static boolean shooter(EntityType<?> t) {
++        return t == EntityType.SKELETON || t == EntityType.STRAY || t == EntityType.PILLAGER || t == EntityType.BOGGED;
++    }
++
++    private int parryUntil, fleeUntil, fleeRest;
++    private double fleeX, fleeZ;
++
++    /** O'ziga qarab uchayotgan o'qqa qarab qalqonni ko'taradi. */
++    private boolean parry(int now) {
++        if (!shielded()) return false;
++        int shooters = 0;
++        for (NetBot.Seen e : bot.seen.values()) if (shooter(e.type) && e.dist(bot.body) < 16 && sees(e)) shooters++;
++        if (shooters > 1 && now >= parryUntil) return false; // har tomondan otishsa, turib qolish yomonroq: yugurib boradi
++        NetBot.Seen arrow = null;
++        for (NetBot.Seen e : bot.seen.values()) {
++            if (e.type != EntityType.ARROW && e.type != EntityType.SPECTRAL_ARROW) continue;
++            double d = e.dist(bot.body);
++            if (d < 14 && d > 1 && e.was < 1e8 && e.was - d > 0.6) arrow = e;
++            e.was = d;
++        }
++        if (arrow != null) {
++            if (shieldUntil == 0) bot.useOffhand();
++            parryUntil = now + 8;
++            shieldUntil = now + 20;
++            bot.body.look(arrow.x, arrow.y, arrow.z);
++        }
++        if (now >= parryUntil) return false;
++        bot.body.forward = 0;
++        bot.body.sprint = false;
++        return true;
++    }
++
++    /** Joni oz va mob bir nechta: urishni qo'yib, ularga teskari tomonga qochadi va tiklanadi. */
++    private boolean retreat(int now) {
++        if (now >= fleeUntil && (bot.health >= 8 || now < fleeRest)) return false;
++        double x = 0, z = 0;
++        int n = 0;
++        for (NetBot.Seen e : bot.seen.values()) {
++            if (!hostile(e.type) || e.dist(bot.body) > 16) continue;
++            x += e.x;
++            z += e.z;
++            n++;
++        }
++        if (now >= fleeUntil) {
++            if (n < 2) return false;
++            double dx = bot.body.x - x / n, dz = bot.body.z - z / n, l = Math.max(0.1, Math.hypot(dx, dz));
++            fleeX = bot.body.x + dx / l * 18;
++            fleeZ = bot.body.z + dz / l * 18;
++            fleeUntil = now + 120;
++            fleeRest = now + 320;
++        }
++        if (n == 0 || Math.hypot(fleeX - bot.body.x, fleeZ - bot.body.z) < 3) {
++            fleeUntil = now;
++            return false;
++        }
++        dropShield();
++        label = "Chekinmoqda";
++        walk(fleeX, ground(fleeX, fleeZ, bot.body.y), fleeZ, now);
+         return true;
+     }
+ 
+@@ -272,7 +488,12 @@ final class NetBrain {
+         double d = e.dist(b);
+         boolean creeper = e.type == EntityType.CREEPER;
+         if (d > HIT || !sees(e)) {
+-            if (Math.abs(e.y - b.y) < 1.5 && d < 6 && sees(e)) steer(e.x, b.y, e.z, true);
++            if (shooter(e.type) && d > 4 && d < 13 && Math.abs(e.y - b.y) < 1.6 && sees(e) && !gapAhead() && !b.bumped) {
++                // skelet turgan joyni nishonga oladi: ilon izi bo'lib yugurgan botga o'q kam tegadi
++                double side = (now / 9 + number) % 2 == 0 ? 0.75 : -0.75, dx = e.x - b.x, dz = e.z - b.z;
++                steer(b.x + dx - dz * side, b.y, b.z + dz + dx * side, true);
++                path = List.of();
++            } else if (Math.abs(e.y - b.y) < 1.5 && d < 6 && sees(e)) steer(e.x, b.y, e.z, true);
+             else walk(e.x, e.y, e.z, now);
+         } else if (creeper && now - hitAt < cooldown() - 3) { // zarbalar orasida orqaga chekinadi
+             b.look(e.x, e.y + 1, e.z);
+@@ -280,6 +501,7 @@ final class NetBrain {
+             return;
+         }
+         if (d <= HIT + 0.3 && now - hitAt >= cooldown()) {
++            dropShield();
+             b.look(e.x, e.y + e.type.getHeight() * 0.6, e.z);
+             bot.attack(e);
+             hitAt = now;
+@@ -353,9 +575,66 @@ final class NetBrain {
+         return false;
+     }
+ 
++    /** Boshi suv ostida: havo tugashidan oldin yuqoriga suzadi, tepasi yopiq bo'lsa kovlab ochadi. */
++    private boolean breathe(int now) {
++        BlockPos head = BlockPos.containing(bot.body.eye());
++        if (!bot.world.getFluidState(head).is(net.minecraft.tags.FluidTags.WATER)) {
++            if (underAt != 0 && now - airAt > 20) underAt = 0;
++            return false;
++        }
++        airAt = now;
++        if (underAt == 0) underAt = now;
++        if (now - underAt < 160) return false;
++        label = "Havo olishga suzmoqda";
++        path = List.of();
++        bot.body.forward = 0;
++        bot.body.jump = true;
++        BlockPos up = head.above();
++        if (wall(up) && dev.visudo.client.Natural.block(bot.world.getBlockState(up))) digAt(up);
++        return true;
++    }
++
++    private int underAt, airAt, stockAt;
++
++    private static boolean animal(EntityType<?> t) {
++        return t == EntityType.COW || t == EntityType.PIG || t == EntityType.SHEEP || t == EntityType.CHICKEN || t == EntityType.RABBIT || t == EntityType.MOOSHROOM;
++    }
++
++    /** Konga tushishdan oldin yaqindagi hayvonlardan beshta go'sht yig'adi; yo'q bo'lsa yoki uzoq cho'zilsa, kutmaydi. */
++    boolean stock(int now) {
++        int have = 0;
++        for (int i = 9; i < 45; i++) if (bot.bag[i].get(DataComponents.FOOD) != null) have += bot.bag[i].getCount();
++        if (have >= 5 || stockAt < 0) return false;
++        if (stockAt == 0) stockAt = now;
++        NetBot.Seen prey = null;
++        for (NetBot.Seen e : bot.seen.values()) {
++            if (animal(e.type) && e.dist(bot.body) < 32 && Math.abs(e.y - bot.body.y) < 10 && !bad.contains((long) e.id) && (prey == null || e.dist(bot.body) < prey.dist(bot.body))) prey = e;
++        }
++        if (now - stockAt > 1500 || prey == null && !pickUp(now, 10)) {
++            stockAt = -1;
++            return false;
++        }
++        if (prey == null || pickUp(now, 6)) return true;
++        hunt(prey, now);
++        return true;
++    }
++
+     private boolean hungry(int now) {
+         boolean want = bot.food <= 14 || (bot.food < 20 && bot.health < 14);
++        if (bot.health < 9) {
++            for (int i = 9; i < 45; i++) {
++                if (!bot.bag[i].is(Items.GOLDEN_APPLE) && !bot.bag[i].is(Items.ENCHANTED_GOLDEN_APPLE)) continue;
++                dropShield();
++                stopDigging();
++                bot.hold(i, 8);
++                bot.use();
++                eatSlot = i;
++                eatUntil = now + 36;
++                return true;
++            }
++        }
+         if (!want) return false;
++        boolean deep = tunnel && bot.food > 7; // kon ichidan faqat rostdan och qolganda ovga chiqadi
+         int slot = foodSlot();
+         if (slot >= 0) {
+             stopDigging();
+@@ -367,13 +646,16 @@ final class NetBrain {
+         }
+         NetBot.Seen prey = null;
+         for (NetBot.Seen e : bot.seen.values()) {
+-            if (e.type != EntityType.COW && e.type != EntityType.PIG && e.type != EntityType.SHEEP && e.type != EntityType.CHICKEN && e.type != EntityType.RABBIT
+-                && e.type != EntityType.MOOSHROOM) continue;
+-            if (e.dist(bot.body) < 40 && (prey == null || e.dist(bot.body) < prey.dist(bot.body))) prey = e;
++            if (!animal(e.type)) continue;
++            if (e.dist(bot.body) < 40 && (prey == null || e.dist(bot.body) < prey.dist(bot.body)) && !bad.contains((long) e.id)) prey = e;
+         }
++        if (deep || prey == null) return false;
+         if (pickUp(now, 10)) return true;
+-        if (prey == null) return false;
+         label = "Ovqat izlab ov qilmoqda";
++        if (prey.id != preyId) {
++            preyId = prey.id;
++            preySince = now;
++        } else if (now - preySince > 500) bad.add((long) prey.id); // yetib bo'lmadi
+         hunt(prey, now);
+         return true;
+     }
+@@ -383,6 +665,21 @@ final class NetBrain {
+     /** Zirhni kiyadi (bo'sh turgan joylarga). */
+     private void tidy(int now) {
+         tidyAt = now + 40;
++        if (bot.menuId != 0) return;
++        // chap qo'l: jon kam bo'lsa totem, aks holda qalqon
++        boolean low = bot.health <= 10;
++        int totem = -1, shield = -1;
++        for (int i = 9; i < 45; i++) {
++            if (bot.bag[i].is(Items.TOTEM_OF_UNDYING)) totem = i;
++            if (bot.bag[i].is(Items.SHIELD)) shield = i;
++        }
++        int off = totem >= 0 && (low || shield < 0 && !shielded()) && !bot.bag[45].is(Items.TOTEM_OF_UNDYING) ? totem : shield >= 0 && !low && !shielded() ? shield : -1;
++        if (off >= 0) {
++            dropShield();
++            bot.click(off, 40, ClickType.SWAP);
++            tidyAt = now + 10;
++            return;
++        }
+         for (int i = 9; i < 45; i++) {
+             Equippable eq = bot.bag[i].get(DataComponents.EQUIPPABLE);
+             if (eq == null || eq.slot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR || bot.bag[i].is(Items.CARVED_PUMPKIN)) continue;
+@@ -392,7 +689,14 @@ final class NetBrain {
+                 case LEGS -> 7;
+                 default -> 8;
+             };
+-            if (!bot.bag[to].isEmpty()) continue;
++            if (!bot.bag[to].isEmpty()) {
++                if (NetGear.tier(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(bot.bag[i].getItem()).getPath()) <= NetGear.tier(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(bot.bag[to].getItem()).getPath())) continue;
++                bot.click(i, 0, ClickType.PICKUP); // yaxshirog'i: o'rin almashadi
++                bot.click(to, 0, ClickType.PICKUP);
++                bot.click(i, 0, ClickType.PICKUP);
++                tidyAt = now + 10;
++                return;
++            }
+             bot.click(i, 0, ClickType.QUICK_MOVE);
+             tidyAt = now + 5;
+             return;
+@@ -417,54 +721,464 @@ final class NetBrain {
+             give(Order.FOLLOW);
+             return;
+         }
+-        if (digging == null && pickUp(now, 8)) return;
+-        if (target != null && !bot.world.getBlockState(target).is(wanted)) {
++        want = st -> st.is(wanted);
++        tunnel = ORE.test(wanted); // ruda yer ostida bo'ladi: unga kovlab boriladi
++        collect(now, tunnel ? depth(wanted) : Integer.MIN_VALUE);
++    }
++
++    private Predicate<BlockState> want = s -> false;
++    private static final Predicate<Block> ORE = b -> dev.visudo.client.Natural.id(b).endsWith("_ore") || b == net.minecraft.world.level.block.Blocks.ANCIENT_DEBRIS;
++
++    /** Ruda ko'p uchraydigan balandlik. */
++    private static int depth(Block b) {
++        String id = dev.visudo.client.Natural.id(b).replace("deepslate_", "");
++        return switch (id) {
++            case "diamond_ore", "redstone_ore" -> -54;
++            case "iron_ore", "ancient_debris" -> 15;
++            case "gold_ore" -> -16;
++            case "lapis_ore" -> 0;
++            case "copper_ore", "coal_ore" -> 46;
++            case "emerald_ore" -> 90;
++            default -> 20;
++        };
++    }
++
++    /** Jihozlanish uchun: shu bloklardan yig'adi; ko'rinmasa {@code level} balandlikda yo'lak kovlab qidiradi. */
++    void collect(Predicate<BlockState> what, int now, int level) {
++        want = what;
++        tunnel = true;
++        collect(now, level);
++    }
++
++    /** Yangi blok qidiriladi: eski nishon va topilmaganlar unutiladi. */
++    void forget() {
++        stopDigging();
++        target = null;
++        seen = false;
++        bad.clear();
++        path = List.of();
++        searchTurn = 0;
++        plannedAt = -100;
++    }
++
++    private void collect(int now, int level) {
++        if ((digging == null || !digging.equals(target)) && pickUp(now, 8)) return;
++        if (target != null && !want.test(bot.world.getBlockState(target))) {
+             stopDigging();
+             target = null;
+         }
+         if (target == null) {
+-            if (debt > 0 || now < targetAt) return;
+-            targetAt = now + 10;
+-            NetBody b = bot.body;
+-            looks = 200;
+-            target = bot.world.nearest(b.x, b.y, b.z, 3, st -> st.is(wanted), p -> !bad.contains(p.asLong()) && visible(p));
+-            stand = null;
+-            plannedAt = now - 100;
++            if (seek == null && now >= targetAt) {
++                targetAt = now + 10;
++                NetSight eyes = new NetSight(bot, tunnel, shun);
++                Predicate<BlockState> what = want;
++                Set<Long> skip = new HashSet<>(bad);
++                for (NetBrain o : NetSquad.brains()) if (o != this && o.target != null) skip.add(o.target.asLong()); // sherik olayotgan blok
++                seek = NetSight.WORK.submit(() -> eyes.scan(what, skip));
++                seeking = what;
++                sought = bot.world;
++            }
++            if (seek != null && seek.isDone()) {
++                NetSight.Found f = null;
++                try {
++                    f = seek.get();
++                } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
++                    // olam shu payt o'zgargan: qaytadan qaraydi
++                }
++                seek = null;
++                if (f != null && seeking == want && sought == bot.world) {
++                    bad.addAll(f.bad());
++                    seen = true;
++                    if (f.target() != null && want.test(bot.world.getBlockState(f.target()))) {
++                        target = f.target();
++                        stand = f.stand();
++                        path = List.of();
++                        plannedAt = now - 100;
++                        targetAt = now;
++                    }
++                }
++            }
++            if (target == null && !seen) return; // birinchi qarash tugaguncha kutadi
+         }
+         if (target == null) { // ko'rinmayapti: atrofni aylana bo'ylab kezib qidiradi
+-            search(now);
++            if (tunnel && level != Integer.MIN_VALUE) mine(now, level);
++            else search(now);
+             return;
+         }
+         searchTurn = 0;
+         BlockHitResult hit = view(target);
+-        if (hit != null && bot.body.onGround) {
++        if (hit != null && (bot.body.onGround || bot.body.inWater)) {
+             path = List.of();
+             dig(target, hit);
+             return;
+         }
+-        stopDigging();
+-        if (stand == null) {
+-            if (debt > 0) return;
+-            stand = standFor(target);
+-            if (stand == null) {
+-                bad.add(target.asLong());
+-                target = null;
+-                return;
+-            }
+-            goalX = stand.getX() + 0.5;
+-            goalY = stand.getY();
+-            goalZ = stand.getZ() + 0.5;
+-            plan(now);
+-            targetAt = now;
+-        }
++        if (!tunnel || digging != null && digging.equals(target)) stopDigging();
+         walk(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5, now);
+-        if (now - targetAt > 200 || (idx >= path.size() && now - plannedAt > 5 && view(target) == null)) {
++        if (now - targetAt > 300 || (idx >= path.size() && way == null && now - plannedAt > 5 && view(target) == null)) {
+             bad.add(target.asLong());
+             target = null;
+         }
+     }
+ 
+-    private int looks, searchTurn, searchAt;
++    /** Atrofga qarash (alohida oqimda) va uning savoli. */
++    private java.util.concurrent.Future<NetSight.Found> seek;
++    private Predicate<BlockState> seeking;
++    private NetWorld sought;
++    private boolean seen;
++    private int mineTurn, mineAt, upAt, upTurn;
++    private double upX, upY, upZ;
++    private double mineX, mineY, mineZ;
++
++    /** Ruda qidirish: kerakli balandlikkacha zinapoya qilib tushadi, keyin uzun yo'laklar kovlaydi. Har bot o'z tomoniga. */
++    private void mine(int now, int level) {
++        NetBody b = bot.body;
++        label = "Yer ostida qidirmoqda";
++        if (mineTurn == 0 || Math.hypot(b.x - mineX, b.z - mineZ) < 3.5 && Math.abs(b.y - mineY) < 3 || now - mineAt > 500) {
++            double a = number * 2.399963 + mineTurn++ / 3 * 1.3; // uch bo'lak to'g'ri, keyin buriladi
++            double far = b.y > level + 4 ? 9 : 24; // avval zinapoya bo'lib tushadi, keyin yo'lak
++            mineX = b.x + Math.cos(a) * far;
++            mineZ = b.z + Math.sin(a) * far;
++            mineY = Math.max(Math.max(level, bot.world.getMinY() + 6), b.y - 9);
++            mineAt = now;
++            bad.clear();
++        }
++        near = 2;
++        walk(mineX, mineY, mineZ, now);
++        near = 0;
++    }
++
++    /** Shu ustundagi yer usti balandligi; chunk ko'rinmasa {@code other}. */
++    private double ground(double x, double z, double other) {
++        int ix = Mth.floor(x), iz = Mth.floor(z);
++        if (!bot.world.loaded(ix, iz)) return other;
++        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
++        for (int y = bot.world.roof(ix, iz); y > bot.world.getMinY(); y--) {
++            BlockState s = bot.world.getBlockState(p.set(ix, y, iz));
++            if (!s.isAir() && !s.is(net.minecraft.tags.BlockTags.LEAVES) && !s.is(net.minecraft.tags.BlockTags.LOGS) && !s.canBeReplaced()) return y + 1;
++        }
++        return other;
++    }
++
++    // ---- kovlab va qurib yurish ----
++
++    private boolean item;
++    /** {@link #plan} uchun: manzilga shuncha blok yaqinlashish yetadi. */
++    private int near;
++
++    private NetWorld.Terrain terrain() {
++        int n = 0;
++        for (int i = 9; i < 45; i++) if (dev.visudo.client.Natural.filler(bot.bag[i])) n += bot.bag[i].getCount();
++        return new NetWorld.Terrain(bot.world, (s, p) -> 1, n, Set.of());
++    }
++
++    private boolean wall(BlockPos p) {
++        BlockState s = bot.world.getBlockState(p);
++        if (s.isAir() || NetWorld.openable(s) || s.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
++        var v = s.getCollisionShape(bot.world, p);
++        return !v.isEmpty() && v.max(Direction.Axis.Y) > 0.25;
++    }
++
++    private void digAt(BlockPos p) {
++        BlockHitResult hit = view(p);
++        dig(p, hit != null ? hit : new BlockHitResult(Vec3.atCenterOf(p), Direction.UP, p, false));
++    }
++
++    /** Keyingi qadam yo'lidagi to'siqni kovlaydi yoki oyoq ostiga blok qo'yadi. True - shu tick band. */
++    private boolean work(Pathfinder.Node a, Pathfinder.Node n, int now) {
++        List<BlockPos> cells = new ArrayList<>();
++        if (n.y() > a.y()) cells.add(new BlockPos(a.x(), a.y() + 2, a.z()));
++        for (int y = Math.max(a.y(), n.y()) + 1; y >= n.y(); y--) cells.add(new BlockPos(n.x(), y, n.z()));
++        for (BlockPos c : cells) {
++            if (!wall(c)) continue;
++            if (c.distToCenterSqr(bot.body.eye()) > 16) return false;
++            if (!dev.visudo.client.Natural.block(bot.world.getBlockState(c))) {
++                path = List.of();
++                return true;
++            }
++            digAt(c);
++            return true;
++        }
++        if (digging != null && !digging.equals(target)) stopDigging();
++        NetWorld.Terrain t = terrain();
++        if (!Pathfinder.needsFloor(t, n.x(), n.y(), n.z())) return false;
++        BlockPos at = new BlockPos(n.x(), n.y() - 1, n.z());
++        int slot = -1;
++        if (dev.visudo.client.Natural.filler(bot.hand())) slot = 36 + bot.held; // qo'lidagisi tugaguncha almashtirmaydi
++        for (int i = 9; i < 45 && slot < 0; i++) if (dev.visudo.client.Natural.filler(bot.bag[i])) slot = i;
++        if (slot < 0) {
++            path = List.of();
++            return true;
++        }
++        NetBody b = bot.body;
++        boolean column = n.x() == a.x() && n.z() == a.z();
++        double off = Math.hypot(a.x() + 0.5 - b.x, a.z() + 0.5 - b.z);
++        if (off > (column ? 0.25 : 0.6) && b.onGround) {
++            steer(a.x() + 0.5, a.y(), a.z() + 0.5, false);
++            return true;
++        }
++        if (bot.hand() != bot.bag[slot]) bot.hold(slot, 3);
++        if (column) {
++            if (b.onGround) b.jump = true;
++            if (b.y < n.y() - 0.02) return true;
++        }
++        if (now - layAt < 5) return true;
++        b.look(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5);
++        if (bot.place(at)) {
++            layAt = now;
++            scaffold.add(at);
++        }
++        return true;
++    }
++
++    /** O'zi qo'ygan dastgoh yoki pechni qaytarib oladi: yana kerak bo'ladi. True - ishlayapti. */
++    boolean takeBack(BlockPos p, int now) {
++        if (!bot.world.getBlockState(p).isAir()) gone = null;
++        label = "Dastgohini yig'ishtirmoqda";
++        if (bot.world.getBlockState(p).isAir()) {
++            if (!p.equals(gone)) {
++                gone = p;
++                goneAt = now;
++                stopDigging();
++            }
++            return pickUp(now, 6) || now - goneAt < 12;
++        }
++        if (p.distToCenterSqr(bot.body.eye()) > 16) walk(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, now);
++        else digAt(p);
++        return true;
++    }
++
++    /** Dastgoh qo'yishga joy yo'q (tor yo'lak): yon tomonini kovlaydi. */
++    void clearing(int now) {
++        BlockPos feet = BlockPos.containing(bot.body.x, bot.body.y + 0.1, bot.body.z);
++        for (Direction d : Direction.Plane.HORIZONTAL) {
++            for (int up = 1; up >= 0; up--) {
++                BlockPos q = feet.relative(d).above(up);
++                if (wall(q) && dev.visudo.client.Natural.block(bot.world.getBlockState(q)) && bot.world.getBlockState(q.below()).isSolidRender() | up == 1) {
++                    digAt(q);
++                    return;
++                }
++            }
++        }
++    }
++
++    // ---- qurish ----
++
++    final BuildPlan.Builder me = new BuildPlan.Builder() {
++        @Override
++        public net.minecraft.world.level.BlockGetter world() {
++            return bot.world;
++        }
++
++        @Override
++        public boolean loaded(BlockPos p) {
++            return bot.world.loaded(p.getX(), p.getZ());
++        }
++
++        @Override
++        public boolean has(net.minecraft.world.item.Item it) {
++            for (int s = 9; s < 45; s++) if (bot.bag[s].is(it)) return true;
++            return false;
++        }
++
++        @Override
++        public Vec3 at() {
++            return bot.body.pos();
++        }
++    };
++
++    private void build(int now) {
++        if (build == null) {
++            give(Order.STAY);
++            return;
++        }
++        tunnel = true;
++        if (piece < 0 && pickUp(now, 7)) return; // egasi tashlagan material
++        if (piece >= 0 && (build.done(me, piece) || now - pieceAt > 400)) {
++            if (!build.done(me, piece)) build.refuse(piece, now);
++            piece = -1;
++        }
++        if (piece < 0) {
++            if (now % 4 != 0) return;
++            piece = build.next(me, number, now);
++            pieceAt = now;
++            tries = 0;
++            plannedAt = now - 100;
++            path = List.of();
++            if (piece == -2) {
++                finish(now);
++                return;
++            }
++            if (piece < 0) {
++                label = build.missing.isEmpty() ? "Navbat kutmoqda" : "Yetishmaydi: " + build.lacking();
++                piece = -1;
++                return;
++            }
++        }
++        var what = build.piece(piece);
++        BlockPos at = build.at(piece);
++        label = "Qurmoqda: " + build.name;
++        NetBody b = bot.body;
++        boolean inside = b.box().inflate(0.02).intersects(new net.minecraft.world.phys.AABB(at)) && !what.state().getCollisionShape(bot.world, at).isEmpty();
++        BlockState there = bot.world.getBlockState(at);
++        double d = Math.sqrt(at.distToCenterSqr(b.eye()));
++        if (d > 4.1 || inside) {
++            near = inside ? 0 : 2;
++            if (inside) { // blok o'rnida turibdi: chetga chiqadi
++                double a = Math.atan2(b.z - at.getZ() - 0.5, b.x - at.getX() - 0.5) + (now - pieceAt > 100 ? 1.6 : 0);
++                walk(at.getX() + 0.5 + Math.cos(a) * 2, b.y, at.getZ() + 0.5 + Math.sin(a) * 2, now);
++            } else {
++                walk(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, now);
++            }
++            near = 0;
++            return;
++        }
++        path = List.of();
++        boolean second = BuildPlan.twice(what.state()) && there.is(what.state().getBlock());
++        if (!second && !there.canBeReplaced()) {
++            if (!dev.visudo.client.Natural.block(there) && !scaffold.contains(at)) {
++                build.refuse(piece, now);
++                piece = -1;
++                return;
++            }
++            digAt(at);
++            return;
++        }
++        stopDigging();
++        int slot = -1;
++        if (bot.hand().is(what.item())) slot = 36 + bot.held;
++        for (int i = 9; i < 45 && slot < 0; i++) if (bot.bag[i].is(what.item())) slot = i;
++        if (slot < 0) {
++            build.release(piece);
++            piece = -1;
++            return;
++        }
++        if (bot.hand() != bot.bag[slot]) bot.hold(slot, 4);
++        b.look(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5);
++        float yaw = BuildPlan.yaw(what.state());
++        if (!Float.isNaN(yaw)) {
++            b.yaw = yaw;
++            b.pitch = 20;
++        }
++        if (now - layAt < 6) return;
++        layAt = now;
++        if (turnedFor == piece) { // burilgani o'tgan tickda yuborilgan
++            if (second) bot.useOn(at, Direction.UP);
++            else if (++tries > 4 || !bot.place(at, BuildPlan.high(what.state()))) {
++                build.refuse(piece, now);
++                piece = -1;
++            }
++            turnedFor = -1;
++        } else {
++            turnedFor = piece;
++            layAt = now - 5;
++        }
++    }
++
++    private int preyId, preySince;
++    private int finishAt, nearOwner;
++    private BlockPos gone;
++    private int goneAt;
++    private int turnedFor = -1, tries;
++
++    /** Bino tugadi: o'zi qo'ygan vaqtinchalik ustunlarni yig'ishtiradi. */
++    private void finish(int now) {
++        label = "Havozalarni yig'ishtirmoqda";
++        scaffold.removeIf(p -> !dev.visudo.client.Natural.junk(bot.world.getBlockState(p)));
++        scaffold.removeIf(build::has);
++        if (finishAt == 0) finishAt = now;
++        if (scaffold.isEmpty() || now - finishAt > 1200) {
++            finishAt = 0;
++            scaffold.clear();
++            dev.visudo.client.Chat.info(bot.name + ": " + build.name + " tugadi");
++            give(Order.FOLLOW);
++            return;
++        }
++        BlockPos p = scaffold.get(scaffold.size() - 1);
++        piece = -1;
++        if (p.distToCenterSqr(bot.body.eye()) > 16) {
++            near = 2;
++            walk(p.getX() + 0.5, p.getY(), p.getZ() + 0.5, now);
++            near = 0;
++        } else {
++            digAt(p);
++        }
++    }
++
++    // ---- qalqon va kamon ----
++
++    private boolean shielded() {
++        return bot.bag[45].is(Items.SHIELD);
++    }
++
++    private void dropShield() {
++        if (shieldUntil == 0) return;
++        bot.release();
++        shieldUntil = 0;
++    }
++
++    private void lowerShield(int now) {
++        if (shieldUntil > 0 && now >= shieldUntil) dropShield();
++        if (drawAt >= 0) {
++            bot.release();
++            drawAt = -1;
++        }
++    }
++
++    /** Zarbalar orasida va o'q otayotgan mob qarshisida qalqonni ko'taradi. */
++    private void shield(NetBot.Seen e, int now) {
++        if (!shielded()) return;
++        boolean shooter = shooter(e.type);
++        double d = e.dist(bot.body);
++        boolean want = (shooter && d < 12 || d < 4) && now - hitAt < cooldown() - 2 && sees(e);
++        if (want && shieldUntil == 0) {
++            bot.useOffhand();
++            shieldUntil = now + 20;
++        } else if (!want && shieldUntil > 0) {
++            dropShield();
++        }
++        if (shieldUntil > 0) {
++            bot.body.look(e.x, e.y + 1.2, e.z);
++            bot.body.forward *= 0.3;
++            bot.body.sprint = false;
++        }
++    }
++
++    /** Uzoqdagi skelet yoki kreeperga kamondan otadi. */
++    private boolean shoot(NetBot.Seen e, int now) {
++        double d = e.dist(bot.body);
++        int bow = -1;
++        boolean arrows = false;
++        for (int i = 9; i < 45; i++) {
++            if (bot.bag[i].is(Items.BOW)) bow = i;
++            arrows |= bot.bag[i].is(Items.ARROW);
++        }
++        if (bow < 0 || !arrows || d < 5.5 || d > 14 || !sees(e)) {
++            if (drawAt >= 0) {
++                bot.release();
++                drawAt = -1;
++            }
++            return false;
++        }
++        dropShield();
++        if (bot.hand() != bot.bag[bow]) bot.hold(bow, 0);
++        Vec3 eye = bot.body.eye();
++        double dx = e.x - eye.x, dz = e.z - eye.z;
++        dev.visudo.core.Arc.Shot s = dev.visudo.core.Arc.aim(Math.hypot(dx, dz), e.y + e.type.getHeight() * 0.6 - eye.y, 3, 0.05);
++        if (s == null) return false;
++        bot.body.look(e.x, eye.y, e.z);
++        bot.body.pitch = (float) s.pitch();
++        label = "Kamondan otmoqda";
++        if (drawAt < 0) {
++            bot.use();
++            drawAt = now;
++        } else if (now - drawAt >= 22) {
++            bot.release();
++            drawAt = -1;
++        }
++        return true;
++    }
++
++    private int searchTurn, searchAt;
+     private double searchX, searchZ, fromX, fromZ;
+ 
+     private void search(int now) {
+@@ -473,6 +1187,34 @@ final class NetBrain {
+             fromX = b.x;
+             fromZ = b.z;
+         }
++        if (tunnel) { // jihozlanish: topilguncha bir tomonga ketaveradi
++            if (searchTurn == 0 || Math.hypot(b.x - searchX, b.z - searchZ) < 4 || now - searchAt > 260) {
++                double a = number * 2.4 + searchTurn++ / 5 * 0.9;
++                searchX = b.x + Math.cos(a) * 28;
++                searchZ = b.z + Math.sin(a) * 28;
++                searchAt = now;
++                bad.clear();
++            }
++            double top = ground(b.x, b.z, b.y);
++            if (b.y < top - 7) { // yer ostida: avval zinapoya bo'lib yuqoriga chiqadi
++                label = "Yer yuziga chiqmoqda";
++                if (upAt == 0 || Math.abs(b.y - upY) < 2.5 || now - upAt > 400) {
++                    double a = number * 2.4 + upTurn++ * 0.8;
++                    upAt = now;
++                    upX = b.x + Math.cos(a) * 9;
++                    upZ = b.z + Math.sin(a) * 9;
++                    upY = Math.min(top, b.y + 9);
++                }
++                near = 2;
++                walk(upX, upY, upZ, now);
++                near = 0;
++                searchTurn = 0;
++                return;
++            }
++            upAt = 0;
++            walk(searchX, ground(searchX, searchZ, b.y), searchZ, now);
++            return;
++        }
+         if (searchTurn > 24) {
+             label = "Yaqinda bunday blok topilmadi";
+             return;
+@@ -484,56 +1226,12 @@ final class NetBrain {
+             searchAt = now;
+         }
+         label = "Blok qidirmoqda";
+-        walk(searchX, b.y, searchZ, now);
+-    }
+-
+-    /** Blokning biror yuzi botning ko'ziga ko'rinib turibdimi: tosh ichidagi yoki devor ortidagisini bot bilmaydi. */
+-    private boolean visible(BlockPos p) {
+-        Vec3 eye = bot.body.eye(), c = Vec3.atCenterOf(p);
+-        for (Direction d : Direction.values()) {
+-            BlockPos q = p.relative(d);
+-            if (bot.world.getBlockState(q).isSolidRender() || (c.x - eye.x) * d.getStepX() + (c.y - eye.y) * d.getStepY() + (c.z - eye.z) * d.getStepZ() > -0.45) continue;
+-            if (looks-- <= 0) return false;
+-            Vec3 at = c.add(d.getStepX() * 0.49, d.getStepY() * 0.49, d.getStepZ() * 0.49);
+-            BlockHitResult hit = bot.world.clip(new ClipContext(eye, at, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()));
+-            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(p)) return true;
+-        }
+-        return false;
++        walk(searchX, tunnel ? ground(searchX, searchZ, b.y) : b.y, searchZ, now);
+     }
+ 
+     /** Turgan joydan blok ko'rinib, qo'l yetsa - uning ko'ringan yuzi. */
+     private BlockHitResult view(BlockPos p) {
+-        return view(bot.body.eye(), p);
+-    }
+-
+-    private BlockHitResult view(Vec3 eye, BlockPos p) {
+-        for (Direction d : Direction.values()) {
+-            Vec3 at = Vec3.atCenterOf(p).add(d.getStepX() * 0.45, d.getStepY() * 0.45, d.getStepZ() * 0.45);
+-            if (at.distanceTo(eye) > REACH) continue;
+-            BlockHitResult hit = bot.world.clip(new ClipContext(eye, at.add(at.subtract(eye).normalize().scale(0.2)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
+-            if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(p)) return hit;
+-        }
+-        return null;
+-    }
+-
+-    private BlockPos standFor(BlockPos p) {
+-        long t0 = System.nanoTime();
+-        NetWorld.Terrain t = new NetWorld.Terrain(bot.world);
+-        List<BlockPos> spots = new ArrayList<>();
+-        for (BlockPos f : BlockPos.betweenClosed(p.offset(-3, -5, -3), p.offset(3, 2, 3))) {
+-            if (Pathfinder.standable(t, f.getX(), f.getY(), f.getZ()) && !t.wet(f.getX(), f.getY(), f.getZ())
+-                && view(new Vec3(f.getX() + 0.5, f.getY() + NetBody.EYE, f.getZ() + 0.5), p) != null) spots.add(f.immutable());
+-        }
+-        spots.sort(Comparator.comparingDouble(f -> f.distToCenterSqr(bot.body.x, bot.body.y, bot.body.z)));
+-        Pathfinder.Node from = new Pathfinder.Node(Mth.floor(bot.body.x), Mth.floor(bot.body.y + 0.5), Mth.floor(bot.body.z));
+-        BlockPos out = null;
+-        for (BlockPos f : spots.subList(0, Math.min(3, spots.size()))) {
+-            if (!Pathfinder.find(t, from, f.getX(), f.getY(), f.getZ(), 2500).complete()) continue;
+-            out = f;
+-            break;
+-        }
+-        debt += System.nanoTime() - t0;
+-        return out;
++        return NetSight.view(bot.world, bot.body.eye(), p);
+     }
+ 
+     private void dig(BlockPos p, BlockHitResult hit) {
+@@ -563,20 +1261,14 @@ final class NetBrain {
+         if (hard < 0 || progress < -1) return 0;
+         if (hard == 0) return 1;
+         boolean right = !st.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(st);
+-        return Math.max(1, tool.getDestroySpeed(st)) / hard / (right ? 30 : 100);
++        float v = Math.max(1, tool.getDestroySpeed(st)) / hard / (right ? 30 : 100);
++        if (!bot.body.onGround) v /= 5; // server ham shunday sanaydi
++        if (!bot.world.getFluidState(BlockPos.containing(bot.body.eye())).isEmpty()) v /= 5;
++        return v;
+     }
+ 
+     private int bestTool(BlockState st) {
+-        int best = -1;
+-        float top = 1;
+-        for (int i = 9; i < 45; i++) {
+-            float s = bot.bag[i].isEmpty() ? 1 : bot.bag[i].getDestroySpeed(st) + (bot.bag[i].isCorrectToolForDrops(st) ? 0.5f : 0);
+-            if (s > top) {
+-                top = s;
+-                best = i;
+-            }
+-        }
+-        return best;
++        return NetSight.bestTool(bot.bag, st);
+     }
+ 
+     private void stopDigging() {
+@@ -585,10 +1277,16 @@ final class NetBrain {
+         progress = 0;
+     }
+ 
+-    private boolean pickUp(int now, double within) {
++    /** Narsaga yaqinroq sherik bo'lsa, unga qoldiradi. */
++    private boolean mine(NetBot.Seen e) {
++        for (NetBot o : NetSquad.playing()) if (o != bot && e.dist(o.body) + 0.3 < e.dist(bot.body)) return false;
++        return true;
++    }
++
++    boolean pickUp(int now, double within) {
+         NetBot.Seen best = null;
+         for (NetBot.Seen e : bot.seen.values()) {
+-            if (e.type != EntityType.ITEM || bad.contains((long) e.id) || e.dist(bot.body) > within) continue;
++            if (e.type != EntityType.ITEM || bad.contains((long) e.id) || e.dist(bot.body) > within || !mine(e)) continue;
+             if (best == null || e.dist(bot.body) < best.dist(bot.body)) best = e;
+         }
+         if (best == null) return false;
+@@ -601,7 +1299,9 @@ final class NetBrain {
+             return false;
+         }
+         if (best.dist(bot.body) < 0.5) return true; // endi tushgan narsa yarim soniyadan keyin olinadi
++        item = true;
+         walk(best.x, best.y, best.z, now);
++        item = false;
+         return true;
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/net/NetChores.java b/src/client/java/dev/visudo/client/net/NetChores.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a868e1fd1aaeb751fd72525d99b847eaf9bcd17
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/net/NetChores.java
+@@ -0,0 +1,231 @@
++package dev.visudo.client.net;
++
++import java.util.HashSet;
++import java.util.Set;
++import java.util.concurrent.ExecutionException;
++import java.util.concurrent.Future;
++import java.util.function.Predicate;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
++import net.minecraft.world.inventory.ClickType;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.CropBlock;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.minecraft.world.phys.Vec3;
++
++/** Offline botning uy ishlari: pishgan ekinni yig'ib, o'rniga qayta ekish, narsalarni sandiqqa taxlash va ikki nuqta orasida patrul. */
++final class NetChores {
++    private static final Predicate<BlockState> RIPE = s -> s.getBlock() instanceof CropBlock c && c.isMaxAge(s) || s.is(Blocks.NETHER_WART) && s.getValue(BlockStateProperties.AGE_3) == 3;
++    private static final Predicate<BlockState> BOX = s -> s.is(Blocks.CHEST) || s.is(Blocks.BARREL) || s.is(Blocks.TRAPPED_CHEST);
++
++    /** Hosili olinib, hali ekilmagan kataklar: hamma botga umumiy. */
++    private static final java.util.Map<BlockPos, Item> GAPS = new java.util.HashMap<>();
++    private final NetBot bot;
++    private final NetBrain brain;
++    private Future<NetSight.Found> seek;
++    private int gapAt;
++    private BlockPos gap, at, stand, replant, chest;
++    private Item seed;
++    private final Set<Long> bad = new HashSet<>();
++    private int next, since, openAt, slot, full;
++    Vec3 from, to;
++    private boolean back;
++
++    NetChores(NetBot bot, NetBrain brain) {
++        this.bot = bot;
++        this.brain = brain;
++    }
++
++    void reset() {
++        seek = null;
++        at = replant = chest = null;
++        bad.clear();
++        GAPS.clear();
++        next = openAt = full = 0;
++        if (bot.menuId != 0) bot.closeMenu();
++    }
++
++    /** Ikki nuqta orasida yuradi. */
++    void patrol(int now) {
++        Vec3 goal = back ? from : to;
++        if (goal == null) return;
++        if (goal.distanceTo(bot.body.pos()) < 2 || now - since > 1200) {
++            back = !back;
++            since = now;
++        }
++        brain.walk(goal.x, goal.y, goal.z, now);
++    }
++
++    /** Ko'zga ko'ringan eng yaqin mos blok; tayyor bo'lguncha false. */
++    private boolean look(Predicate<BlockState> want, int now) {
++        if (seek == null) {
++            if (now < next) return false;
++            next = now + 20;
++            NetSight eyes = new NetSight(bot, false, Set.of());
++            Set<Long> skip = new HashSet<>(bad);
++            for (NetBrain b : NetSquad.brains()) if (b != brain && b.chores.at != null) skip.add(b.chores.at.asLong());
++            seek = NetSight.WORK.submit(() -> eyes.scan(want, skip));
++            return false;
++        }
++        if (!seek.isDone()) return false;
++        try {
++            NetSight.Found f = seek.get();
++            at = f.target();
++            stand = f.stand();
++            if (at == null) bad.clear(); // qolganlariga boshqa joydan yana urinib ko'radi
++            else bad.addAll(f.bad());
++            since = now;
++        } catch (InterruptedException | ExecutionException e) {
++            at = null;
++        }
++        seek = null;
++        return true;
++    }
++
++    private int find(Item it) {
++        for (int i = 9; i < 45; i++) if (bot.bag[i].is(it)) return i;
++        return -1;
++    }
++
++    static Item seed(Block crop) {
++        return crop == Blocks.WHEAT ? Items.WHEAT_SEEDS : crop == Blocks.CARROTS ? Items.CARROT : crop == Blocks.POTATOES ? Items.POTATO : crop == Blocks.BEETROOTS ? Items.BEETROOT_SEEDS : crop == Blocks.NETHER_WART ? Items.NETHER_WART : null;
++    }
++
++    /** Dehqonchilik: sumka to'lsa yaqindagi sandiqqa bo'shatadi. */
++    void farm(int now) {
++        if (bot.menuId != 0 || full > 0 || count() >= 30) {
++            brain.label = "Hosilni sandiqqa olib boryapti";
++            full = 1;
++            int r = store(now, true);
++            if (r != 0) full = 0;
++            return;
++        }
++        if (replant != null) {
++            int s = seed == null ? -1 : find(seed);
++            if (s >= 0 && bot.world.getBlockState(replant).isAir() && now - since < 40) {
++                if (now % 4 == 0) {
++                    bot.hold(s, 5);
++                    bot.body.look(replant.getX() + 0.5, replant.getY(), replant.getZ() + 0.5);
++                    bot.useOn(replant.below(), Direction.UP);
++                }
++                return;
++            }
++            if (RIPE.test(bot.world.getBlockState(replant)) && now - since < 20) return; // server hali tasdiqlamadi
++            if (!bot.world.getBlockState(replant).isAir() || now - since >= 40) {
++                if (bot.world.getBlockState(replant).isAir()) GAPS.put(replant, seed); // urug' yetmadi: bo'sh turgan, urug'i bor bot ekadi
++                replant = null;
++            }
++            else if (s < 0 && !brain.pickUp(now, 4)) return; // urug' hozir yerdan olinadi
++            else return;
++        }
++        if (at == null && brain.pickUp(now, 8)) return;
++        if (at != null && !RIPE.test(bot.world.getBlockState(at))) at = null;
++        if (at == null && sow(now)) return;
++        if (at == null) {
++            if (look(RIPE, now) && at == null) brain.label = "Ekin pishishini kutmoqda";
++            return;
++        }
++        brain.label = "Hosil yig'moqda";
++        if (Vec3.atCenterOf(at).distanceTo(bot.body.eye()) > 4) {
++            brain.walk(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5, now);
++            if (now - since > 300) {
++                bad.add(at.asLong());
++                at = null;
++            }
++            return;
++        }
++        seed = seed(bot.world.getBlockState(at).getBlock());
++        bot.body.look(at.getX() + 0.5, at.getY() + 0.3, at.getZ() + 0.5);
++        bot.dig(Action.START_DESTROY_BLOCK, at, Direction.UP);
++        bot.swing();
++        replant = at;
++        since = now;
++        at = null;
++    }
++
++    /** Ekilmay qolgan bo'sh katakni ekadi. */
++    private boolean sow(int now) {
++        BlockPos best = null;
++        for (var e : GAPS.entrySet()) {
++            if (e.getValue() == null || find(e.getValue()) < 0) continue;
++            if (best == null || e.getKey().distToCenterSqr(bot.body.pos()) < best.distToCenterSqr(bot.body.pos())) best = e.getKey();
++        }
++        if (best == null) return false;
++        if (!best.equals(gap)) {
++            gap = best;
++            gapAt = now;
++        }
++        if (!bot.world.getBlockState(best).isAir() || !bot.world.getBlockState(best.below()).is(Blocks.FARMLAND) && !bot.world.getBlockState(best.below()).is(Blocks.SOUL_SAND) || now - gapAt > 200) {
++            GAPS.remove(best);
++            return true;
++        }
++        brain.label = "Bo'sh joyga ekmoqda";
++        if (Vec3.atCenterOf(best).distanceTo(bot.body.eye()) > 4) brain.walk(best.getX() + 0.5, best.getY(), best.getZ() + 0.5, now);
++        else if (now % 5 == 0) {
++            bot.hold(find(GAPS.get(best)), 5);
++            bot.body.look(best.getX() + 0.5, best.getY(), best.getZ() + 0.5);
++            bot.useOn(best.below(), Direction.UP);
++        }
++        return true;
++    }
++
++    private int count() {
++        int n = 0;
++        for (int i = 9; i < 45; i++) if (!bot.bag[i].isEmpty()) n++;
++        return n;
++    }
++
++    private boolean stays(ItemStack s, boolean farming) {
++        return s.isDamageableItem() || s.is(Items.BREAD) || s.is(Items.TORCH) || s.is(Items.ARROW) || s.is(Items.TOTEM_OF_UNDYING) || s.is(Items.GOLDEN_APPLE)
++            || farming && (s.is(Items.WHEAT_SEEDS) || s.is(Items.BEETROOT_SEEDS)) && s.getCount() < 64;
++    }
++
++    /** Eng yaqin sandiqqa taxlaydi. 1 - tugadi, 0 - ishlayapti, -1 - sandiq yo'q. */
++    int store(int now, boolean farming) {
++        if (chest == null) {
++            if (!look(BOX, now)) return 0;
++            if (at == null) {
++                brain.label = "Yaqinda sandiq ko'rinmayapti";
++                return -1;
++            }
++            chest = at;
++            at = null;
++            openAt = now;
++            slot = 0;
++        }
++        if (bot.menuId == 0) {
++            if (now - openAt > 400) { // ocholmadi: ustida blok bor yoki himoyalangan
++                bad.add(chest.asLong());
++                chest = null;
++                return 0;
++            }
++            if (Vec3.atCenterOf(chest).distanceTo(bot.body.eye()) > 3.8) brain.walk(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5, now);
++            else if (now % 15 == 0) {
++                bot.body.look(chest.getX() + 0.5, chest.getY() + 0.5, chest.getZ() + 0.5);
++                bot.useOn(chest, Direction.UP);
++            }
++            return 0;
++        }
++        if (bot.menu.length <= 36 || now % 3 != 0) return 0;
++        int base = bot.menu.length - 36;
++        while (slot < 36) {
++            int s = base + slot++;
++            if (bot.menu[s].isEmpty() || stays(bot.menu[s], farming)) continue;
++            bot.clickMenu(s, 0, ClickType.QUICK_MOVE);
++            return 0;
++        }
++        boolean room = false;
++        for (int i = 0; i < base; i++) room |= bot.menu[i].isEmpty();
++        bot.closeMenu();
++        if (!room) bad.add(chest.asLong()); // to'ldi: keyingisi boshqasiga
++        chest = null;
++        slot = 0;
++        return 1;
++    }
++}
