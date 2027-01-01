@@ -1,0 +1,28 @@
+diff --git a/versions/26.1.py b/versions/26.1.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b1a6a3b7bc63c29c811db9d3f7713e84adb5c82
+--- /dev/null
++++ b/versions/26.1.py
+@@ -0,0 +1,22 @@
++"""26.1 da 26.2 dan farq qiladigan joylar."""
++everywhere((r'net\.minecraft\.world\.entity\.EntityTypes\.', 'net.minecraft.world.entity.EntityType.'), (r'Blocks\.DYED_TERRACOTTA\.(\w+)\(\)', lambda m: 'Blocks.' + re.sub('([A-Z])', r'_\1', m[1]).upper() + '_TERRACOTTA'))
++back('RtsScreen.java', ('minecraft.gui.hud.isHidden()', 'minecraft.options.hideGui'))
++back('gui/Hud.java', ('mc.gui.hud.isHidden()', 'mc.options.hideGui'))
++back('Now.java', ('''        var hud = Minecraft.getInstance().gui.hud;
++        if (hud.isHidden() != hide) hud.toggle();
++''', '''        Minecraft.getInstance().options.hideGui = hide;
++'''))
++back('Xray.java', ('mc.levelExtractor.allChanged()', 'mc.levelRenderer.allChanged()'))
++back('RtsCamera.java', ('chuqurlik teskari yuradi (yaqin - 1, uzoq - 0)', "chuqurlik oralig'i videokartaga bog'liq"), ('-w, w, -h, h, 1200, -600, com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()', '-w, w, -h, h, -600, 1200, com.mojang.blaze3d.systems.RenderSystem.getDevice().isZZeroToOne()'))
++restore('SkinsScreen.java', ('g.submitSkinRenderState(', 'g.skin('), ('g.submitEntityRenderState(', 'g.entity('))
++everywhere((r'com\.mojang\.blaze3d\.Blaze3D\.open(Uri|Path)\(', r'net.minecraft.util.Util.getPlatform().open\1('))
++restyle('SkinsScreen.java')
++back('PanoramaMixin.java', ('int h, CallbackInfo info', 'int h, boolean spin, CallbackInfo info'))
++back('SectionOcclusionGraphMixin.java', ('import net.minecraft.client.renderer.SectionOcclusionGraph;', 'import net.minecraft.client.renderer.LevelRenderer;'), ('@Mixin(SectionOcclusionGraph.class)', '@Mixin(LevelRenderer.class)'))
++back('LightCoordsUtilMixin.java', ('Lnet/minecraft/util/LightCoordsUtil$BrightnessGetter;', 'Lnet/minecraft/client/renderer/LevelRenderer$BrightnessGetter;'), ('LightCoordsUtil.BrightnessGetter how', 'LevelRenderer.BrightnessGetter how'), ('@Mixin(LightCoordsUtil.class)', '@Mixin(LevelRenderer.class)'),
++     ('import net.minecraft.client.renderer.chunk.RenderSectionRegion;', 'import net.minecraft.client.renderer.LevelRenderer;\nimport net.minecraft.client.renderer.chunk.RenderSectionRegion;'))
++everywhere((r'\.gui\.screen\(\)', '.screen'), (r'\.gui\.setScreen\(', '.setScreen('))
++back('RtsGameTest.java', ('!c.gui.hud.isHidden()', '!c.options.hideGui'))
++back('DesignGameTest.java', ('c.gui.hud.getChat()', 'c.gui.getChat()'))
++back('MenuGameTest.java', ('.gui.overlay()', '.getOverlay()'))
++everywhere((r'\.getConnection\(\)\.waitForChunksRender', '.getClientLevel().waitForChunksRender'))
