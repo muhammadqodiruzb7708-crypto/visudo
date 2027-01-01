@@ -1,0 +1,623 @@
+diff --git a/src/client/java/dev/visudo/client/modules/TntCartModule.java b/src/client/java/dev/visudo/client/modules/TntCartModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..15216a903ce0122789a55a5a9ae10963b9b41423
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/TntCartModule.java
+@@ -0,0 +1,132 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Arc;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.DoubleSetting;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.tags.ItemTags;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.item.enchantment.EnchantmentHelper;
++import net.minecraft.world.item.enchantment.Enchantments;
++import net.minecraft.world.phys.Vec3;
++
++/** Flame kamondan o'q uzadi va u yetib borguncha nishon yoniga rels bilan TNT vagonetka qo'yadi: yonayotgan o'q vagonetkani darhol portlatadi. */
++public final class TntCartModule extends FoeModule {
++    private final DoubleSetting self = add(new DoubleSetting("max-self", "O'zingizga shundan ko'p zarar tegsa ishlatmaydi.", 8, 0, 20));
++    private static final int DRAW = 7;
++    private final Place.Hand hand = new Place.Hand(Turns.BOMB);
++    private BlockPos spot;
++    private int stage, wait, carts;
++
++    public TntCartModule() {
++        super("tnt-minecart", "Flame kamon bilan: o'q yetguncha nishon yoniga rels va TNT vagonetka qo'yadi.", 5, 6);
++    }
++
++    public int carts() {
++        return carts;
++    }
++
++    @Override
++    protected void onEnable() {
++        reset(null);
++        carts = 0;
++    }
++
++    @Override
++    protected void onDisable() {
++        reset(Minecraft.getInstance());
++    }
++
++    private void reset(Minecraft mc) {
++        if (mc != null) {
++            Turns.key(this, mc.options.keyUse, false);
++            hand.restore(mc.player);
++        }
++        spot = null;
++        stage = 0;
++    }
++
++    private static boolean flame(LocalPlayer p, ItemStack s) {
++        return s.is(Items.BOW) && p.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.FLAME).map(h -> EnchantmentHelper.getItemEnchantmentLevel(h, s) > 0).orElse(false);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (wait > 0) wait--;
++        if (!ready(mc) || Fight.isBusy()) {
++            if (stage > 0) reset(mc);
++            return;
++        }
++        if (wait > 0) return;
++        int bow = slot(p, s -> flame(p, s)), rail = slot(p, s -> s.is(ItemTags.RAILS)), cart = slot(p, s -> s.is(Items.TNT_MINECART));
++        if (stage == 0) {
++            LivingEntity foe = bow < 0 || rail < 0 || cart < 0 || PilotHands.count(p, s -> s.is(ItemTags.ARROWS)) == 0 ? null : target(mc, true);
++            if (foe == null || p.isUsingItem() && !MobShieldModule.raisedByUs()) return;
++            spot = near(mc, p, foe);
++            if (spot == null) return;
++            if (p.isUsingItem()) {
++                MobShieldModule.lower(mc, DRAW + 6);
++                return;
++            }
++            if (!hand.select(p, bow)) return;
++            Turns.key(this, mc.options.keyUse, true);
++            stage = 1;
++            return;
++        }
++        if (!Turns.take(hand, Turns.BOMB, 2, Part.HAND, Part.LOOK)) {
++            reset(mc);
++            return;
++        }
++        if (stage <= DRAW) {
++            Vec3 eye = p.getEyePosition(), at = Vec3.atBottomCenterOf(spot).add(0, 0.35, 0).subtract(eye);
++            Arc.Shot shot = Arc.aim(Math.hypot(at.x, at.z), at.y, Arc.bowSpeed(Math.max(4, p.getTicksUsingItem())), 0.05);
++            if (shot != null) turn(p, Fight.yaw(at.x, at.z), shot.pitch(), 60);
++            if (++stage > DRAW) {
++                Turns.key(this, mc.options.keyUse, false);
++                mc.gameMode.releaseUsingItem(p);
++            }
++            return;
++        }
++        BlockPos at = spot;
++        boolean laid = mc.level.getBlockState(at).is(BlockTags.RAILS);
++        if (!laid) {
++            p.getInventory().setSelectedSlot(rail);
++            laid = Place.place(mc, at);
++        }
++        if (laid) {
++            p.getInventory().setSelectedSlot(cart);
++            if (click(mc, at, Direction.UP, InteractionHand.MAIN_HAND)) carts++;
++        }
++        reset(mc);
++        wait = 20;
++    }
++
++    /** Nishon yonidagi bo'sh katak: o'qning yo'lini nishonning o'zi to'smaydi va portlash o'zimizga eng kam tegadi. */
++    private BlockPos near(Minecraft mc, LocalPlayer p, LivingEntity foe) {
++        BlockPos best = null;
++        double low = self.get();
++        BlockPos feet = foe.blockPosition();
++        for (BlockPos q : BlockPos.betweenClosed(feet.offset(-2, -1, -2), feet.offset(2, 0, 2))) {
++            BlockPos under = q.below();
++            if (!Place.possible(mc, q) || !mc.level.getBlockState(under).isFaceSturdy(mc.level, under, Direction.UP)) continue;
++            Vec3 c = Vec3.atBottomCenterOf(q).add(0, 0.35, 0);
++            if (c.distanceTo(foe.position()) > 2.3 || foe.getBoundingBox().inflate(0.3).clip(p.getEyePosition(), c).isPresent()) continue;
++            if (!mc.level.getEntities(null, new net.minecraft.world.phys.AABB(q)).isEmpty()) continue;
++            double own = Bang.damage(mc.level, p, c, Bang.seen(mc.level, c, p), 5); // tezligiga qarab kuchi 4 dan 5.5 gacha
++            if (own > low || own >= Bang.health(p) - 2) continue;
++            low = own;
++            best = q.immutable();
++        }
++        return best;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/ToggleSneakModule.java b/src/client/java/dev/visudo/client/modules/ToggleSneakModule.java
+index 800303af014080a07b4e41a7c56ea0388c3adb92..d3cd1358347c780856978b2cded58a6a50a112de 100644
+--- a/src/client/java/dev/visudo/client/modules/ToggleSneakModule.java
++++ b/src/client/java/dev/visudo/client/modules/ToggleSneakModule.java
+@@ -13,11 +13,11 @@ public final class ToggleSneakModule extends Module {
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (mc.player != null && mc.screen == null) mc.options.keyShift.setDown(true);
++        if (mc.player != null && mc.screen == null) Turns.key(this, mc.options.keyShift, true);
+     }
+ 
+     @Override
+     protected void onDisable() {
+-        Minecraft.getInstance().options.keyShift.setDown(false);
++        Turns.key(this, Minecraft.getInstance().options.keyShift, false);
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/ToolSaverModule.java b/src/client/java/dev/visudo/client/modules/ToolSaverModule.java
+index 918c821c6be91a5a5d5f03f044e052268f27bc1d..8a17c9ca9dd27494763f5e68f997b11509108ff4 100644
+--- a/src/client/java/dev/visudo/client/modules/ToolSaverModule.java
++++ b/src/client/java/dev/visudo/client/modules/ToolSaverModule.java
+@@ -23,6 +23,7 @@ public final class ToolSaverModule extends Module {
+         if (p == null || mc.screen != null || !worn(p.getInventory().getItem(p.getInventory().getSelectedSlot()))) return;
+         for (int i = 0; i < 9; i++) {
+             if (!worn(p.getInventory().getItem(i))) {
++                if (!Turns.take(this, Turns.IDLE, 0, dev.visudo.core.Claims.Part.HAND)) return;
+                 p.getInventory().setSelectedSlot(i);
+                 p.displayClientMessage(Component.literal("Asbob sinay deyapti, almashtirildi"), true);
+                 return;
+diff --git a/src/client/java/dev/visudo/client/modules/TotemCounterModule.java b/src/client/java/dev/visudo/client/modules/TotemCounterModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..cbccb515cf57924b90f7738a13c7337b883ea563
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/TotemCounterModule.java
+@@ -0,0 +1,66 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.Chat;
++import dev.visudo.core.Category;
++import dev.visudo.core.ChoiceSetting;
++import dev.visudo.core.Corners;
++import dev.visudo.core.Module;
++import dev.visudo.menu.HudCard;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import net.minecraft.client.Minecraft;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.player.Player;
++
++/** Kim nechta totem sarflaganini sanaydi. O'yinchi o'lsa, hisobi noldan boshlanadi. */
++public final class TotemCounterModule extends Module implements CardModule {
++    private static final Map<String, Integer> POPS = new LinkedHashMap<>();
++    private final ChoiceSetting corner = add(new ChoiceSetting("corner", "Karta ekranning qaysi burchagida turadi.", Corners.TOP_RIGHT, Corners.ALL));
++
++    public TotemCounterModule() {
++        super("totem-counter", "Har bir o'yinchi nechta totem sarflaganini sanaydi.", Category.COMBAT);
++    }
++
++    /** O'yin aytadi: shu jonzotni totem qutqardi. */
++    public static void popped(LivingEntity e) {
++        if (!(e instanceof Player) || !e.level().isClientSide()) return;
++        String name = e.getName().getString();
++        int n = POPS.merge(name, 1, Integer::sum);
++        if (dev.visudo.core.Modules.get("totem-counter") instanceof Module m && m.isEnabled() && e != Minecraft.getInstance().player) Chat.info(name + " totem sarfladi, jami " + n);
++    }
++
++    public static int of(String name) {
++        return POPS.getOrDefault(name, 0);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (mc.level == null) {
++            POPS.clear();
++            return;
++        }
++        for (Player p : mc.level.players()) if (p.isDeadOrDying()) POPS.remove(p.getName().getString());
++    }
++
++    @Override
++    public String corner() {
++        return corner.get();
++    }
++
++    @Override
++    public String title() {
++        return "Totemlar";
++    }
++
++    @Override
++    public List<HudCard.Row> rows() {
++        List<HudCard.Row> out = new ArrayList<>();
++        POPS.forEach((n, c) -> {
++            if (out.size() < 8) out.add(new HudCard.Row(n, "" + c, 0xFFFFD84A));
++        });
++        return out;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/TotemHotbarModule.java b/src/client/java/dev/visudo/client/modules/TotemHotbarModule.java
+index 943ae63c7aad18191b18f4b6196efec7cec64055..dc068610767e26697a6eb1301a5d10d414d41e54 100644
+--- a/src/client/java/dev/visudo/client/modules/TotemHotbarModule.java
++++ b/src/client/java/dev/visudo/client/modules/TotemHotbarModule.java
+@@ -15,7 +15,7 @@ public final class TotemHotbarModule extends Module {
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (!Inv.ready(mc)) return;
++        if (!Inv.ready(mc) || !Turns.open(this, Turns.IDLE, dev.visudo.core.Claims.Part.BAG)) return;
+         LocalPlayer p = mc.player;
+         for (int i = 0; i < 9; i++) {
+             if (p.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) return;
+diff --git a/src/client/java/dev/visudo/client/modules/Turns.java b/src/client/java/dev/visudo/client/modules/Turns.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..339931a62217ef0711c7e0815dd63a5ea360752a
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/Turns.java
+@@ -0,0 +1,121 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Claims;
++import dev.visudo.core.Claims.Part;
++import java.util.function.BooleanSupplier;
++import net.minecraft.client.KeyMapping;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
++import net.minecraft.world.entity.player.Inventory;
++
++/**
++ * Modullar birga yoqilganda navbat: qo'l, nigoh, oyoq va sumka bir vaqtda bitta modulniki. Muhimlik tartibi shu yerda, bitta joyda:
++ * jonni saqlash, ovqat, kombo, portlovchilar, himoya bloklari, oddiy urish, avtopilot, qurilish ishlari, mayda ishlar.
++ */
++public final class Turns {
++    static final int SAVE = 90, FOOD = 80, COMBO = 70, BOMB = 60, GUARD = 55, ATTACK = 50, PILOT = 30, WORK = 20, IDLE = 10;
++
++    private static final Claims CLAIMS = new Claims();
++    private static final Claims.Held<KeyMapping> KEYS = new Claims.Held<>();
++    private static final Claims.Home HOME = new Claims.Home();
++    private static LocalPlayer body;
++
++    private Turns() {
++    }
++
++    /** Modullardan oldin, har tickda bir marta. */
++    public static void tick(Minecraft mc) {
++        CLAIMS.tick();
++        if (mc.player == body) return;
++        body = mc.player; // yangi dunyo yoki qayta tug'ilish: eski egalik kuchini yo'qotadi
++        CLAIMS.clear();
++        HOME.clear();
++    }
++
++    static boolean take(Object who, int rank, int ticks, Part... parts) {
++        return CLAIMS.take(who, rank, ticks, parts);
++    }
++
++    static boolean open(Object who, int rank, Part part) {
++        return CLAIMS.open(who, rank, part);
++    }
++
++    static boolean mine(Object who, Part part) {
++        return CLAIMS.mine(who, part);
++    }
++
++    static void drop(Object who, Part... parts) {
++        CLAIMS.drop(who, parts);
++    }
++
++    /** Tugmani bosib turadi yoki qo'yib yuboradi. Boshqa modul ham bosib turgan bo'lsa, tugma ko'tarilmaydi. */
++    static void key(Object who, KeyMapping key, boolean down) {
++        boolean had = KEYS.has(who, key);
++        boolean on = KEYS.press(who, key, down);
++        if (on) key.setDown(true);
++        else if (had) key.setDown(false);
++    }
++
++    static void keys(Object who, boolean down, KeyMapping... keys) {
++        for (KeyMapping k : keys) key(who, k, down);
++    }
++
++    /** Modul tugmani avval bosmagan bo'lsa ham ko'taradi (yo'lni o'zi boshqaradigan modullar uchun), boshqa modul bosib turganiga tegmaydi. */
++    static void up(Object who, KeyMapping key) {
++        if (!KEYS.press(who, key, false)) key.setDown(false);
++    }
++
++    /** Katakni tanlaydi. Qo'l muhimroq ishda band bo'lsa false. */
++    static boolean select(Object who, int rank, LocalPlayer p, int slot, int ticks) {
++        if (!take(who, rank, ticks, Part.HAND)) return false;
++        Inventory inv = p.getInventory();
++        if (inv.getSelectedSlot() == slot) return true;
++        HOME.leave(who, inv.getSelectedSlot());
++        inv.setSelectedSlot(slot);
++        return true;
++    }
++
++    /** O'yinchining o'z katagini qaytaradi (boshqa modul hali ishlatayotgan bo'lsa, o'sha qaytaradi). */
++    static void restore(Object who, LocalPlayer p) {
++        Object owner = CLAIMS.owner(Part.HAND);
++        int slot = HOME.back(who, owner != null && owner != who);
++        drop(who, Part.HAND);
++        if (slot >= 0 && p != null) p.getInventory().setSelectedSlot(slot);
++    }
++
++    /** Hozir kim nimani ushlab turibdi (sinov uchun); hamma modul o'chiq bo'lsa bo'sh. */
++    public static String held() {
++        StringBuilder out = new StringBuilder();
++        for (Part part : Part.values()) if (CLAIMS.owner(part) != null) out.append(part).append('=').append(CLAIMS.owner(part).getClass().getSimpleName()).append(' ');
++        for (KeyMapping k : Minecraft.getInstance().options.keyMappings) if (KEYS.any(k)) out.append("key:").append(k.getName()).append(' ');
++        return out.toString().trim();
++    }
++
++    static boolean away(Object who) {
++        return HOME.away(who);
++    }
++
++    /**
++     * Bitta tick ichida boshqa katakdagi buyumni ishlatib, darhol qaytadi: qo'ldagi qurolning tiklanishi buzilmaydi.
++     * Shit ko'tarilgan bo'lsa, avval tushiriladi va keyingi tickda qayta uriniladi.
++     */
++    static boolean quick(Object who, int rank, Minecraft mc, int slot, BooleanSupplier act) {
++        LocalPlayer p = mc.player;
++        if (slot < 0 || slot > 8 || !open(who, rank, Part.HAND)) return false;
++        if (p.isUsingItem()) {
++            if (MobShieldModule.raisedByUs()) MobShieldModule.lower(mc, 3);
++            return false;
++        }
++        Inventory inv = p.getInventory();
++        int old = inv.getSelectedSlot();
++        if (old == slot) return act.getAsBoolean();
++        inv.setSelectedSlot(slot);
++        try {
++            return act.getAsBoolean();
++        } finally {
++            inv.setSelectedSlot(old);
++            p.connection.send(new ServerboundSetCarriedItemPacket(old)); // server ham shu tickning o'zida qaytganini bilsin
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/XrayModule.java b/src/client/java/dev/visudo/client/modules/XrayModule.java
+index fcd84609e020b8c870258b1922e4dafe768c80e5..a6fbee8a1417acb99a431a381a036fa9ecadf984 100644
+--- a/src/client/java/dev/visudo/client/modules/XrayModule.java
++++ b/src/client/java/dev/visudo/client/modules/XrayModule.java
+@@ -1,5 +1,7 @@
+ package dev.visudo.client.modules;
+ 
++import dev.visudo.client.Xray;
++import dev.visudo.core.BlocksSetting;
+ import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
+ import dev.visudo.core.ChoiceSetting;
+@@ -11,14 +13,22 @@ import java.util.EnumMap;
+ import java.util.List;
+ 
+ /**
+- * Shows the ores around you through stone and walls. It reads the blocks the game already loaded (the same ones the ore
+- * finder reads) and lays frames over the screen where they are, so no block, texture or packet is changed and the world
+- * looks the same to the server. It is a picture over the game, like the esp frames, so it costs a handful of rectangles
+- * per ore. For single-player and your own server.
++ * Ikki usul. "Bloklar" - Meteor clientdagidek: faqat tanlangan bloklar chiziladi, qolgan hamma narsa ko'rinmaydi ({@link Xray}).
++ * "Ramka" - dunyo o'zgarmaydi, rudalar ustiga ekranda ramka chiziladi. Ikkalasida ham serverga hech narsa yuborilmaydi.
+  */
+ public final class XrayModule extends Module {
+     public static final String BOX = "Quti", WIRE = "3D quti", GLOW = "Nur", DOT = "Nuqta";
+     private static final int MAX_FINDS = 900;
++    private static final String BLOCKS = "Bloklar", FRAMES = "Ramka";
++
++    private final ChoiceSetting mode = add(new ChoiceSetting("mode", "Bloklar: faqat tanlangan bloklar ko'rinadi (Meteor uslubi). Ramka: dunyo ustiga ramka chiziladi.", BLOCKS, BLOCKS, FRAMES));
++    private final BlocksSetting shownBlocks = add(new BlocksSetting("ko'rinadigan-bloklar", "Shu bloklar ko'rinadi: istalganini qo'shing yoki olib tashlang.", false,
++        "coal_ore", "deepslate_coal_ore", "iron_ore", "deepslate_iron_ore", "copper_ore", "deepslate_copper_ore", "gold_ore", "deepslate_gold_ore", "redstone_ore", "deepslate_redstone_ore", "lapis_ore", "deepslate_lapis_ore",
++        "diamond_ore", "deepslate_diamond_ore", "emerald_ore", "deepslate_emerald_ore", "nether_gold_ore", "nether_quartz_ore", "ancient_debris", "chest", "trapped_chest", "ender_chest", "spawner", "trial_spawner", "vault",
++        "end_portal_frame", "raw_iron_block", "raw_copper_block", "raw_gold_block"));
++    private final BoolSetting fluids = add(new BoolSetting("suv-ham", "Suv ham ko'rinadi (lava doim ko'rinadi).", false));
++    private List<String> applied = List.of();
++    private boolean appliedFluids;
+ 
+     private final IntSetting radius = add(new IntSetting("radius", "Qidiruv masofasi (blok).", 32, 8, 64));
+     private final IntSetting limit = add(new IntSetting("limit", "Bir vaqtda ko'rsatiladigan eng ko'p ruda (kamroq = tezroq).", 120, 10, 400));
+@@ -31,11 +41,14 @@ public final class XrayModule extends Module {
+     private int shown;
+ 
+     public XrayModule() {
+-        super("xray", "Rudalarni tosh va devor ortidan ramka bilan ko'rsatadi (ekran ustiga chizadi, blokni o'zgartirmaydi).", Category.RENDER);
++        super("xray", "Faqat tanlangan bloklarni ko'rsatadi: rudalar, sandiqlar yoki istalgan blok (Meteor uslubi). Ramka rejimi ham bor.", Category.RENDER);
+         for (OreCatalog.Kind k : OreCatalog.Kind.values()) {
+             boolean on = k != OreCatalog.Kind.COAL && k != OreCatalog.Kind.COPPER && k != OreCatalog.Kind.QUARTZ;
+             kinds.put(k, add(new BoolSetting(k.id, k.title + " rudasini ko'rsatadi.", on)));
+         }
++        showIf(() -> mode.get().equals(BLOCKS), shownBlocks, fluids);
++        showIf(() -> mode.get().equals(FRAMES), radius, limit, style, color, fade, pulse);
++        showIf(() -> mode.get().equals(FRAMES), kinds.values().toArray(new BoolSetting[0]));
+         group("Rudalar", kinds.values().toArray(new BoolSetting[0]));
+     }
+ 
+@@ -84,12 +97,26 @@ public final class XrayModule extends Module {
+ 
+     @Override
+     protected void onDisable() {
++        Xray.hide();
++        applied = List.of();
+         scan.clear();
+         shown = 0;
+     }
+ 
+     @Override
+     protected void onTick() {
++        if (mode.get().equals(BLOCKS)) {
++            if (!Xray.on() || !applied.equals(shownBlocks.get()) || appliedFluids != fluids.get()) {
++                applied = shownBlocks.get();
++                appliedFluids = fluids.get();
++                java.util.Set<net.minecraft.world.level.block.Block> want = new java.util.HashSet<>();
++                for (String id : applied) net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(id)).ifPresent(want::add);
++                Xray.show(want, appliedFluids);
++            }
++            scan.clear();
++            return;
++        }
++        Xray.hide();
+         for (OreCatalog.Kind k : OreCatalog.Kind.values()) scan.want(k, kinds.get(k).get());
+         scan.tick(radius.get());
+     }
+diff --git a/src/client/java/dev/visudo/client/net/NetBot.java b/src/client/java/dev/visudo/client/net/NetBot.java
+index a6e8be909d4ceb5d7d3b3e5b50421ede0c802ecf..b718ea66f57b2665556da5f39f19e84576bf77e4 100644
+--- a/src/client/java/dev/visudo/client/net/NetBot.java
++++ b/src/client/java/dev/visudo/client/net/NetBot.java
+@@ -48,6 +48,7 @@ import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+ import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+ import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
++import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
+ import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+ import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+ import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
+@@ -56,6 +57,7 @@ import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
+ import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+ import net.minecraft.network.protocol.game.ClientboundLoginPacket;
+ import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
++import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
+ import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+ import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+ import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
+@@ -74,6 +76,7 @@ import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
+ import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
+ import net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket;
+ import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
++import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+ import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+ import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+@@ -120,6 +123,8 @@ final class NetBot {
+         final EntityType<?> type;
+         final UUID uuid;
+         double x, y, z;
++        /** O'q uchun: oldingi tickdagi masofa (yaqinlashyaptimi). */
++        double was = 1e9;
+         // siljish paketlari shu nuqtaga nisbatan keladi
+         private double bx, by, bz;
+ 
+@@ -157,6 +162,10 @@ final class NetBot {
+     NetWorld world;
+     ResourceKey<Level> dimension;
+     int entityId = -1, food = 20, held, stateId, sequence, ticks;
++    /** Ochilgan oyna (dastgoh, pech): raqami, turi va kataklari; yopiq bo'lsa 0. Oxirgi 36 katak - botning sumkasi. */
++    int menuId, menuState;
++    net.minecraft.world.inventory.MenuType<?> menuType;
++    ItemStack[] menu = new ItemStack[0];
+     float health = 20;
+     private boolean loaded, wasSprinting, placed;
+     private Input lastInput = Input.EMPTY;
+@@ -201,7 +210,7 @@ final class NetBot {
+ 
+     private void close(String reason) {
+         if (phase == Phase.CLOSED) return;
+-        why = reason;
++        why = reason.toLowerCase(java.util.Locale.ROOT).contains("white-list") ? "server faqat ro'yxatdagilarni kiritadi: konsolda /whitelist add " + name + " yozing yoki /whitelist off" : reason;
+         phase = Phase.CLOSED;
+     }
+ 
+@@ -312,7 +321,10 @@ final class NetBot {
+             }
+             case ClientboundRespawnPacket p -> enter(p.commonPlayerSpawnInfo());
+             case ClientboundLevelChunkWithLightPacket p -> {
+-                if (world != null) world.load(p.getX(), p.getZ(), p.getChunkData());
++                if (world != null) {
++                    var secs = world.load(p.getX(), p.getZ(), p.getChunkData());
++                    dev.visudo.client.SeedLog.seen(dimension == Level.NETHER, dimension == Level.END, p.getX(), p.getZ(), secs, world.getMinY(), name);
++                }
+             }
+             case ClientboundForgetLevelChunkPacket p -> {
+                 if (world != null) world.forget(p.pos());
+@@ -349,12 +361,27 @@ final class NetBot {
+                 if (p.containerId() == 0) {
+                     stateId = p.stateId();
+                     for (int i = 0; i < Math.min(bag.length, p.items().size()); i++) bag[i] = p.items().get(i);
++                } else if (p.containerId() == menuId) {
++                    menuState = p.stateId();
++                    menu = p.items().toArray(new ItemStack[0]);
++                    for (int i = 0; i < 36 && menu.length >= 36; i++) bag[9 + i] = menu[menu.length - 36 + i];
+                 }
+             }
++            case ClientboundOpenScreenPacket p -> {
++                menuId = p.getContainerId();
++                menuType = p.getType();
++                menu = new ItemStack[0];
++            }
++            case ClientboundContainerClosePacket p -> menuId = 0;
+             case ClientboundContainerSetSlotPacket p -> {
+                 if (p.getContainerId() == 0 && p.getSlot() >= 0 && p.getSlot() < bag.length) {
+                     stateId = p.getStateId();
+                     bag[p.getSlot()] = p.getItem();
++                } else if (p.getContainerId() == menuId && menuId != 0 && p.getSlot() >= 0 && p.getSlot() < menu.length) {
++                    menuState = p.getStateId();
++                    menu[p.getSlot()] = p.getItem();
++                    int i = p.getSlot() - (menu.length - 36);
++                    if (i >= 0) bag[9 + i] = p.getItem();
+                 }
+             }
+             case ClientboundSetPlayerInventoryPacket p -> {
+@@ -476,6 +503,63 @@ final class NetBot {
+         swing();
+     }
+ 
++    /** Blokni katakka qo'yadi: yonidagi bor blokning shu tomonga qaragan yuzini bosadi. Buyum qo'lda bo'lishi kerak. */
++    boolean place(BlockPos at) {
++        return place(at, false);
++    }
++
++    /** {@code high} - yon yuzaning yuqori yarmini bosadi (tepa yarim blok va teskari zina uchun). */
++    boolean place(BlockPos at, boolean high) {
++        if (place(at, high, false)) return true;
++        shift(true); // faqat eshik, sandiq kabi bosilsa ochiladigan qo'shni bor: engashib qo'yiladi
++        boolean ok = place(at, high, true);
++        shift(false);
++        return ok;
++    }
++
++    private void shift(boolean on) {
++        net.send(new ServerboundPlayerInputPacket(new Input(lastInput.forward(), lastInput.backward(), false, false, lastInput.jump(), on, lastInput.sprint())));
++    }
++
++    private static boolean clickable(net.minecraft.world.level.block.state.BlockState s) {
++        var b = s.getBlock();
++        return b instanceof net.minecraft.world.level.block.EntityBlock || b instanceof net.minecraft.world.level.block.DoorBlock || b instanceof net.minecraft.world.level.block.TrapDoorBlock || b instanceof net.minecraft.world.level.block.FenceGateBlock
++            || b instanceof net.minecraft.world.level.block.CraftingTableBlock || b instanceof net.minecraft.world.level.block.AnvilBlock || b instanceof net.minecraft.world.level.block.ButtonBlock || b instanceof net.minecraft.world.level.block.LeverBlock
++            || b instanceof net.minecraft.world.level.block.BedBlock || b instanceof net.minecraft.world.level.block.DiodeBlock || b instanceof net.minecraft.world.level.block.RedStoneWireBlock || b instanceof net.minecraft.world.level.block.StonecutterBlock
++            || b instanceof net.minecraft.world.level.block.CakeBlock || b instanceof net.minecraft.world.level.block.ComposterBlock;
++    }
++
++    private boolean place(BlockPos at, boolean high, boolean any) {
++        for (Direction d : new Direction[] {Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.UP}) {
++            if (high && d == Direction.DOWN) continue;
++            BlockPos q = at.relative(d);
++            net.minecraft.world.level.block.state.BlockState s = world.getBlockState(q);
++            if (s.isAir() || s.canBeReplaced() || !s.getFluidState().isEmpty() || !any && clickable(s)) continue;
++            Direction face = d.getOpposite();
++            Vec3 hit = Vec3.atCenterOf(q).add(face.getStepX() * 0.5, face.getStepY() * 0.5 + (high && face.getAxis().isHorizontal() ? 0.3 : 0), face.getStepZ() * 0.5);
++            if (hit.distanceTo(body.eye()) > 4.4) continue;
++            net.send(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, q, false), ++sequence));
++            swing();
++            return true;
++        }
++        return false;
++    }
++
++    /** Chap qo'ldagi buyumni ishlatadi (qalqon). */
++    void useOffhand() {
++        net.send(new ServerboundUseItemPacket(InteractionHand.OFF_HAND, ++sequence, body.yaw, body.pitch));
++    }
++
++    /** Oynadagi katakni bosadi; oyna yopiq bo'lsa inventarning o'zida. */
++    void clickMenu(int slot, int button, ClickType type) {
++        net.send(new ServerboundContainerClickPacket(menuId, menuId == 0 ? stateId : menuState, (short) slot, (byte) button, type, new Int2ObjectOpenHashMap<>(), HashedStack.EMPTY));
++    }
++
++    void closeMenu() {
++        net.send(new ServerboundContainerClosePacket(menuId));
++        menuId = 0;
++    }
++
+     void select(int slot) {
+         if (slot == held) return;
+         held = slot;
