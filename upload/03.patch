@@ -1,0 +1,1220 @@
+diff --git a/src/client/java/dev/visudo/client/map/Minimap.java b/src/client/java/dev/visudo/client/map/Minimap.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a25965b14b5823dbb0a6e208331ac09d9197c5a2
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/map/Minimap.java
+@@ -0,0 +1,233 @@
++package dev.visudo.client.map;
++
++import com.mojang.blaze3d.platform.NativeImage;
++import dev.visudo.client.gui.View;
++import dev.visudo.client.modules.MinimapModule;
++import dev.visudo.client.modules.RouteModule;
++import dev.visudo.core.Module;
++import dev.visudo.core.Modules;
++import dev.visudo.menu.Theme;
++import java.nio.IntBuffer;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.texture.DynamicTexture;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.phys.Vec3;
++import org.lwjgl.system.MemoryUtil;
++
++/**
++ * Burchakdagi xarita. Rasm protsessorda bir marta yig'iladi (burilgan holda) va faqat o'yinchi siljiganda yoki xarita o'zgarganda, sekundiga
++ * ko'pi bilan {@link #FPS} marta yangilanadi: kadrga qo'shiladigan ish bitta rasm va bir necha belgi.
++ */
++public final class Minimap {
++    private static final int FPS = 40;
++    private static final Identifier ID = Identifier.fromNamespaceAndPath("visudo", "dyn/minimap");
++    private static DynamicTexture texture;
++    private static int side;
++    private static int[] px = new int[0];
++    private static long drawnAt;
++    private static double lastX, lastZ, lastYaw;
++    private static long worstNs, totalNs, count;
++
++    private Minimap() {
++    }
++
++    /** Sinov uchun: rasm yig'ish o'rtacha va eng ko'pi bilan necha millisekund. */
++    public static String cost() {
++        return count == 0 ? "none" : String.format(java.util.Locale.ROOT, "avg=%.2f ms worst=%.2f ms n=%d side=%d", totalNs / 1e6 / count, worstNs / 1e6, count, side);
++    }
++
++    /** Xaritani chizadi. Pose birligi - qurilma pikseli. Egallagan balandligini qaytaradi. */
++    public static int render(GuiGraphics g, Minecraft mc, LocalPlayer p, MinimapModule m, float partial, int devW, int devH, double unit, int margin, int offset) {
++        int s = Math.max(64, (int) Math.round(m.size() * unit)) & ~1;
++        s = Math.min(s, Math.min(devW, devH) * 3 / 5);
++        int[] at = dev.visudo.core.Corners.place(m.corner(), devW, devH, s, s + (m.info() ? (int) (34 * unit) : 0), margin, offset);
++        Vec3 pos = p.getPosition(partial);
++        double yaw = m.rotates() ? Math.toRadians(p.getViewYRot(partial) + 180) : 0; // tepa - qaragan tomon
++        double blocks = m.radius() * 2.0 / s; // bitta piksel necha blok
++        long now = System.nanoTime();
++        boolean moved = Math.abs(pos.x - lastX) + Math.abs(pos.z - lastZ) > blocks / 4 || Math.abs(yaw - lastYaw) > 0.004;
++        if (texture == null || side != s || now - drawnAt > (moved ? 1_000_000_000L / FPS : 400_000_000L)) {
++            compose(s, pos.x, pos.z, yaw, blocks, m);
++            drawnAt = now;
++            lastX = pos.x;
++            lastZ = pos.z;
++            lastYaw = yaw;
++            long took = System.nanoTime() - now;
++            worstNs = Math.max(count < 20 ? 0 : worstNs, took);
++            totalNs += took;
++            count++;
++        }
++        g.blit(RenderPipelines.GUI_TEXTURED, ID, at[0], at[1], 0f, 0f, s, s, s, s, s, s);
++        double cx = at[0] + s / 2.0, cy = at[1] + s / 2.0, edge = s / 2.0 - 7 * unit;
++        double cos = Math.cos(-yaw), sin = Math.sin(-yaw);
++        route(g, pos, cx, cy, cos, sin, blocks, edge, m.round(), unit);
++        double icon = 13 * unit;
++        if (m.places()) for (MapMarks.Pin pin : MapMarks.pins(WorldMap.dim(mc.level))) {
++            double[] q = place(pin.x() + 0.5 - pos.x, pin.z() + 0.5 - pos.z, cos, sin, blocks, edge, m.round());
++            boolean inside = q[2] == 0;
++            if (!inside && !pin.icon().isEmpty() && pin.color() != 0xFFFFC857) continue; // chetga faqat o'zimiz saqlagan joylar yopishadi
++            if (pin.icon().isEmpty()) MapMarks.diamond(g, cx + q[0], cy + q[1], (int) Math.round(3.2 * unit), pin.color());
++            else MapMarks.item(g, pin.icon(), cx + q[0], cy + q[1], icon);
++        }
++        for (Entity e : View.near(p, mc.level, Math.min(128, m.radius() * 1.42))) {
++            int kind = View.kind(e);
++            if (!m.shows(kind)) continue;
++            Vec3 v = e.getPosition(partial);
++            if (!m.buried() && kind != View.PLAYER && kind != View.ALLY && Math.abs(v.y - pos.y) > 12 && !mc.level.canSeeSky(e.blockPosition().above())) continue; // boshqa qavatdagi g'or moblari xaritani to'ldirib yubormaydi
++            double[] q = place(v.x - pos.x, v.z - pos.z, cos, sin, blocks, edge, m.round());
++            if (q[2] != 0) continue;
++            double far = Math.min(1, Math.abs(v.y - pos.y) / 24); // ancha tepada yoki pastda bo'lsa kichikroq
++            MapMarks.entity(g, e, kind, cx + q[0], cy + q[1], (kind == View.PLAYER || kind == View.ALLY ? 9 : 11) * unit * (1 - far * 0.45), m.faces());
++        }
++        if (m.army()) for (MapMarks.Pin bot : MapMarks.bots()) {
++            double[] q = place(bot.x() + 0.5 - pos.x, bot.z() + 0.5 - pos.z, cos, sin, blocks, edge, m.round());
++            if (q[2] != 0) MapMarks.dot(g, cx + q[0], cy + q[1], (int) Math.round(2.5 * unit), bot.color());
++        }
++        MapMarks.arrow(g, cx, cy, 11 * unit, m.rotates() ? 0 : Math.toRadians(p.getViewYRot(partial) + 180), 0xFFFFFFFF);
++        letters(g, mc, cx, cy, s / 2.0, yaw, unit, m.round());
++        return s + (m.info() ? info(g, mc, p, at[0], at[1] + s, s, unit) : 0);
++    }
++
++    /** Blok farqini xarita pikseliga o'giradi; chegaradan chiqsa chetiga yopishtiradi ([2] = 1). */
++    private static double[] place(double dx, double dz, double cos, double sin, double blocks, double edge, boolean round) {
++        double x = (dx * cos - dz * sin) / blocks, y = (dx * sin + dz * cos) / blocks, over = round ? Math.hypot(x, y) / edge : Math.max(Math.abs(x), Math.abs(y)) / edge;
++        return over > 1 ? new double[] {x / over, y / over, 1} : new double[] {x, y, 0};
++    }
++
++    private static void route(GuiGraphics g, Vec3 pos, double cx, double cy, double cos, double sin, double blocks, double edge, boolean round, double unit) {
++        for (Module mod : Modules.all()) {
++            if (!mod.isEnabled() || !(mod instanceof RouteModule r)) continue;
++            List<Vec3> pts = r.route();
++            double lx = 0, ly = 0;
++            for (int i = 0; i < pts.size(); i += i + 3 < pts.size() ? 3 : 1) {
++                double[] q = place(pts.get(i).x - pos.x, pts.get(i).z - pos.z, cos, sin, blocks, edge, round);
++                double dx = q[0] - lx, dy = q[1] - ly, len = Math.hypot(dx, dy);
++                if (len > 1) {
++                    g.pose().pushMatrix();
++                    g.pose().translate((float) (cx + lx), (float) (cy + ly));
++                    g.pose().rotate((float) Math.atan2(dy, dx));
++                    int t = Math.max(2, (int) Math.round(2 * unit));
++                    g.fill(0, -t / 2, (int) Math.ceil(len), t - t / 2, r.routeColor() | 0xFF000000);
++                    g.pose().popMatrix();
++                    lx = q[0];
++                    ly = q[1];
++                }
++                if (q[2] != 0) break;
++            }
++        }
++    }
++
++    private static final String[] SIDES = {"Sh", "Shq", "J", "G'"};
++
++    private static void letters(GuiGraphics g, Minecraft mc, double cx, double cy, double half, double yaw, double unit, boolean round) {
++        for (int i = 0; i < 4; i++) {
++            double a = i * Math.PI / 2 - yaw, x = Math.sin(a), y = -Math.cos(a), k = round ? 1 : 1 / Math.max(Math.abs(x), Math.abs(y));
++            double px = cx + x * k * (half - 9 * unit), py = cy + y * k * (half - 9 * unit);
++            g.pose().pushMatrix();
++            g.pose().translate((float) px, (float) py);
++            float sc = (float) (unit * 0.95);
++            g.pose().scale(sc, sc);
++            g.drawString(mc.font, SIDES[i], -mc.font.width(SIDES[i]) / 2, -4, i == 0 ? 0xFFFF7B7B : 0xFFFFFFFF, true);
++            g.pose().popMatrix();
++        }
++    }
++
++    private static int info(GuiGraphics g, Minecraft mc, LocalPlayer p, int x, int y, int w, double unit) {
++        String biome = mc.level.getBiome(p.blockPosition()).unwrapKey().map(k -> net.minecraft.network.chat.Component.translatable("biome.minecraft." + k.identifier().getPath()).getString()).orElse("");
++        long t = Math.floorMod(mc.level.getDayTime() + 6000, 24000L);
++        String[] lines = {p.getBlockX() + ", " + p.getBlockY() + ", " + p.getBlockZ(), biome + String.format("  %02d:%02d", t / 1000, t % 1000 * 60 / 1000)};
++        float sc = (float) (unit * 1.05);
++        for (int i = 0; i < lines.length; i++) {
++            g.pose().pushMatrix();
++            g.pose().translate(x + w / 2f, (float) (y + (4 + i * 13) * unit));
++            g.pose().scale(sc, sc);
++            g.drawString(mc.font, lines[i], -mc.font.width(lines[i]) / 2, 0, i == 0 ? 0xFFFFFFFF : 0xFFD6D6E6, true);
++            g.pose().popMatrix();
++        }
++        return (int) (34 * unit);
++    }
++
++    /** Har piksel uchun niqob: 0 - tashqari, 255 - to'liq, 1..254 - silliq chet yoki qoraytirish darajasi. Faqat o'lcham o'zgarganda hisoblanadi. */
++    private static byte[] alpha = new byte[0], dark = new byte[0];
++    private static boolean maskRound;
++
++    private static void mask(int s, boolean round) {
++        if (alpha.length == s * s && maskRound == round) return;
++        alpha = new byte[s * s];
++        dark = new byte[s * s];
++        maskRound = round;
++        double half = s / 2.0, thick = Math.max(2, s / 90.0);
++        for (int j = 0; j < s; j++) {
++            for (int i = 0; i < s; i++) {
++                double dx = i + 0.5 - half, dy = j + 0.5 - half, out = round ? Math.sqrt(dx * dx + dy * dy) - half : Math.max(Math.abs(dx), Math.abs(dy)) - half;
++                if (out > 0) continue;
++                alpha[j * s + i] = (byte) (out > -1 ? Math.max(1, (int) (255 * -out)) : 255);
++                dark[j * s + i] = (byte) (out > -thick ? 255 : (int) (90 * Math.max(0, Math.min(1, (out + half * 0.22) / (half * 0.22))))); // 255 - hoshiya
++            }
++        }
++    }
++
++    private static void compose(int s, double x, double z, double yaw, double blocks, MinimapModule m) {
++        if (px.length != s * s) px = new int[s * s];
++        mask(s, m.round());
++        WorldMap.Layer layer = WorldMap.layer();
++        Theme th = Theme.now();
++        int empty = 0xFF000000 | Theme.mix(th.panelBottom, 0xFF000000, 0.25), rim = th.accentHi | 0xFF000000;
++        double half = s / 2.0;
++        boolean grid = m.grid();
++        // dunyo koordinatasi har pikselda bir xil qadam bilan siljiydi: 16 bitli kasr bilan sanaladi
++        long ax = (long) (Math.cos(yaw) * blocks * 65536), az = (long) (Math.sin(yaw) * blocks * 65536);
++        int seenRx = Integer.MIN_VALUE, seenRz = 0;
++        int[] map = null;
++        for (int j = 0; j < s; j++) {
++            double dy = j + 0.5 - half, dx = 0.5 - half;
++            long wx = (long) Math.floor((x + (dx * Math.cos(yaw) - dy * Math.sin(yaw)) * blocks) * 65536), wz = (long) Math.floor((z + (dx * Math.sin(yaw) + dy * Math.cos(yaw)) * blocks) * 65536);
++            for (int k = j * s, end = k + s; k < end; k++, wx += ax, wz += az) {
++                int a = alpha[k] & 255;
++                if (a == 0) {
++                    px[k] = 0;
++                    continue;
++                }
++                int d = dark[k] & 255, c;
++                if (d == 255) c = rim;
++                else {
++                    int bx = (int) (wx >> 16), bz = (int) (wz >> 16), rx = bx >> 8, rz = bz >> 8;
++                    if (rx != seenRx || rz != seenRz) {
++                        WorldMap.Region reg = WorldMap.region(layer, rx, rz);
++                        map = reg == null ? null : reg.argb;
++                        seenRx = rx;
++                        seenRz = rz;
++                    }
++                    c = map == null ? 0 : map[(bz & 255) << 8 | bx & 255];
++                    if (c == 0) c = empty;
++                    if (grid && ((bx & 15) == 0 || (bz & 15) == 0)) d = Math.max(d, 64);
++                    if (d > 0) c = (c >> 16 & 255) * (255 - d) / 255 << 16 | (c >> 8 & 255) * (255 - d) / 255 << 8 | (c & 255) * (255 - d) / 255;
++                }
++                px[k] = c & 0xFFFFFF | a << 24;
++            }
++        }
++        upload(s);
++    }
++
++    private static void upload(int s) {
++        var tm = Minecraft.getInstance().getTextureManager();
++        if (texture == null || side != s) {
++            if (texture != null) tm.release(ID);
++            texture = new DynamicTexture(() -> "visudo-minimap", s, s, true);
++            tm.register(ID, texture);
++            side = s;
++        }
++        NativeImage img = texture.getPixels();
++        IntBuffer buf = MemoryUtil.memIntBuffer(img.getPointer(), s * s);
++        for (int i = 0; i < s * s; i++) {
++            int a = px[i];
++            buf.put(i, a & 0xFF00FF00 | a >> 16 & 0xFF | (a & 0xFF) << 16);
++        }
++        texture.upload();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/map/WorldMap.java b/src/client/java/dev/visudo/client/map/WorldMap.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a9179d6a60df1fb2f8cbfc3a1a4708518daad72f
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/map/WorldMap.java
+@@ -0,0 +1,339 @@
++package dev.visudo.client.map;
++
++import com.mojang.blaze3d.platform.NativeImage;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayDeque;
++import java.util.Arrays;
++import java.util.HashMap;
++import java.util.Iterator;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import java.util.concurrent.ConcurrentLinkedQueue;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
++import net.fabricmc.loader.api.FabricLoader;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.renderer.BiomeColors;
++import net.minecraft.core.BlockPos;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.LeavesBlock;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.LevelChunk;
++import net.minecraft.world.level.levelgen.Heightmap;
++import net.minecraft.world.level.material.MapColor;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++
++/**
++ * O'yinchi ko'rgan yerlarning tepadan ko'rinishi: 256x256 blokli bo'laklar. Har tickda bir necha chunk (vaqt chegarasi bilan) chiziladi,
++ * diskka PNG bo'lib yoziladi, shuning uchun xarita keyingi safar ham saqlanib qoladi va FPS ga tegmaydi.
++ */
++public final class WorldMap {
++    public static final int SIZE = 256;
++    private static final Logger LOG = LoggerFactory.getLogger("visudo/xarita");
++    private static final long BUDGET = 1_200_000L; // har tickda xarita chizishga ajratilgan vaqt
++    private static final int KEEP = 96;
++
++    /** Bitta bo'lak: ranglar (0 - ko'rilmagan) va balandliklar. */
++    public static final class Region {
++        public final int[] argb = new int[SIZE * SIZE];
++        final short[] high = new short[SIZE * SIZE];
++        boolean dirty, loading;
++        /** Rasm o'zgarganda oshadi: katta xarita teksturasini yangilash uchun. */
++        public int version;
++
++        Region() {
++            Arrays.fill(high, Short.MIN_VALUE);
++        }
++    }
++
++    /** Qaysi olam va qaysi qatlam: yer usti yoki g'or (balandligi bo'yicha 16 blokli qavat). */
++    public record Layer(String dim, int floor) {
++        public static final int SURFACE = Integer.MAX_VALUE;
++
++        String folder() {
++            return floor == SURFACE ? dim : dim + "_g" + floor;
++        }
++    }
++
++    private record Key(Layer layer, int rx, int rz) {
++    }
++
++    private static final Map<Key, Region> REGIONS = new LinkedHashMap<>(64, 0.75f, true);
++    private static final ArrayDeque<Long> FRESH = new ArrayDeque<>();
++    private static final Map<Long, Long> DRAWN = new HashMap<>();
++    private static final ConcurrentLinkedQueue<Runnable> INBOX = new ConcurrentLinkedQueue<>();
++    private static ExecutorService disk;
++    private static Path home;
++    private static ClientLevel level;
++    private static Layer layer = new Layer("overworld", Layer.SURFACE);
++    private static int sweep;
++    private static long clock;
++
++    private WorldMap() {
++    }
++
++    public static void init() {
++        ClientChunkEvents.CHUNK_LOAD.register((lv, chunk) -> {
++            if (home != null && FRESH.size() < 4000) FRESH.add(chunk.getPos().toLong());
++        });
++    }
++
++    public static void open(String world) {
++        close();
++        home = FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("xarita").resolve(world);
++        disk = Executors.newSingleThreadExecutor(r -> {
++            Thread t = new Thread(r, "visudo-xarita");
++            t.setDaemon(true);
++            t.setPriority(Thread.MIN_PRIORITY);
++            return t;
++        });
++    }
++
++    public static void close() {
++        if (home == null) return;
++        for (Map.Entry<Key, Region> e : REGIONS.entrySet()) store(e.getKey(), e.getValue());
++        disk.shutdown();
++        try {
++            disk.awaitTermination(4, java.util.concurrent.TimeUnit.SECONDS);
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++        }
++        REGIONS.clear();
++        FRESH.clear();
++        DRAWN.clear();
++        INBOX.clear();
++        home = null;
++        level = null;
++    }
++
++    public static Layer layer() {
++        return layer;
++    }
++
++    public static String dim(ClientLevel lv) {
++        return lv.dimension().identifier().getPath();
++    }
++
++    // ---- o'qish ----
++
++    /** Bo'lak yoki null; diskdan ham so'raydi (tayyor bo'lgach keyingi chaqiriqda keladi). */
++    public static Region region(Layer l, int rx, int rz) {
++        if (home == null) return null;
++        Key k = new Key(l, rx, rz);
++        Region r = REGIONS.get(k);
++        if (r != null) return r.loading ? null : r;
++        r = new Region();
++        r.loading = true;
++        REGIONS.put(k, r);
++        Region made = r;
++        Path f = file(k);
++        disk.execute(() -> {
++            int[] px = read(f);
++            INBOX.add(() -> {
++                if (px != null) for (int i = 0; i < px.length; i++) if (made.argb[i] == 0) made.argb[i] = px[i];
++                made.loading = false;
++                made.version++;
++            });
++        });
++        return null;
++    }
++
++    private static Path file(Key k) {
++        return home.resolve(k.layer.folder()).resolve(k.rx + "." + k.rz + ".png");
++    }
++
++    private static int[] read(Path f) {
++        if (!Files.exists(f)) return null;
++        try (var in = Files.newInputStream(f); NativeImage img = NativeImage.read(in)) {
++            if (img.getWidth() != SIZE || img.getHeight() != SIZE) return null;
++            int[] out = new int[SIZE * SIZE];
++            for (int z = 0; z < SIZE; z++) for (int x = 0; x < SIZE; x++) out[z * SIZE + x] = img.getPixel(x, z);
++            return out;
++        } catch (IOException | RuntimeException e) {
++            LOG.warn("Map piece {} not read", f, e);
++            return null;
++        }
++    }
++
++    private static void store(Key k, Region r) {
++        if (!r.dirty || r.loading) return;
++        r.dirty = false;
++        int[] copy = r.argb.clone();
++        Path f = file(k);
++        disk.execute(() -> {
++            try (NativeImage img = new NativeImage(SIZE, SIZE, false)) {
++                for (int z = 0; z < SIZE; z++) for (int x = 0; x < SIZE; x++) img.setPixel(x, z, copy[z * SIZE + x]);
++                Files.createDirectories(f.getParent());
++                img.writeToFile(f);
++            } catch (IOException | RuntimeException e) {
++                LOG.warn("Map piece {} not saved", f, e);
++            }
++        });
++    }
++
++    /** Dunyodagi nuqta rangi; ko'rilmagan bo'lsa 0. */
++    public static int color(Layer l, int x, int z) {
++        Region r = region(l, Math.floorDiv(x, SIZE), Math.floorDiv(z, SIZE));
++        return r == null ? 0 : r.argb[Math.floorMod(z, SIZE) * SIZE + Math.floorMod(x, SIZE)];
++    }
++
++    // ---- chizish ----
++
++    /** Har tickda: yangi chunklar va atrofdagi o'zgarishlar. {@code caves} - yer ostida g'or qatlami ko'rsatilsin. */
++    public static void tick(Minecraft mc, boolean caves) {
++        ClientLevel lv = mc.level;
++        if (home == null || lv == null || mc.player == null) return;
++        clock++;
++        for (Runnable r; (r = INBOX.poll()) != null; ) r.run();
++        if (lv != level) {
++            level = lv;
++            FRESH.clear();
++            DRAWN.clear();
++        }
++        BlockPos me = mc.player.blockPosition();
++        boolean roof = lv.dimensionType().hasCeiling();
++        boolean under = roof || caves && lv.dimensionType().hasSkyLight() && lv.getHeight(Heightmap.Types.WORLD_SURFACE, me.getX(), me.getZ()) > me.getY() + 4 && lv.getBrightness(net.minecraft.world.level.LightLayer.SKY, me.above()) == 0;
++        int floor = under ? Math.floorDiv(me.getY(), 16) : Layer.SURFACE;
++        Layer now = new Layer(dim(lv), floor);
++        if (!now.equals(layer)) {
++            layer = now;
++            DRAWN.clear();
++        }
++        long t0 = System.nanoTime();
++        int cx = me.getX() >> 4, cz = me.getZ() >> 4;
++        // avval atrofdagi chunklar (bloklar o'zgargan bo'lishi mumkin), keyin yangi kelganlari
++        int r = under ? 5 : 3, side = 2 * r + 1;
++        for (int i = 0; i < side * side && System.nanoTime() - t0 < BUDGET / 2; i++) {
++            int k = sweep++ % (side * side);
++            draw(lv, cx - r + k % side, cz - r + k / side, 40, me.getY());
++        }
++        if (under) return;
++        while (!FRESH.isEmpty() && System.nanoTime() - t0 < BUDGET) {
++            long p = FRESH.poll();
++            draw(lv, ChunkPos.getX(p), ChunkPos.getZ(p), 0, me.getY());
++        }
++        if (clock % 200 == 0) {
++            for (Map.Entry<Key, Region> e : REGIONS.entrySet()) store(e.getKey(), e.getValue());
++            for (Iterator<Map.Entry<Key, Region>> it = REGIONS.entrySet().iterator(); REGIONS.size() > KEEP && it.hasNext(); ) if (!it.next().getValue().dirty) it.remove();
++        }
++        if (FRESH.isEmpty() && clock % 100 == 0) { // yuklangan, lekin hali chizilmagan (masalan, modul keyin yoqilgan)
++            int far = mc.options.getEffectiveRenderDistance();
++            for (int dx = -far; dx <= far; dx++) for (int dz = -far; dz <= far; dz++) if (lv.hasChunk(cx + dx, cz + dz) && !DRAWN.containsKey(ChunkPos.asLong(cx + dx, cz + dz))) FRESH.add(ChunkPos.asLong(cx + dx, cz + dz));
++        }
++    }
++
++    private static void draw(ClientLevel lv, int cx, int cz, int every, int eye) {
++        long key = ChunkPos.asLong(cx, cz);
++        Long was = DRAWN.get(key);
++        if (was != null && clock - was < every || !lv.hasChunk(cx, cz)) return;
++        Region reg = region(layer, Math.floorDiv(cx, SIZE / 16), Math.floorDiv(cz, SIZE / 16));
++        if (reg == null) { // diskdan o'qilmoqda
++            if (every == 0) FRESH.add(key);
++            return;
++        }
++        DRAWN.put(key, clock);
++        LevelChunk c = lv.getChunk(cx, cz);
++        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
++        boolean under = layer.floor != Layer.SURFACE, changed = false;
++        LevelChunk north = lv.hasChunk(cx, cz - 1) ? lv.getChunk(cx, cz - 1) : null;
++        for (int x = 0; x < 16; x++) {
++            int before = under ? Integer.MIN_VALUE : north == null ? Integer.MIN_VALUE : north.getHeight(Heightmap.Types.WORLD_SURFACE, x, 15);
++            for (int z = 0; z < 16; z++) {
++                int gx = (cx << 4) + x, gz = (cz << 4) + z, at = Math.floorMod(gz, SIZE) * SIZE + Math.floorMod(gx, SIZE);
++                int rgb = under ? cave(lv, c, p, gx, gz, eye) : top(lv, c, p, gx, gz);
++                int h = p.getY();
++                if (rgb != 0) {
++                    double k = 1;
++                    if (before != Integer.MIN_VALUE) k = 0.88 + Math.max(-0.3, Math.min(0.14, (h - before) * 0.08)); // qor kabi oq joylarda ham relyef bilinsin
++                    rgb = shade(rgb, k);
++                }
++                before = h;
++                if (rgb == 0 && under) rgb = 0xFF15151C; // devor ichi
++                if (reg.argb[at] != rgb) {
++                    reg.argb[at] = rgb;
++                    changed = true;
++                }
++                reg.high[at] = (short) h;
++            }
++        }
++        if (changed) {
++            reg.dirty = true;
++            reg.version++;
++        }
++    }
++
++    private static int shade(int c, double k) {
++        int r = (int) Math.min(255, (c >> 16 & 255) * k), g = (int) Math.min(255, (c >> 8 & 255) * k), b = (int) Math.min(255, (c & 255) * k);
++        return 0xFF000000 | r << 16 | g << 8 | b;
++    }
++
++    private static int mix(int a, int b, double t) {
++        int r = (int) ((a >> 16 & 255) * (1 - t) + (b >> 16 & 255) * t), g = (int) ((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t), bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
++        return 0xFF000000 | r << 16 | g << 8 | bl;
++    }
++
++    private static int tint(int base, int tint) {
++        return 0xFF000000 | (base >> 16 & 255) * (tint >> 16 & 255) / 255 << 16 | (base >> 8 & 255) * (tint >> 8 & 255) / 255 << 8 | (base & 255) * (tint & 255) / 255;
++    }
++
++    /** Blokning xaritadagi rangi; o't, barg va suv biomga qarab bo'yaladi. 0 - ko'rinmas blok. */
++    private static int paint(ClientLevel lv, BlockState s, BlockPos p) {
++        MapColor m = s.getMapColor(lv, p);
++        if (m == MapColor.NONE) return 0;
++        if (s.is(Blocks.GRASS_BLOCK)) return tint(0xFFC4C4C4, BiomeColors.getAverageGrassColor(lv, p));
++        if (s.getBlock() instanceof LeavesBlock && !s.is(Blocks.CHERRY_LEAVES) && !s.is(Blocks.AZALEA_LEAVES) && !s.is(Blocks.FLOWERING_AZALEA_LEAVES) && !s.is(Blocks.PALE_OAK_LEAVES)) {
++            int f = s.is(Blocks.SPRUCE_LEAVES) ? 0xFF619961 : s.is(Blocks.BIRCH_LEAVES) ? 0xFF80A755 : BiomeColors.getAverageFoliageColor(lv, p);
++            return tint(0xFF9C9C9C, f);
++        }
++        return 0xFF000000 | m.col;
++    }
++
++    private static int top(ClientLevel lv, LevelChunk c, BlockPos.MutableBlockPos p, int x, int z) {
++        int y = c.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15), min = lv.getMinY();
++        for (; y >= min; y--) {
++            BlockState s = c.getBlockState(p.set(x, y, z));
++            if (s.isAir()) continue;
++            if (s.getFluidState().is(FluidTags.WATER) && !s.isSolidRender()) {
++                int deep = 1;
++                while (deep < 24 && y - deep >= min && c.getBlockState(p.set(x, y - deep, z)).getFluidState().is(FluidTags.WATER)) deep++;
++                int bed = paint(lv, c.getBlockState(p.set(x, y - deep, z)), p);
++                p.set(x, y, z);
++                int water = tint(0xFFB8C4FF, BiomeColors.getAverageWaterColor(lv, p));
++                return mix(bed == 0 ? water : bed, water, Math.min(0.94, 0.55 + deep * 0.05));
++            }
++            int col = paint(lv, s, p);
++            if (col != 0) return col;
++        }
++        p.setY(min);
++        return 0;
++    }
++
++    /** G'or: o'yinchi balandligidan boshlab polni topadi. Tosh ichida 0. */
++    private static int cave(ClientLevel lv, LevelChunk c, BlockPos.MutableBlockPos p, int x, int z, int eye) {
++        int y = eye + 1;
++        if (solid(lv, c.getBlockState(p.set(x, y, z)), p)) {
++            if (!solid(lv, c.getBlockState(p.set(x, y + 3, z)), p)) y += 3;
++            else if (!solid(lv, c.getBlockState(p.set(x, y - 3, z)), p)) y -= 3;
++            else return 0;
++        }
++        for (int k = 0; k < 40 && y - k >= lv.getMinY(); k++) {
++            BlockState s = c.getBlockState(p.set(x, y - k, z));
++            if (s.isAir()) continue;
++            int col = paint(lv, s, p);
++            if (s.getFluidState().is(FluidTags.LAVA)) col = 0xFFE8641B;
++            if (col != 0) return shade(col, Math.max(0.35, 1.05 - k * 0.03));
++        }
++        return 0xFF0B0B10;
++    }
++
++    private static boolean solid(ClientLevel lv, BlockState s, BlockPos p) {
++        return !s.isAir() && s.isSolidRender();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/CameraMixin.java b/src/client/java/dev/visudo/client/mixin/CameraMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..601fcb50432931f9c8693a91045250808d4062cb
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/CameraMixin.java
+@@ -0,0 +1,33 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.rts.RtsCamera;
++import net.minecraft.client.Camera;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.phys.Vec3;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Shadow;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++/** Qo'mondon rejimi: kamera o'yinchining ko'zida emas, tepada. */
++@Mixin(Camera.class)
++abstract class CameraMixin {
++    @Shadow
++    private boolean detached;
++
++    @Shadow
++    protected abstract void setRotation(float yaw, float pitch);
++
++    @Shadow
++    protected abstract void setPosition(Vec3 at);
++
++    @Inject(method = "setup", at = @At("RETURN"))
++    private void visudo$fromAbove(Level level, Entity entity, boolean third, boolean mirrored, float partial, CallbackInfo info) {
++        if (!RtsCamera.on()) return;
++        detached = true; // o'yinchining o'zi ham ko'rinsin
++        setRotation(RtsCamera.yaw(), RtsCamera.pitch());
++        setPosition(RtsCamera.eye());
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/ClientPacketListenerMixin.java b/src/client/java/dev/visudo/client/mixin/ClientPacketListenerMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4bd7f4fb66f8fbe288f5c579f882ef49b0a3ac70
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/ClientPacketListenerMixin.java
+@@ -0,0 +1,20 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.modules.TotemCounterModule;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientPacketListener;
++import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
++import net.minecraft.world.entity.LivingEntity;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++/** Totem ishlaganda server hammaga 35-hodisani yuboradi: shuni sanaymiz. */
++@Mixin(ClientPacketListener.class)
++public abstract class ClientPacketListenerMixin {
++    @Inject(method = "handleEntityEvent", at = @At("RETURN"))
++    private void visudo$totem(ClientboundEntityEventPacket packet, CallbackInfo ci) {
++        if (packet.getEventId() == 35 && Minecraft.getInstance().level != null && packet.getEntity(Minecraft.getInstance().level) instanceof LivingEntity e) TotemCounterModule.popped(e);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/GameRendererMixin.java b/src/client/java/dev/visudo/client/mixin/GameRendererMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..605a5b45d4d4fdb482848a786f9c66dd454b7e38
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/GameRendererMixin.java
+@@ -0,0 +1,18 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.rts.RtsCamera;
++import net.minecraft.client.renderer.GameRenderer;
++import org.joml.Matrix4f;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++/** Qo'mondon rejimi: perspektivasiz (parallel) ko'rinish. */
++@Mixin(GameRenderer.class)
++abstract class GameRendererMixin {
++    @Inject(method = "getProjectionMatrix", at = @At("HEAD"), cancellable = true)
++    private void visudo$ortho(float fov, CallbackInfoReturnable<Matrix4f> out) {
++        if (RtsCamera.on()) out.setReturnValue(RtsCamera.projection());
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/GuiGraphicsMixin.java b/src/client/java/dev/visudo/client/mixin/GuiGraphicsMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..64fa90fd53000457679e7b65d700f07d901ff286
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/GuiGraphicsMixin.java
+@@ -0,0 +1,24 @@
++package dev.visudo.client.mixin;
++
++import com.mojang.blaze3d.pipeline.RenderPipeline;
++import dev.visudo.client.gui.MenuSkin;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.resources.Identifier;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++/** O'yin menyularining tugma va maydonlari visudo mavzusida chiziladi. */
++@Mixin(GuiGraphics.class)
++abstract class GuiGraphicsMixin {
++    @Inject(method = "blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIII)V", at = @At("HEAD"), cancellable = true)
++    private void visudo$themed(RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, int color, CallbackInfo info) {
++        if (MenuSkin.sprite((GuiGraphics) (Object) this, sprite, x, y, w, h, color)) info.cancel();
++    }
++
++    @Inject(method = "blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V", at = @At("HEAD"), cancellable = true)
++    private void visudo$themedPlain(RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, CallbackInfo info) {
++        if (MenuSkin.sprite((GuiGraphics) (Object) this, sprite, x, y, w, h, -1)) info.cancel();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/LevelRendererMixin.java b/src/client/java/dev/visudo/client/mixin/LevelRendererMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d471211a14b198f2371c4effb12b65b0851424e2
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/LevelRendererMixin.java
+@@ -0,0 +1,29 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.Xray;
++import dev.visudo.client.rts.RtsCamera;
++import net.minecraft.client.renderer.LevelRenderer;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.renderer.culling.Frustum;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.BlockAndTintGetter;
++import net.minecraft.world.level.block.state.BlockState;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++/** X-ray: ko'rinib turgan rudalar qorong'ida ham yorug'. Qo'mondon rejimi: parallel kamera. */
++@Mixin(LevelRenderer.class)
++abstract class LevelRendererMixin {
++    /** Parallel kamerada ko'rish maydonini orqaga surish cheksiz davom etadi: u shart emas. */
++    @Inject(method = "offsetFrustum", at = @At("HEAD"), cancellable = true)
++    private static void visudo$flat(Frustum frustum, CallbackInfoReturnable<Frustum> out) {
++        if (RtsCamera.on()) out.setReturnValue(new Frustum(frustum));
++    }
++
++    @Inject(method = "getLightColor(Lnet/minecraft/client/renderer/LevelRenderer$BrightnessGetter;Lnet/minecraft/world/level/BlockAndTintGetter;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)I", at = @At("HEAD"), cancellable = true)
++    private static void visudo$bright(LevelRenderer.BrightnessGetter how, BlockAndTintGetter level, BlockState state, BlockPos pos, CallbackInfoReturnable<Integer> out) {
++        if (Xray.on() && !(level instanceof ClientLevel)) out.setReturnValue(0xF000F0);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/ListMixin.java b/src/client/java/dev/visudo/client/mixin/ListMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e6ecbe90ab4ffb2fbeeda6e841766352ba5e258
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/ListMixin.java
+@@ -0,0 +1,30 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.gui.MenuSkin;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.components.AbstractSelectionList;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++/** Dunyolar, serverlar va sozlamalar ro'yxati: fon va chegaralari mavzuda. */
++@Mixin(AbstractSelectionList.class)
++abstract class ListMixin {
++    @Inject(method = "renderListBackground", at = @At("HEAD"), cancellable = true)
++    private void visudo$back(GuiGraphics g, CallbackInfo info) {
++        if (!MenuSkin.on) return;
++        var self = (AbstractSelectionList<?>) (Object) this;
++        MenuSkin.list(g, self.getX(), self.getY(), self.getWidth(), self.getHeight());
++        info.cancel();
++    }
++
++    @Inject(method = "renderListSeparators", at = @At("HEAD"), cancellable = true)
++    private void visudo$lines(GuiGraphics g, CallbackInfo info) {
++        if (!MenuSkin.on) return;
++        var self = (AbstractSelectionList<?>) (Object) this;
++        MenuSkin.separator(g, self.getX(), self.getY() - 1, self.getWidth());
++        MenuSkin.separator(g, self.getX(), self.getBottom(), self.getWidth());
++        info.cancel();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/PanoramaMixin.java b/src/client/java/dev/visudo/client/mixin/PanoramaMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..908aba8ba1a5ea7012c4e954acecf8824160d963
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/PanoramaMixin.java
+@@ -0,0 +1,25 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.gui.MenuSkin;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.renderer.PanoramaRenderer;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++/** Bosh menyu foni: panorama ustiga mavzu rangi yoki to'liq gradient. */
++@Mixin(PanoramaRenderer.class)
++abstract class PanoramaMixin {
++    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
++    private void visudo$gradient(GuiGraphics g, int w, int h, boolean spin, CallbackInfo info) {
++        if (!MenuSkin.on || MenuSkin.backdrop == 0) return;
++        MenuSkin.panorama(g, w, h);
++        info.cancel();
++    }
++
++    @Inject(method = "render", at = @At("TAIL"))
++    private void visudo$tint(GuiGraphics g, int w, int h, boolean spin, CallbackInfo info) {
++        if (MenuSkin.on && MenuSkin.backdrop == 0) MenuSkin.panorama(g, w, h);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/PlayerInfoMixin.java b/src/client/java/dev/visudo/client/mixin/PlayerInfoMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed898a2bdf38439f8a9af45535bf88af05a1621d
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/PlayerInfoMixin.java
+@@ -0,0 +1,26 @@
++package dev.visudo.client.mixin;
++
++import com.mojang.authlib.GameProfile;
++import dev.visudo.client.skins.Skins;
++import net.minecraft.client.multiplayer.PlayerInfo;
++import net.minecraft.world.entity.player.PlayerSkin;
++import org.spongepowered.asm.mixin.Final;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Shadow;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++/** Skin, plash va elitra: "skinlar" moduli topganlari o'yinnikining o'rniga qo'yiladi. */
++@Mixin(PlayerInfo.class)
++abstract class PlayerInfoMixin {
++    @Shadow
++    @Final
++    private GameProfile profile;
++
++    @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
++    private void visudo$dress(CallbackInfoReturnable<PlayerSkin> out) {
++        PlayerSkin was = out.getReturnValue(), now = Skins.dress(profile, was);
++        if (now != was) out.setReturnValue(now);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/RenderSectionRegionMixin.java b/src/client/java/dev/visudo/client/mixin/RenderSectionRegionMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c8bac7d6137fbe16f20e57f05d6a078db5f06e27
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/RenderSectionRegionMixin.java
+@@ -0,0 +1,27 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.Xray;
++import net.minecraft.client.renderer.chunk.RenderSectionRegion;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.material.FluidState;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++/** X-ray: chunk rasmi uchun tanlanmagan bloklar havo. */
++@Mixin(RenderSectionRegion.class)
++abstract class RenderSectionRegionMixin {
++    @Inject(method = "getBlockState", at = @At("RETURN"), cancellable = true)
++    private void visudo$xray(BlockPos pos, CallbackInfoReturnable<BlockState> out) {
++        if (!Xray.on()) return;
++        BlockState was = out.getReturnValue(), now = Xray.see(was);
++        if (now != was) out.setReturnValue(now);
++    }
++
++    @Inject(method = "getFluidState", at = @At("HEAD"), cancellable = true)
++    private void visudo$xrayFluid(BlockPos pos, CallbackInfoReturnable<FluidState> out) {
++        if (Xray.on()) out.setReturnValue(((RenderSectionRegion) (Object) this).getBlockState(pos).getFluidState());
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/ScreenMixin.java b/src/client/java/dev/visudo/client/mixin/ScreenMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d28a22af1729a97f85463a240f26888a38649178
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/ScreenMixin.java
+@@ -0,0 +1,28 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.gui.MenuSkin;
++import dev.visudo.client.modules.AutopilotModule;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.resources.Identifier;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++/** Autopilot yurayotganda menyu ochilsa ham yakka o'yin to'xtab qolmaydi. Menyu foni mavzuda. */
++@Mixin(Screen.class)
++abstract class ScreenMixin {
++    @Inject(method = "renderMenuBackgroundTexture", at = @At("HEAD"), cancellable = true)
++    private static void visudo$shade(GuiGraphics g, Identifier texture, int x, int y, float u, float v, int w, int h, CallbackInfo info) {
++        if (!MenuSkin.on) return;
++        MenuSkin.shade(g, x, y, w, h);
++        info.cancel();
++    }
++
++    @Inject(method = "isPauseScreen", at = @At("HEAD"), cancellable = true)
++    private void visudo$keepRunning(CallbackInfoReturnable<Boolean> out) {
++        if (AutopilotModule.active()) out.setReturnValue(false);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/mixin/SodiumSliceMixin.java b/src/client/java/dev/visudo/client/mixin/SodiumSliceMixin.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..71b3ffa65d69cf445217f91ef003d20dffa4ba9a
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/mixin/SodiumSliceMixin.java
+@@ -0,0 +1,21 @@
++package dev.visudo.client.mixin;
++
++import dev.visudo.client.Xray;
++import net.minecraft.world.level.block.state.BlockState;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Pseudo;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++/** Sodium o'rnatilgan bo'lsa, u chunklarni o'zi yig'adi: x-ray unda ham ishlashi uchun. Sodium yo'q bo'lsa, hech narsa qilmaydi. */
++@Pseudo
++@Mixin(targets = "net.caffeinemc.mods.sodium.client.world.LevelSlice", remap = false)
++abstract class SodiumSliceMixin {
++    @Inject(method = "getBlockState(III)Lnet/minecraft/class_2680;", at = @At("RETURN"), cancellable = true, require = 0, remap = false)
++    private void visudo$xray(int x, int y, int z, CallbackInfoReturnable<BlockState> out) {
++        if (!Xray.on()) return;
++        BlockState was = out.getReturnValue(), now = Xray.see(was);
++        if (now != was) out.setReturnValue(now);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AnchorAuraModule.java b/src/client/java/dev/visudo/client/modules/AnchorAuraModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..bdbecc1295a382c4a741c5530c1706cedc0cc5b0
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AnchorAuraModule.java
+@@ -0,0 +1,96 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.DoubleSetting;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.RespawnAnchorBlock;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.phys.Vec3;
++
++/** Qayta tug'ilish langari bilan portlatish: nishon yoniga qo'yadi, glowstone bilan zaryadlaydi va bosadi. Nether'da langar portlamaydi. */
++public final class AnchorAuraModule extends FoeModule {
++    private final DoubleSetting min = add(new DoubleSetting("min-damage", "Nishonga kamida shuncha zarar tegsa ishlatadi.", 6, 1, 30));
++    private final DoubleSetting self = add(new DoubleSetting("max-self", "O'zingizga shundan ko'p zarar tegsa ishlatmaydi.", 6, 0, 20));
++    private BlockPos anchor;
++    private int wait, blasts, tries;
++    /** Langar qo'yilganda undan qancha uzoqda edik: zarar shunga qarab hisoblangan. */
++    private double stood;
++
++    public AnchorAuraModule() {
++        super("anchor-aura", "Respawn anchor qo'yib, glowstone bilan zaryadlab portlatadi (Nether'dan tashqarida).", 6, 8);
++        group("Zarar", min, self);
++    }
++
++    public int blasts() {
++        return blasts;
++    }
++
++    @Override
++    protected void onEnable() {
++        anchor = null;
++        wait = blasts = tries = 0;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (wait > 0) wait--;
++        if (!ready(mc) || wait > 0 || Fight.isBusy() || mc.level.dimension() == Level.NETHER) return;
++        int block = slot(p, s -> s.is(Items.RESPAWN_ANCHOR)), glow = slot(p, s -> s.is(Items.GLOWSTONE));
++        if (anchor != null) {
++            BlockState s = mc.level.getBlockState(anchor);
++            if (!s.is(Blocks.RESPAWN_ANCHOR) || ++tries > 30) {
++                anchor = null;
++                return;
++            }
++            BlockPos at = anchor;
++            boolean full = s.getValue(RespawnAnchorBlock.CHARGE) > 0;
++            LivingEntity foe = target(mc, false);
++            if (full && (foe == null || p.distanceToSqr(Vec3.atCenterOf(at)) < Math.pow(stood - 0.7, 2))) return; // nishon ketdi yoki o'zimiz yaqinlashib qoldik
++            int use = full ? slot(p, x -> !x.is(Items.GLOWSTONE)) : glow;
++            if (use < 0 && full) use = emptySlot(p);
++            if (Turns.quick(this, Turns.BOMB, mc, use, () -> click(mc, at, Direction.UP, InteractionHand.MAIN_HAND)) && full) {
++                blasts++;
++                anchor = null;
++                wait = 4;
++            } else {
++                wait = 1;
++            }
++            return;
++        }
++        LivingEntity foe = target(mc, true);
++        if (foe == null || block < 0 || glow < 0) return;
++        List<BlockPos> cells = new ArrayList<>();
++        List<Vec3> centers = new ArrayList<>();
++        BlockPos feet = foe.blockPosition();
++        for (BlockPos q : BlockPos.betweenClosed(feet.offset(-2, -1, -2), feet.offset(2, 2, 2))) {
++            if (!Place.possible(mc, q) || !mc.level.getEntities(null, new net.minecraft.world.phys.AABB(q)).isEmpty()) continue;
++            cells.add(q.immutable());
++            centers.add(Vec3.atCenterOf(q));
++        }
++        int k = Bang.best(mc.level, p, foe, centers, 5, min.get(), self.get());
++        if (k < 0) return;
++        BlockPos at = cells.get(k);
++        if (Turns.quick(this, Turns.BOMB, mc, block, () -> Place.place(mc, at))) {
++            anchor = at;
++            stood = Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(at)));
++            tries = 0;
++            wait = 1;
++        }
++    }
++
++    static int emptySlot(LocalPlayer p) {
++        for (int i = 0; i < 9; i++) if (p.getInventory().getItem(i).isEmpty()) return i;
++        return -1;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AntiAfkModule.java b/src/client/java/dev/visudo/client/modules/AntiAfkModule.java
+index 118d703eb7458733a709478e05d282639f95e8d6..13c7752e8a982ecc7d43c7233eb15988a64916f7 100644
+--- a/src/client/java/dev/visudo/client/modules/AntiAfkModule.java
++++ b/src/client/java/dev/visudo/client/modules/AntiAfkModule.java
+@@ -20,7 +20,7 @@ public final class AntiAfkModule extends Module {
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (p == null || mc.screen != null || ++ticks < seconds.get() * 20) return;
++        if (p == null || mc.screen != null || ++ticks < seconds.get() * 20 || !Turns.take(this, Turns.IDLE, 0, dev.visudo.core.Claims.Part.LOOK, dev.visudo.core.Claims.Part.HAND)) return;
+         ticks = 0;
+         p.setYRot(p.getYRot() + 15);
+         p.swing(InteractionHand.MAIN_HAND);
+diff --git a/src/client/java/dev/visudo/client/modules/AntiWebModule.java b/src/client/java/dev/visudo/client/modules/AntiWebModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f231fade7b61f0276cfad1b74f981c7d38bec5a2
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AntiWebModule.java
+@@ -0,0 +1,58 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.Module;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++
++/** O'rgimchak to'riga tushib qolsangiz, uni qilich yoki qaychi bilan tez kesadi. */
++public final class AntiWebModule extends Module {
++    private final Place.Hand hand = new Place.Hand(Turns.GUARD);
++    private boolean cutting;
++
++    public AntiWebModule() {
++        super("anti-web", "O'rgimchak to'riga tushsangiz, uni qilich yoki qaychi bilan tez kesadi.", Category.COMBAT);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (!FoeModule.ready(mc) || Fight.isBusy()) return;
++        LocalPlayer p = mc.player;
++        BlockPos web = null;
++        for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(p.getBoundingBox().minX, p.getY(), p.getBoundingBox().minZ), BlockPos.containing(p.getBoundingBox().maxX, p.getEyeY(), p.getBoundingBox().maxZ))) {
++            if (mc.level.getBlockState(q).is(Blocks.COBWEB)) web = q.immutable();
++        }
++        if (web == null) {
++            if (cutting) hand.restore(p);
++            cutting = false;
++            return;
++        }
++        if (p.isUsingItem()) {
++            if (MobShieldModule.raisedByUs()) MobShieldModule.lower(mc, 4);
++            return;
++        }
++        BlockState s = mc.level.getBlockState(web);
++        int best = -1;
++        float fast = 1.5f;
++        for (int i = 0; i < 9; i++) {
++            float v = p.getInventory().getItem(i).getDestroySpeed(s);
++            if (v > fast) {
++                fast = v;
++                best = i;
++            }
++        }
++        if (best >= 0 ? !hand.select(p, best) : !hand.free()) return;
++        cutting = true;
++        Breaking.dig(mc, web);
++    }
++
++    @Override
++    protected void onDisable() {
++        hand.restore(Minecraft.getInstance().player);
++        cutting = false;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/ArmyModule.java b/src/client/java/dev/visudo/client/modules/ArmyModule.java
+index ef5cde1c632ff8bbc67e2cf41f5f6e6ead61c3c8..d564e968a42fb275780df2c4bc2e9853ce200f95 100644
+--- a/src/client/java/dev/visudo/client/modules/ArmyModule.java
++++ b/src/client/java/dev/visudo/client/modules/ArmyModule.java
+@@ -30,6 +30,7 @@ public final class ArmyModule extends Module {
+     private final ChoiceSetting supply = add(new ChoiceSetting("supply", "Qurilish materiali: inventardan olinadi yoki cheksiz.", "inventory", "inventory", "unlimited"));
+ 
+     private final BoolSetting gather = add(new BoolSetting("material-topish", "Qurilishda blok yetmasa, ishchilar o'zlari kovlab, yasab, eritib topadi.", true));
++    private final BoolSetting crystals = add(new BoolSetting("kristall-jang", "Netherite askarlar kuchli dushmanga End kristali portlatadi. Diqqat: portlash atrofdagi bloklarni buzadi.", false));
+     private final ChoiceSetting kit = add(new ChoiceSetting("aslaha", "Yangi askar va o'qchilarning jihozi.", "basic", "basic", "iron", "diamond", "netherite"));
+     private final IntSetting count = add(new IntSetting("soni", "Tugma bosilganda nechta bot yaratiladi.", 3, 1, 16));
+     private final ChoiceSetting who = add(new ChoiceSetting("kimga", "Quyidagi buyruqlar kimga beriladi.", "hammasi", "hammasi", "askarlar", "o'qchilar", "ishchilar", "tanlanganlar"));
+@@ -39,7 +40,7 @@ public final class ArmyModule extends Module {
+     public ArmyModule() {
+         super("army", "Armiya: askar, o'qchi va ishchilar. Hammasi shu yerdagi tugmalar va veb panel bilan boshqariladi.", Category.AUTOPILOT);
+         instance = this;
+-        group("Yangi botlar", kit, count,
++        group("Yangi botlar", kit, crystals, count,
+             button("askar-yaratish", "Tanlangan miqdorda askar keladi.", () -> spawn("soldier", false)),
+             button("o'qchi-yaratish", "Tanlangan miqdorda o'qchi keladi.", () -> spawn("archer", false)),
+             button("ishchi-yaratish", "Tanlangan miqdorda ishchi keladi.", () -> spawn("worker", false)),
+@@ -115,6 +116,10 @@ public final class ArmyModule extends Module {
+         return instance == null || instance.gather.get();
+     }
+ 
++    public static boolean crystals() {
++        return instance != null && instance.crystals.get();
++    }
++
+     public static String kit() {
+         return instance == null ? "basic" : instance.kit.get();
+     }
+diff --git a/src/client/java/dev/visudo/client/modules/ArrowDodgeModule.java b/src/client/java/dev/visudo/client/modules/ArrowDodgeModule.java
+index 98a53a1c860112a15cef3881ea2f76ad410bd9eb..f408813c4dfe145e50c9943a162163b76abc6f6b 100644
+--- a/src/client/java/dev/visudo/client/modules/ArrowDodgeModule.java
++++ b/src/client/java/dev/visudo/client/modules/ArrowDodgeModule.java
+@@ -1,5 +1,6 @@
+ package dev.visudo.client.modules;
+ 
++import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
+ import dev.visudo.core.Module;
+ import net.minecraft.client.Minecraft;
+@@ -13,11 +14,12 @@ import net.minecraft.world.phys.Vec3;
+ 
+ /** Without a shield in hand, strafes out of the way of a mob's incoming projectile. Will not step off a ledge. */
+ public final class ArrowDodgeModule extends Module {
++    private final BoolSetting players = add(new BoolSetting("players", "O'yinchi otgan o'qdan ham qochadi.", true));
+     private int ticks;
+     private boolean right;
+ 
+     public ArrowDodgeModule() {
+-        super("arrow-dodge", "Qalqon bo'lmasa, mob o'qidan yon tomonga qochadi.", Category.COMBAT);
++        super("arrow-dodge", "Qalqon bo'lmasa, uchib kelayotgan o'qdan yon tomonga qochadi.", Category.COMBAT);
+     }
+ 
+     @Override
+@@ -29,14 +31,14 @@ public final class ArrowDodgeModule extends Module {
+             return;
+         }
+         if (ticks > 0) {
+-            if (--ticks == 0) release(mc);
+-            else (right ? mc.options.keyRight : mc.options.keyLeft).setDown(true);
++            if (--ticks == 0 || !Turns.take(this, Turns.GUARD, 1, dev.visudo.core.Claims.Part.MOVE)) release(mc);
++            else Turns.key(this, right ? mc.options.keyRight : mc.options.keyLeft, true);
+             return;
+         }
+         if (p.getOffhandItem().is(Items.SHIELD) || p.getMainHandItem().is(Items.SHIELD) || !p.onGround()) return;
+         Vec3 body = p.position().add(0, p.getBbHeight() / 2, 0);
+         for (Entity e : mc.level.entitiesForRendering()) {
+-            if (!(e instanceof Projectile pr) || !(pr.getOwner() instanceof Mob)) continue;
++            if (!(e instanceof Projectile pr) || pr.getOwner() == p || Fight.friend(pr.getOwner()) || !(pr.getOwner() instanceof Mob) && !players.get()) continue;
+             Vec3 v = pr.getDeltaMovement();
+             if (v.lengthSqr() < 0.25) continue;
+             Vec3 rel = body.subtract(pr.position());
+@@ -49,8 +51,9 @@ public final class ArrowDodgeModule extends Module {
+             right = miss.dot(side) >= 0;
+             if (!safe(p, side.scale(right ? 1 : -1))) right = !right;
+             if (!safe(p, side.scale(right ? 1 : -1))) return;
++            if (!Turns.take(this, Turns.GUARD, 1, dev.visudo.core.Claims.Part.MOVE)) return;
+             ticks = 8;
+-            (right ? mc.options.keyRight : mc.options.keyLeft).setDown(true);
++            Turns.key(this, right ? mc.options.keyRight : mc.options.keyLeft, true);
+             return;
+         }
+     }
+@@ -65,8 +68,8 @@ public final class ArrowDodgeModule extends Module {
+ 
+     private void release(Minecraft mc) {
+         ticks = 0;
+-        mc.options.keyRight.setDown(false);
+-        mc.options.keyLeft.setDown(false);
++        Turns.key(this, mc.options.keyRight, false);
++        Turns.key(this, mc.options.keyLeft, false);
+     }
+ 
+     @Override
+diff --git a/src/client/java/dev/visudo/client/modules/AutoArmorModule.java b/src/client/java/dev/visudo/client/modules/AutoArmorModule.java
+index 90559d6ddf468f507c4b316e61d83264efcf2fec..efa78dc22ce1ae04ebb9257c0868392b02e05fdf 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoArmorModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoArmorModule.java
+@@ -34,7 +34,7 @@ public final class AutoArmorModule extends Module {
+         if (--timer > 0) return;
+         timer = delay.get();
+         Minecraft mc = Minecraft.getInstance();
+-        if (!Inv.ready(mc)) return;
++        if (!Inv.ready(mc) || !Turns.open(this, Turns.IDLE, dev.visudo.core.Claims.Part.BAG)) return;
+         LocalPlayer p = mc.player;
+         for (int s = 0; s < 4; s++) {
+             if (pause[s] > 0) {
