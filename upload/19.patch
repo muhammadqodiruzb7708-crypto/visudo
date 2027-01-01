@@ -1,0 +1,1207 @@
+diff --git a/src/gametest/java/dev/visudo/test/SeedLogGameTest.java b/src/gametest/java/dev/visudo/test/SeedLogGameTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..77cb1ae23570ecec074c95630465f114d1f91e8a
+--- /dev/null
++++ b/src/gametest/java/dev/visudo/test/SeedLogGameTest.java
+@@ -0,0 +1,70 @@
++package dev.visudo.test;
++
++import dev.visudo.client.SeedLog;
++import dev.visudo.client.army.SeedBook;
++import java.util.HashMap;
++import java.util.Map;
++import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
++import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
++
++/** O'yinchi oddiy sayohat qiladi, modul o'chiq: daftar inshootlarni yozib, sidni topishi kerak. */
++public class SeedLogGameTest extends PartTest {
++    public SeedLogGameTest() {
++        super("SEEDLOG");
++    }
++
++    @Override
++    public void runTest(ClientGameTestContext ctx) {
++        context = ctx;
++        for (String seed : System.getProperty("visudo.seeds", "4242").split(",")) {
++            try (TestSingleplayerContext w = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> {
++                s.setSeed(seed);
++                s.setAllowCommands(true);
++            }).create()) {
++                world = w;
++                w.getClientWorld().waitForChunksRender();
++                part("s" + seed, () -> travel(seed));
++            }
++        }
++        finish();
++    }
++
++    private void travel(String seed) {
++        cmd("gamemode spectator @p");
++        context.runOnClient(c -> c.options.renderDistance().set(9));
++        int step = 256, max = Integer.getInteger("visudo.steps", 220), x = 0, z = 0, dir = 0, side = 1, left = 1, turns = 0, n = 0;
++        long began = System.currentTimeMillis();
++        for (; n < max; n++) {
++            cmd("tp @p %d 130 %d", x, z);
++            context.waitTicks(Integer.getInteger("visudo.stay", 120));
++            if (get(c -> SeedLog.book().seed() != null)) break;
++            if (n % 5 == 0) log("  step " + n + " chunks " + get(c -> SeedLog.book().chunks()) + " " + get(c -> SeedLog.book().status()));
++            x += dir == 0 ? step : dir == 2 ? -step : 0;
++            z += dir == 1 ? step : dir == 3 ? -step : 0;
++            if (--left == 0) {
++                dir = (dir + 1) % 4;
++                if (++turns % 2 == 0) side++;
++                left = side;
++            }
++        }
++        int got = until(Integer.getInteger("visudo.wait", 2400), () -> SeedLog.book().seed() != null);
++        Map<String, Integer> kinds = new HashMap<>();
++        int wrong = 0;
++        for (SeedBook.Find f : get(c -> SeedLog.book().finds())) {
++            kinds.merge(f.title(), 1, Integer::sum);
++            if (f.doubtful()) wrong++;
++        }
++        log("seed " + seed + " found=" + get(c -> SeedLog.book().seed()) + " after " + n + " steps, " + get(c -> SeedLog.book().chunks()) + " chunks, " + (System.currentTimeMillis() - began) / 1000 + " s, doubtful " + wrong + ", " + kinds + ", " + get(c -> SeedLog.book().status()));
++        for (SeedBook.Find f : get(c -> SeedLog.book().finds())) log("   " + f.title() + " " + f.look() + " " + f.x() + "," + f.z() + (f.doubtful() ? " DOUBTFUL" : ""));
++        int reach = (side / 2) * step;
++        for (String line : world.getServer().computeOnServer(sv -> dev.visudo.client.army.SeedLogProbe.check(sv, SeedLog.book(), reach))) log("   " + line);
++        expect(got >= 0, "seed not found");
++        expect(get(c -> SeedLog.book().seed()).equals(seed), "wrong seed " + get(c -> SeedLog.book().seed()));
++        until(400, () -> !SeedLog.book().places().isEmpty());
++        on("sid-daftari");
++        context.waitTicks(10);
++        context.takeScreenshot("seedlog-" + seed);
++        log("  places " + get(c -> SeedLog.book().places().stream().limit(12).map(p -> p.title() + " " + p.x() + "," + p.z()).toList()));
++        off("sid-daftari");
++    }
++}
+diff --git a/src/gametest/java/dev/visudo/test/SkinsGameTest.java b/src/gametest/java/dev/visudo/test/SkinsGameTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..54e92dd7605cc27ea8ea58f0982b037e9ab6c03a
+--- /dev/null
++++ b/src/gametest/java/dev/visudo/test/SkinsGameTest.java
+@@ -0,0 +1,147 @@
++package dev.visudo.test;
++
++import com.sun.net.httpserver.HttpServer;
++import dev.visudo.client.skins.CapeMaker;
++import dev.visudo.client.skins.Skins;
++import dev.visudo.client.skins.SkinsScreen;
++import dev.visudo.core.Modules;
++import dev.visudo.core.SkinSites;
++import java.awt.image.BufferedImage;
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.io.UncheckedIOException;
++import java.net.InetSocketAddress;
++import java.util.Map;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.atomic.AtomicInteger;
++import javax.imageio.ImageIO;
++import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
++import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
++import net.minecraft.client.CameraType;
++import net.minecraft.client.Minecraft;
++
++/** Skinlar moduli: soxta saytlar shu yerda turadi, haqiqiylariga so'rov ketmaydi. */
++public class SkinsGameTest extends PartTest {
++    private final Map<String, byte[]> pages = new ConcurrentHashMap<>();
++    private final AtomicInteger asked = new AtomicInteger();
++
++    public SkinsGameTest() {
++        super("SKINS");
++    }
++
++    private static byte[] skin(int rgb) throws IOException {
++        BufferedImage i = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
++        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
++            boolean face = y >= 8 && y < 16 && x >= 8 && x < 16, eye = y == 12 && (x == 9 || x == 10 || x == 13 || x == 14);
++            boolean hat = x >= 32 && y < 16 || y >= 32 && y < 48 || y >= 48 && (x < 16 || x >= 48);
++            i.setRGB(x, y, hat ? 0 : eye ? 0xFFFFFFFF : face ? 0xFFE8B98F : 0xFF000000 | (y / 3 % 2 == 0 ? rgb : rgb >> 1 & 0x7F7F7F));
++        }
++        ByteArrayOutputStream b = new ByteArrayOutputStream();
++        ImageIO.write(i, "png", b);
++        return b.toByteArray();
++    }
++
++    @Override
++    public void runTest(ClientGameTestContext ctx) {
++        context = ctx;
++        HttpServer site;
++        try {
++            site = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++            pages.put("/t/skin.png", skin(0x2E9E5B));
++            pages.put("/e/skin.png", skin(0xC2413A));
++            pages.put("/t/cape.png", CapeMaker.png(5));
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++        String me = get(c -> Skins.me()).toString(), at = "http://127.0.0.1:" + site.getAddress().getPort();
++        pages.put("/auth.tlauncher.org/skin/profile/texture/login/" + me.toLowerCase(), ("{\"SKIN\":{\"url\":\"" + at + "/t/skin.png\"},\"CAPE\":{\"url\":\"" + at + "/t/cape.png\"}}").getBytes());
++        pages.put("/skinsystem.ely.by/textures/" + me, ("{\"SKIN\":{\"url\":\"" + at + "/e/skin.png\",\"metadata\":{\"model\":\"slim\"}}}").getBytes());
++        site.createContext("/", x -> {
++            asked.incrementAndGet();
++            byte[] b = pages.get(x.getRequestURI().getPath());
++            x.sendResponseHeaders(b == null ? 404 : 200, b == null ? -1 : b.length);
++            if (b != null) x.getResponseBody().write(b);
++            x.close();
++        });
++        site.start();
++        ctx.runOnClient(c -> Skins.use(new SkinSites("https://api.mojang.com/users/profiles/minecraft/", at)));
++        try (TestSingleplayerContext w = ctx.worldBuilder().create()) {
++            world = w;
++            w.getClientWorld().waitForChunksRender();
++            part("site", () -> {
++                context.runOnClient(c -> Modules.setEnabled(Modules.get("skinlar"), true));
++                int t = until(300, () -> Minecraft.getInstance().player.getSkin().body().texturePath().getNamespace().equals("visudo"));
++                expect(t >= 0, "the skin of the site was not worn");
++                expect(get(c -> c.player.getSkin().cape() != null), "no cape");
++                int before = asked.get();
++                context.waitTicks(100);
++                expect(asked.get() == before, "the sites are asked again and again");
++                context.runOnClient(c -> c.options.setCameraType(CameraType.THIRD_PERSON_BACK));
++                context.waitTicks(20);
++                context.takeScreenshot("skin-world");
++            });
++            part("screen", () -> {
++                context.runOnClient(c -> {
++                    SkinsScreen.openTab(0);
++                    c.setScreen(new SkinsScreen(null));
++                });
++                int t = until(300, () -> Minecraft.getInstance().screen instanceof SkinsScreen s && s.found(0) == 2 && s.found(1) == 1);
++                expect(t >= 0, "the search did not find both skins: " + get(c -> ((SkinsScreen) c.screen).status()));
++                click(2);
++                context.waitTicks(20);
++                context.takeScreenshot("skin-tab");
++                context.runOnClient(c -> SkinsScreen.openTab(1));
++                context.waitTicks(20);
++                click(4);
++                context.waitTicks(10);
++                context.takeScreenshot("cape-tab");
++                context.runOnClient(c -> SkinsScreen.openTab(2));
++                context.waitTicks(5);
++                click(3);
++                context.waitTicks(10);
++                context.takeScreenshot("wings-tab");
++                wear();
++                context.runOnClient(c -> c.screen.onClose());
++                t = until(300, () -> Minecraft.getInstance().player.getSkin().elytra() != null);
++                expect(t >= 0, "the chosen wings were not worn");
++                cmd("item replace entity @p armor.chest with minecraft:elytra");
++                context.waitTicks(20);
++                context.takeScreenshot("wings-world");
++            });
++            part("off", () -> {
++                context.runOnClient(c -> Modules.setEnabled(Modules.get("skinlar"), false));
++                context.waitTicks(3);
++                expect(get(c -> c.player.getSkin().body().texturePath().getNamespace().equals("minecraft")), "the skin stayed after switching off");
++            });
++            finish();
++        } finally {
++            site.stop(0);
++        }
++    }
++
++    private void at(double gx, double gy) {
++        double s = get(c -> (double) c.getWindow().getGuiScale());
++        context.getInput().setCursorPos(gx * s, gy * s);
++        context.waitTicks(2);
++        context.getInput().pressMouse(0);
++        context.waitTicks(2);
++    }
++
++    private int[] box() {
++        return get(c -> {
++            int W = c.getWindow().getGuiScaledWidth(), w = Math.min(W - 12, 460);
++            return new int[] {(W - w) / 2, w, c.getWindow().getGuiScaledHeight()};
++        });
++    }
++
++    private void click(int i) {
++        int[] b = box();
++        int cols = Math.max(1, (b[0] + b[1] - 8 - (b[0] + 118)) / 60);
++        at(b[0] + 118 + i % cols * 60 + 25, 8 + 56 + i / cols * 78 + 30);
++    }
++
++    private void wear() {
++        int[] b = box();
++        at(b[0] + b[1] - 90, 8 + b[2] - 16 - 18);
++    }
++}
+diff --git a/src/gametest/java/dev/visudo/test/StressGameTest.java b/src/gametest/java/dev/visudo/test/StressGameTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..bdcc06d35d6dc166502128fba8a95250994aca25
+--- /dev/null
++++ b/src/gametest/java/dev/visudo/test/StressGameTest.java
+@@ -0,0 +1,139 @@
++package dev.visudo.test;
++
++import dev.visudo.client.modules.Turns;
++import dev.visudo.core.Module;
++import dev.visudo.core.Modules;
++import dev.visudo.core.Safe;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Random;
++import java.util.Set;
++import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
++import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
++import net.minecraft.client.KeyMapping;
++import net.minecraft.client.Minecraft;
++
++/** Hamma modul birga va tasodifiy to'plamlarda yoqiladi: bitta ham xato bo'lmasligi, tugma va qo'l joyiga qaytishi kerak. */
++public class StressGameTest extends PartTest {
++    /** Tarmoqqa yangi o'yinchi kiritadigan modul: o'zining sinovi bor. */
++    private static final Set<String> SKIP = Set.of("offline-bots");
++    private static final String[] KIT = {"hotbar.0 with minecraft:netherite_sword", "hotbar.1 with minecraft:netherite_axe", "hotbar.2 with minecraft:mace", "hotbar.3 with minecraft:wind_charge 64",
++        "hotbar.4 with minecraft:end_crystal 64", "hotbar.5 with minecraft:obsidian 64", "hotbar.6 with minecraft:golden_apple 32", "hotbar.7 with minecraft:ender_pearl 16",
++        "hotbar.8 with minecraft:netherite_spear[enchantments={\"minecraft:lunge\":3}]", "weapon.offhand with minecraft:shield", "inventory.0 with minecraft:totem_of_undying", "inventory.1 with minecraft:totem_of_undying",
++        "inventory.2 with minecraft:cobweb 16", "inventory.3 with minecraft:respawn_anchor 16", "inventory.4 with minecraft:glowstone 32", "inventory.5 with minecraft:bow", "inventory.6 with minecraft:arrow 64",
++        "inventory.7 with minecraft:crossbow", "inventory.8 with minecraft:cooked_beef 32", "inventory.9 with minecraft:milk_bucket", "inventory.10 with minecraft:experience_bottle 32", "inventory.11 with minecraft:torch 32",
++        "inventory.12 with minecraft:cobblestone 64", "inventory.13 with minecraft:water_bucket", "inventory.14 with minecraft:lava_bucket", "inventory.15 with minecraft:oak_boat", "inventory.16 with minecraft:elytra",
++        "inventory.17 with minecraft:diamond_pickaxe", "inventory.18 with minecraft:ladder 32", "inventory.19 with minecraft:fishing_rod", "armor.head with minecraft:netherite_helmet",
++        "armor.chest with minecraft:netherite_chestplate", "armor.legs with minecraft:netherite_leggings", "armor.feet with minecraft:netherite_boots"};
++
++    public StressGameTest() {
++        super("STRESS");
++    }
++
++    private List<String> names() {
++        return get(c -> {
++            List<String> out = new ArrayList<>();
++            for (Module m : Modules.all()) if (!SKIP.contains(m.name) && !m.internal()) out.add(m.name);
++            return out;
++        });
++    }
++
++    private void prepare() {
++        if (get(c -> c.player.isDeadOrDying())) {
++            context.runOnClient(c -> {
++                c.player.respawn();
++                c.setScreen(null);
++            });
++            context.waitTicks(20);
++        }
++        cmd("kill @e[type=!player]");
++        cmd("gamemode survival @p");
++        cmd("tp @p 0.5 -60 0.5 0 0");
++        cmd("effect clear @p");
++        cmd("effect give @p minecraft:instant_health 1 9");
++        cmd("effect give @p minecraft:saturation 1 20");
++        cmd("fill -16 -60 -16 16 -50 16 minecraft:air");
++        cmd("fill -16 -64 -16 16 -61 16 minecraft:stone");
++        cmd("fill -16 -60 -8 16 -60 -8 minecraft:oak_log");
++        cmd("clear @p");
++        for (String k : KIT) cmd("item replace entity @p " + k);
++        for (String m : new String[] {"husk", "skeleton", "creeper", "spider", "cow", "husk"}) cmd("execute at @p run summon minecraft:%s ~%d ~ ~%d", m, m.length() - 6, 5 + m.length() / 2);
++        context.waitTicks(10);
++        context.runOnClient(c -> c.player.getInventory().setSelectedSlot(0));
++        context.waitTicks(2);
++    }
++
++    /** Yoqadi, kutadi, o'chiradi va hamma narsa joyiga qaytganini tekshiradi. */
++    private void round(List<String> on, int ticks) {
++        prepare();
++        int before = Safe.total();
++        for (String n : on) context.runOnClient(c -> Modules.setEnabled(Modules.get(n), true));
++        for (int i = 0; i < ticks; i++) {
++            context.waitTick();
++            if (i % 40 == 39 && get(c -> c.player == null || c.player.isDeadOrDying())) { // o'lgan bo'lsa qayta tug'iladi: modullar bunga ham chidashi kerak
++                context.runOnClient(c -> {
++                    if (c.player != null) c.player.respawn();
++                    c.setScreen(null);
++                });
++            }
++        }
++        String slow = get(c -> {
++            List<Module> all = new ArrayList<>(Modules.all());
++            all.sort(Comparator.comparingDouble(m -> -m.avgTickMillis()));
++            double sum = 0;
++            for (Module m : all) sum += m.avgTickMillis();
++            StringBuilder b = new StringBuilder(String.format(java.util.Locale.ROOT, "%.2f ms per tick:", sum));
++            for (Module m : all.subList(0, 4)) b.append(String.format(java.util.Locale.ROOT, " %s %.2f", m.name, m.avgTickMillis()));
++            return b.toString();
++        });
++        context.takeScreenshot("stress-" + on.size());
++        String screen = get(c -> c.screen == null ? "-" : c.screen.getClass().getSimpleName());
++        context.runOnClient(c -> {
++            c.setScreen(null);
++            for (Module m : Modules.all()) if (!SKIP.contains(m.name) && !m.internal()) Modules.setEnabled(m, false);
++        });
++        context.waitTicks(6);
++        log("  " + on.size() + " modules, " + slow + "; health " + get(c -> Math.round(c.player.getHealth())) + ", mobs left " + get(c -> c.level.getEntities(c.player, c.player.getBoundingBox().inflate(40), e -> e instanceof net.minecraft.world.entity.Mob).size()) + ", screen " + screen);
++        expect(Safe.total() == before, (Safe.total() - before) + " failures, last " + Safe.last());
++        String down = get(c -> {
++            StringBuilder b = new StringBuilder();
++            for (KeyMapping k : new KeyMapping[] {c.options.keyUp, c.options.keyDown, c.options.keyLeft, c.options.keyRight, c.options.keyJump, c.options.keyShift, c.options.keySprint, c.options.keyUse, c.options.keyAttack}) {
++                if (k.isDown()) b.append(k.getName()).append(' ');
++            }
++            return b + Turns.held();
++        });
++        expect(down.isEmpty(), "still held: " + down + " with " + on);
++        expect(get(c -> !c.player.isUsingItem()), "still using an item with " + on);
++    }
++
++    @Override
++    public void runTest(ClientGameTestContext ctx) {
++        context = ctx;
++        try (TestSingleplayerContext w = ctx.worldBuilder().create()) {
++            world = w;
++            w.getClientWorld().waitForChunksRender();
++            cmd("gamerule spawn_mobs false");
++            cmd("gamerule keep_inventory true");
++            cmd("difficulty normal");
++            cmd("time set 18000");
++            List<String> all = names();
++            List<String> world1 = new ArrayList<>(all);
++            world1.removeAll(List.of("qomondon", "freecam", "flight")); // oyna ochadigan va tanani to'xtatadigan modullarsiz: hammasi haqiqatan ishlab turadi
++            part("all", () -> round(world1, 500));
++            part("everything", () -> round(all, 200));
++            List<String> combat = new ArrayList<>();
++            for (String n : all) if (get(c -> Modules.get(n).category == dev.visudo.core.Category.COMBAT)) combat.add(n);
++            part("combat", () -> round(combat, 400));
++            for (int seed = 1; seed <= Integer.getInteger("visudo.rounds", 14); seed++) {
++                Random r = new Random(seed);
++                List<String> mix = new ArrayList<>(all);
++                Collections.shuffle(mix, r);
++                List<String> some = List.copyOf(mix.subList(0, 4 + r.nextInt(mix.size() / 2)));
++                part("mix" + seed, () -> round(some, 120));
++            }
++            finish();
++        }
++    }
++}
+diff --git a/src/gametest/java/dev/visudo/test/SurvivalGroup.java b/src/gametest/java/dev/visudo/test/SurvivalGroup.java
+index 8986c613ebd51ebcc5e70be006ae219bfa3f21f9..e031fb660f59590e7daea0d9af4173f43ae3f731 100644
+--- a/src/gametest/java/dev/visudo/test/SurvivalGroup.java
++++ b/src/gametest/java/dev/visudo/test/SurvivalGroup.java
+@@ -366,8 +366,8 @@ final class SurvivalGroup {
+         expect(code[0] == 200 && png.length > 80 && png[1] == 'P' && png[2] == 'N' && png[3] == 'G', "grass_block_top.png: code " + code[0] + " len " + png.length);
+         httpBytes(base + "/api/res?p=assets/minecraft/textures/block/../../../secret.png", key, code);
+         expect(code[0] >= 400, "a path with .. was served: " + code[0]);
+-        httpBytes(base + "/api/res?p=assets/minecraft/textures/entity/zombie/zombie.png", key, code);
+-        expect(code[0] >= 400, "an entity texture was served: " + code[0]);
++        httpBytes(base + "/api/res?p=assets/minecraft/lang/en_us.json", key, code);
++        expect(code[0] >= 400, "a file the page does not need was served: " + code[0]);
+         httpBytes(base + "/api/res?p=assets/minecraft/blockstates/grass_block.json", null, code);
+         expect(code[0] == 401 || code[0] == 403, "/api/res without a key answered " + code[0]);
+ 
+diff --git a/src/gametest/java/dev/visudo/test/TestSchem.java b/src/gametest/java/dev/visudo/test/TestSchem.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddeaf422cc41bf1b31c5ea174ce29904742a23a8
+--- /dev/null
++++ b/src/gametest/java/dev/visudo/test/TestSchem.java
+@@ -0,0 +1,58 @@
++package dev.visudo.test;
++
++import java.io.IOException;
++import java.io.UncheckedIOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.List;
++import net.fabricmc.loader.api.FabricLoader;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.nbt.NbtIo;
++
++/** Sinovlar uchun kichik uy chizmasi (Sponge .schem): 5x5 taxta devor, eshik, ikki nishabli zina tom, ichida mash'ala. */
++final class TestSchem {
++    static void house(String name) {
++        List<String> pal = new ArrayList<>(List.of("minecraft:air", "minecraft:oak_planks", "minecraft:oak_door[facing=south,half=lower,hinge=left]", "minecraft:oak_door[facing=south,half=upper,hinge=left]",
++            "minecraft:oak_stairs[facing=east,half=bottom,shape=straight]", "minecraft:oak_stairs[facing=west,half=bottom,shape=straight]", "minecraft:torch"));
++        int w = 5, h = 6, l = 5;
++        byte[] d = new byte[w * h * l];
++        for (int y = 0; y < h; y++) {
++            for (int z = 0; z < l; z++) {
++                for (int x = 0; x < w; x++) {
++                    int v = 0;
++                    boolean edge = x == 0 || z == 0 || x == 4 || z == 4;
++                    if (y == 0) v = 1;
++                    else if (y < 4) v = edge ? 1 : 0;
++                    else if (y == 4) v = x == 0 ? 4 : x == 4 ? 5 : z == 0 || z == 4 ? 1 : 0;
++                    else v = x == 1 ? 4 : x == 3 ? 5 : x == 2 ? 1 : 0;
++                    if (x == 2 && z == 0 && y == 1) v = 2;
++                    if (x == 2 && z == 0 && y == 2) v = 3;
++                    if (x == 1 && z == 3 && y == 1) v = 6;
++                    d[(y * l + z) * w + x] = (byte) v;
++                }
++            }
++        }
++        CompoundTag p = new CompoundTag();
++        for (int i = 0; i < pal.size(); i++) p.putInt(pal.get(i), i);
++        CompoundTag t = new CompoundTag();
++        t.putInt("Version", 2);
++        t.putInt("DataVersion", 4671);
++        t.putShort("Width", (short) w);
++        t.putShort("Height", (short) h);
++        t.putShort("Length", (short) l);
++        t.putInt("PaletteMax", pal.size());
++        t.put("Palette", p);
++        t.putByteArray("BlockData", d);
++        Path f = FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("schematics").resolve(name + ".schem");
++        try {
++            Files.createDirectories(f.getParent());
++            NbtIo.writeCompressed(t, f);
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++
++    private TestSchem() {
++    }
++}
+diff --git a/src/gametest/java/dev/visudo/test/TricksGameTest.java b/src/gametest/java/dev/visudo/test/TricksGameTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a96a331f9b7efc84dfad74cfffac34d89ec1bb6
+--- /dev/null
++++ b/src/gametest/java/dev/visudo/test/TricksGameTest.java
+@@ -0,0 +1,513 @@
++package dev.visudo.test;
++
++import static dev.visudo.test.ComboGameTest.find;
++import static dev.visudo.test.ComboGameTest.me;
++
++import dev.visudo.client.modules.AnchorAuraModule;
++import dev.visudo.client.modules.AutoClutchModule;
++import dev.visudo.client.modules.AutoCobwebModule;
++import dev.visudo.client.modules.AutoCrossbowModule;
++import dev.visudo.client.modules.AutoLavaModule;
++import dev.visudo.client.modules.AutoMilkModule;
++import dev.visudo.client.modules.AutoPearlModule;
++import dev.visudo.client.modules.AutoRefillModule;
++import dev.visudo.client.modules.AutoXpModule;
++import dev.visudo.client.modules.BedAuraModule;
++import dev.visudo.client.modules.BowAimModule;
++import dev.visudo.client.modules.CrystalDamageModule;
++import dev.visudo.client.modules.EdgeGuardModule;
++import dev.visudo.client.modules.ElytraMaceModule;
++import dev.visudo.client.modules.EnemyGearModule;
++import dev.visudo.client.modules.HoleFillModule;
++import dev.visudo.client.modules.KitSaverModule;
++import dev.visudo.client.modules.PearlChaseModule;
++import dev.visudo.client.modules.PearlTrackerModule;
++import dev.visudo.client.modules.PvpLogModule;
++import dev.visudo.client.modules.PvpTrainerModule;
++import dev.visudo.client.modules.SelfTrapModule;
++import dev.visudo.client.modules.ShieldBaitModule;
++import dev.visudo.client.modules.SprintResetModule;
++import dev.visudo.client.modules.TntCartModule;
++import dev.visudo.client.modules.TotemCounterModule;
++import dev.visudo.core.Category;
++import dev.visudo.core.Module;
++import dev.visudo.core.Modules;
++import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
++import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
++import net.minecraft.client.Minecraft;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Blocks;
++
++/** Yangi jang modullarining har biri haqiqiy o'yinda o'z ishini qiladimi. */
++public class TricksGameTest extends PartTest {
++    public TricksGameTest() {
++        super("TRICKS");
++    }
++
++    private void summon(String type, double dx, double dz, String nbt) {
++        cmd("execute at @p run summon minecraft:%s ~%.1f ~ ~%.1f {PersistenceRequired:1b,Silent:1b%s}", type, dx, dz, nbt);
++        context.waitTicks(8);
++    }
++
++    private void item(String slot, String what) {
++        cmd("item replace entity @p " + slot + " with " + what);
++        context.waitTicks(3);
++    }
++
++    @SuppressWarnings("unchecked")
++    private <T extends Module> T mod(String name) {
++        return (T) get(c -> Modules.get(name));
++    }
++
++    private static boolean block(int x, int y, int z, net.minecraft.world.level.block.Block b) {
++        return Minecraft.getInstance().level.getBlockState(new BlockPos(x, y, z)).is(b);
++    }
++
++    private static String fat(int hp) {
++        return ",Health:" + hp + "f,attributes:[{id:\"minecraft:max_health\",base:" + hp + "}]";
++    }
++
++    private static float hp(String type) {
++        return find(type) == null ? 0 : find(type).getHealth();
++    }
++
++    @Override
++    void after() {
++        context.runOnClient(c -> {
++            for (Module m : Modules.all()) if (m.isEnabled() && (m.category == Category.COMBAT || m.name.equals("auto-clutch"))) Modules.setEnabled(m, false);
++        });
++        if (get(c -> c.player.isDeadOrDying())) {
++            context.runOnClient(c -> {
++                c.player.respawn();
++                c.setScreen(null);
++            });
++            context.waitTicks(20);
++        }
++        cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5 0 0");
++        cmd("gamemode survival @p");
++        cmd("kill @e[type=!player]");
++        cmd("clear @p");
++        cmd("effect clear @p");
++        cmd("effect give @p minecraft:instant_health 1 9");
++        cmd("effect give @p minecraft:saturation 1 20");
++        cmd("execute in minecraft:overworld run fill -12 -60 -12 12 -54 12 minecraft:air");
++        cmd("execute in minecraft:overworld run fill -12 -64 -12 12 -61 12 minecraft:stone");
++        context.waitTicks(20);
++    }
++
++    @Override
++    public void runTest(ClientGameTestContext ctx) {
++        context = ctx;
++        try (TestSingleplayerContext w = ctx.worldBuilder().create()) {
++            world = w;
++            w.getClientWorld().waitForChunksRender();
++            cmd("gamerule spawn_mobs false");
++            cmd("gamerule natural_health_regeneration false");
++            cmd("difficulty normal");
++            cmd("time set 18000");
++            after();
++            part("anchor", this::anchor);
++            part("bed", this::bed);
++            part("cart", this::cart);
++            part("web", this::web);
++            part("lava", this::lava);
++            part("fill", this::fill);
++            part("trap", this::trap);
++            part("cut", this::cut);
++            part("milk", this::milk);
++            part("xp", this::xp);
++            part("escape", this::escape);
++            part("track", this::track);
++            part("bait", this::bait);
++            part("reset", this::reset);
++            part("offhand", this::offhand);
++            part("refill", this::refill);
++            part("kit", this::kit);
++            part("clutch", this::clutch);
++            part("edge", this::edge);
++            part("bow", this::bow);
++            part("crossbow", this::crossbow);
++            part("elytra", this::elytra);
++            part("cards", this::cards);
++            part("trainer", this::trainer);
++            finish();
++        }
++    }
++
++    private void anchor() {
++        item("hotbar.0", "minecraft:diamond_sword");
++        item("hotbar.1", "minecraft:respawn_anchor 8");
++        item("hotbar.2", "minecraft:glowstone 16");
++        cmd("fill -1 -60 2 1 -60 2 minecraft:obsidian");
++        summon("husk", 0, 4, ",NoAI:1b");
++        on("anchor-aura");
++        int t = until(160, () -> find("husk") == null);
++        AnchorAuraModule m = mod("anchor-aura");
++        log("  dead after " + t + ", blasts " + m.blasts() + ", me " + get(c -> me().getHealth()) + ", slot " + get(c -> me().getInventory().getSelectedSlot()));
++        expect(t >= 0 && m.blasts() >= 1, "blasts " + m.blasts());
++        expect(get(c -> me().getInventory().getSelectedSlot() == 0), "the slot moved");
++    }
++
++    private void bed() {
++        cmd("execute in minecraft:the_end run tp @p 100.5 60 0.5 0 0");
++        context.waitTicks(40);
++        world.getClientWorld().waitForChunksRender();
++        cmd("execute in minecraft:the_end run fill 92 59 -8 108 59 10 minecraft:end_stone");
++        cmd("execute in minecraft:the_end run fill 92 60 -8 108 64 10 minecraft:air");
++        cmd("execute in minecraft:the_end run fill 99 60 2 101 60 2 minecraft:obsidian");
++        cmd("execute in minecraft:the_end run tp @p 100.5 60 0.5 0 0");
++        for (int i = 0; i < 6; i++) item("hotbar." + i, "minecraft:red_bed");
++        summon("husk", 0, 4, ",NoAI:1b");
++        on("bed-aura");
++        int t = until(160, () -> find("husk") == null);
++        BedAuraModule m = mod("bed-aura");
++        log("  dead after " + t + ", blasts " + m.blasts() + ", me " + get(c -> me().getHealth()));
++        expect(t >= 0 && m.blasts() >= 1, "blasts " + m.blasts());
++    }
++
++    private void cart() {
++        item("hotbar.0", "minecraft:diamond_sword");
++        item("hotbar.1", "minecraft:bow[enchantments={\"minecraft:flame\":1}]");
++        item("hotbar.2", "minecraft:rail 16");
++        for (int i = 3; i < 7; i++) item("hotbar." + i, "minecraft:tnt_minecart");
++        item("inventory.0", "minecraft:arrow 16");
++        item("armor.chest", "minecraft:netherite_chestplate[enchantments={\"minecraft:blast_protection\":4}]");
++        item("armor.legs", "minecraft:netherite_leggings[enchantments={\"minecraft:blast_protection\":4}]");
++        item("armor.head", "minecraft:netherite_helmet[enchantments={\"minecraft:blast_protection\":4}]");
++        item("armor.feet", "minecraft:netherite_boots[enchantments={\"minecraft:blast_protection\":4}]");
++        summon("husk", 0, 4.4, ",NoAI:1b" + fat(60));
++        set("tnt-minecart", "max-self", "20");
++        on("tnt-minecart");
++        int t = until(200, () -> {
++            if (Boolean.getBoolean("visudo.trace")) log("   using " + me().getTicksUsingItem() + " hand " + me().getMainHandItem().getItem() + " husk " + hp("husk") + " carts " + ((TntCartModule) Modules.get("tnt-minecart")).carts());
++            return hp("husk") < 45;
++        });
++        TntCartModule m = mod("tnt-minecart");
++        set("tnt-minecart", "max-self", "8");
++        log("  after " + t + ", carts " + m.carts() + ", husk " + get(c -> hp("husk")) + ", me " + get(c -> me().getHealth()));
++        expect(t >= 0, "carts " + m.carts() + ", husk " + get(c -> hp("husk")));
++    }
++
++    private void web() {
++        item("hotbar.0", "minecraft:diamond_sword");
++        item("hotbar.1", "minecraft:cobweb 8");
++        summon("husk", 0, 3.5, "");
++        on("auto-cobweb");
++        AutoCobwebModule m = mod("auto-cobweb");
++        int t = until(60, () -> find("husk") != null && Minecraft.getInstance().level.getBlockState(find("husk").blockPosition()).is(Blocks.COBWEB));
++        expect(t >= 0, "not in a web, placed " + m.placed());
++    }
++
++    private void lava() {
++        item("hotbar.0", "minecraft:diamond_sword");
++        item("hotbar.1", "minecraft:lava_bucket");
++        summon("cow", 0, 3, ",NoAI:1b" + fat(40));
++        set("auto-lava", "passive", "true");
++        on("auto-lava");
++        AutoLavaModule m = mod("auto-lava");
++        int t = until(80, () -> m.taken() >= 1);
++        set("auto-lava", "passive", "false");
++        context.waitTicks(5);
++        log("  poured " + m.poured() + " taken back " + m.taken() + " cow " + get(c -> hp("cow")));
++        expect(t >= 0 && get(c -> hp("cow")) < 40, "poured " + m.poured() + " taken " + m.taken());
++        expect(get(c -> me().getInventory().getItem(1).is(Items.LAVA_BUCKET)), "the lava did not come back");
++    }
++
++    private void fill() {
++        item("hotbar.1", "minecraft:obsidian 8");
++        cmd("fill 0 -62 1 2 -61 3 minecraft:obsidian");
++        cmd("setblock 1 -61 2 minecraft:air");
++        summon("husk", 1, 5, ",NoAI:1b");
++        on("hole-fill");
++        HoleFillModule m = mod("hole-fill");
++        int t = until(60, () -> block(1, -61, 2, Blocks.OBSIDIAN));
++        expect(t >= 0, "the hole is open, filled " + m.filled());
++    }
++
++    private void trap() {
++        item("hotbar.1", "minecraft:obsidian 32");
++        on("self-trap");
++        SelfTrapModule m = mod("self-trap");
++        int t = until(120, () -> m.open() == 0);
++        log("  closed after " + t + ", blocks " + m.placed());
++        expect(t >= 0, "open " + get(c -> m.open()) + ", placed " + m.placed());
++    }
++
++    private void cut() {
++        item("hotbar.0", "minecraft:stick");
++        item("hotbar.3", "minecraft:iron_sword");
++        cmd("setblock 0 -60 0 minecraft:cobweb");
++        context.waitTicks(5);
++        on("anti-web");
++        int t = until(60, () -> block(0, -60, 0, Blocks.AIR));
++        context.waitTicks(4);
++        log("  cut after " + t);
++        expect(t >= 0, "still in the web");
++        expect(get(c -> me().getInventory().getSelectedSlot() == 0), "the slot did not come back");
++    }
++
++    private void milk() {
++        item("hotbar.0", "minecraft:iron_sword");
++        item("inventory.4", "minecraft:milk_bucket");
++        cmd("effect give @p minecraft:poison 60 0");
++        context.waitTicks(5);
++        on("auto-milk");
++        AutoMilkModule m = mod("auto-milk");
++        int t = until(100, () -> me().getActiveEffects().isEmpty());
++        context.waitTicks(20);
++        log("  cured after " + t + ", drunk " + m.drunk());
++        expect(t >= 0, "still poisoned");
++        expect(get(c -> me().getInventory().getSelectedSlot() == 0 && me().getMainHandItem().is(Items.IRON_SWORD)), "the sword is not back in the hand");
++    }
++
++    private void xp() {
++        item("hotbar.1", "minecraft:experience_bottle 64");
++        item("armor.chest", "minecraft:diamond_chestplate[damage=420,enchantments={\"minecraft:mending\":1}]");
++        on("auto-xp");
++        AutoXpModule m = mod("auto-xp");
++        int t = until(400, () -> me().getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getDamageValue() < 528 * 0.16);
++        log("  mended after " + t + ", bottles " + m.thrown());
++        expect(t >= 0, "damage " + get(c -> me().getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getDamageValue()) + ", bottles " + m.thrown());
++    }
++
++    private void escape() {
++        item("hotbar.1", "minecraft:ender_pearl 4");
++        summon("husk", 0, 3, ",NoAI:1b");
++        cmd("damage @p 13 minecraft:generic");
++        context.waitTicks(3);
++        on("auto-pearl");
++        AutoPearlModule m = mod("auto-pearl");
++        int t = until(100, () -> find("husk") != null && me().distanceTo(find("husk")) > 14);
++        log("  away after " + t + ", pearls " + m.thrown() + ", health " + get(c -> me().getHealth()));
++        expect(t >= 0, "pearls " + m.thrown());
++    }
++
++    private void track() {
++        item("hotbar.1", "minecraft:ender_pearl 4");
++        on("pearl-tracker", "pearl-chase");
++        cmd("execute at @p run summon minecraft:ender_pearl ~6 ~2 ~6 {Motion:[0.3d,0.6d,0.9d]}");
++        PearlTrackerModule m = mod("pearl-tracker");
++        PearlChaseModule ch = mod("pearl-chase");
++        int t = until(80, () -> me().getZ() > 15);
++        log("  seen " + m.count() + ", chased " + ch.thrown() + ", at " + get(c -> me().position()) + " after " + t);
++        expect(m.count() == 1, "pearls seen " + m.count());
++        expect(t >= 0, "not chased, thrown " + ch.thrown());
++    }
++
++    private void bait() {
++        item("weapon.offhand", "minecraft:shield");
++        summon("vindicator", 0, 2.5, ",NoAI:1b,equipment:{mainhand:{id:\"minecraft:iron_axe\",count:1}}");
++        on("auto-shield", "shield-bait");
++        ShieldBaitModule m = mod("shield-bait");
++        int t = until(60, () -> m.baits() >= 1 && !me().isUsingItem());
++        double z = get(c -> me().getZ());
++        context.waitTicks(20);
++        log("  baits " + m.baits() + ", stepped back to " + z);
++        expect(t >= 0, "the shield stayed up");
++    }
++
++    private void reset() {
++        item("hotbar.0", "minecraft:iron_sword");
++        summon("husk", 0, 3, fat(60));
++        on("kill-aura", "sprint-reset");
++        context.runOnClient(c -> dev.visudo.core.Modules.setEnabled(Modules.get("auto-walk"), true));
++        SprintResetModule m = mod("sprint-reset");
++        int t = until(200, () -> m.resets() >= 2);
++        context.runOnClient(c -> dev.visudo.core.Modules.setEnabled(Modules.get("auto-walk"), false));
++        expect(t >= 0, "resets " + m.resets());
++    }
++
++    private void offhand() {
++        item("inventory.2", "minecraft:shield");
++        item("inventory.3", "minecraft:totem_of_undying");
++        on("offhand", "auto-totem");
++        // xavf yo'q: qalqon turadi, totem emas
++        int t = until(60, () -> me().getOffhandItem().is(Items.SHIELD) || me().getOffhandItem().is(Items.TOTEM_OF_UNDYING));
++        context.waitTicks(60);
++        String calm = get(c -> me().getOffhandItem().getItem().toString());
++        cmd("damage @p 14 minecraft:generic");
++        int d = until(30, () -> me().getOffhandItem().is(Items.TOTEM_OF_UNDYING));
++        log("  calm " + calm + " after " + t + ", danger totem after " + d);
++        expect(d >= 0, "no totem in danger");
++        expect(calm.endsWith("shield"), "without danger it held " + calm);
++    }
++
++    private void refill() {
++        item("hotbar.4", "minecraft:golden_apple 2");
++        item("inventory.7", "minecraft:golden_apple 30");
++        on("auto-refill");
++        context.waitTicks(5);
++        item("hotbar.4", "minecraft:air");
++        AutoRefillModule m = mod("auto-refill");
++        int t = until(40, () -> me().getInventory().getItem(4).is(Items.GOLDEN_APPLE));
++        expect(t >= 0, "not refilled " + m.filled());
++    }
++
++    private void kit() {
++        item("hotbar.0", "minecraft:diamond_sword");
++        item("hotbar.1", "minecraft:bow");
++        item("hotbar.2", "minecraft:splash_potion[potion_contents=\"minecraft:healing\"]");
++        item("hotbar.3", "minecraft:splash_potion[potion_contents=\"minecraft:strength\"]");
++        item("weapon.offhand", "minecraft:shield");
++        press("kit-saver", "saqlash");
++        for (int i = 0; i < 4; i++) item("hotbar." + i, "minecraft:air");
++        item("weapon.offhand", "minecraft:air");
++        item("inventory.20", "minecraft:diamond_sword");
++        item("hotbar.2", "minecraft:bow");
++        item("inventory.3", "minecraft:splash_potion[potion_contents=\"minecraft:strength\"]");
++        item("hotbar.0", "minecraft:splash_potion[potion_contents=\"minecraft:healing\"]");
++        item("inventory.9", "minecraft:shield");
++        press("kit-saver", "terish");
++        KitSaverModule m = mod("kit-saver");
++        int t = until(120, m::idle);
++        context.waitTicks(5);
++        String now = get(c -> {
++            StringBuilder b = new StringBuilder();
++            for (int i = 0; i < 4; i++) b.append(me().getInventory().getItem(i).getHoverName().getString()).append(", ");
++            return b + me().getOffhandItem().getHoverName().getString();
++        });
++        log("  sorted after " + t + " in " + m.moves() + " moves: " + now);
++        expect(get(c -> me().getInventory().getItem(0).is(Items.DIAMOND_SWORD) && me().getInventory().getItem(1).is(Items.BOW) && me().getOffhandItem().is(Items.SHIELD)), now);
++        expect(now.indexOf("Healing") < now.indexOf("Strength"), now);
++    }
++
++    private void clutch() {
++        item("hotbar.5", "minecraft:hay_block 4");
++        item("hotbar.6", "minecraft:cobweb 4");
++        on("auto-clutch");
++        cmd("tp @p 0.5 -20 0.5 0 0");
++        context.waitTicks(4);
++        int t = until(200, () -> me().onGround() || Minecraft.getInstance().level.getBlockState(me().blockPosition()).is(Blocks.COBWEB));
++        context.waitTicks(30);
++        AutoClutchModule m = mod("auto-clutch");
++        log("  down after " + t + ", placed " + m.placed() + ", health " + get(c -> me().getHealth()));
++        expect(get(c -> me().getHealth()) > 15, "hurt: " + get(c -> me().getHealth()) + ", placed " + m.placed());
++    }
++
++    private void edge() {
++        cmd("fill -3 -40 -3 3 -40 3 minecraft:stone");
++        cmd("tp @p 0.5 -39 1.5 0 0");
++        context.waitTicks(10);
++        on("edge-guard");
++        EdgeGuardModule m = mod("edge-guard");
++        // orqadan zarba: jar tomonga itaradi
++        cmd("execute at @p run summon minecraft:husk ~ ~ ~-1.2 {NoAI:1b,Silent:1b}");
++        context.waitTicks(3);
++        cmd("damage @p 1 minecraft:mob_attack by @e[type=husk,limit=1]");
++        context.waitTicks(40);
++        double y = get(c -> me().getY());
++        log("  saves " + m.saves() + ", y " + (y + 39) + " z " + get(c -> me().getZ()));
++        cmd("fill -3 -40 -3 3 -40 3 minecraft:air");
++        expect(y > -39.5, "fell off, saves " + m.saves());
++    }
++
++    private void bow() {
++        item("hotbar.0", "minecraft:iron_sword");
++        item("hotbar.2", "minecraft:bow");
++        item("inventory.1", "minecraft:arrow 32");
++        cmd("execute at @p run summon minecraft:husk ~-8 ~ ~18 {Silent:1b,attributes:[{id:\"minecraft:max_health\",base:60}],Health:60f}");
++        context.waitTicks(5);
++        set("bow-aim", "o'zi-otadi", "true");
++        on("bow-aim");
++        BowAimModule m = mod("bow-aim");
++        int t = until(200, () -> m.shots() >= 2);
++        context.waitTicks(20);
++        set("bow-aim", "o'zi-otadi", "false");
++        log("  shots " + m.shots() + " after " + t + ", husk " + get(c -> hp("husk")));
++        expect(get(c -> hp("husk")) < 60, "missed all " + m.shots());
++    }
++
++    private void crossbow() {
++        item("hotbar.0", "minecraft:iron_sword");
++        item("hotbar.2", "minecraft:crossbow");
++        item("hotbar.3", "minecraft:crossbow");
++        item("inventory.1", "minecraft:arrow 32");
++        on("auto-crossbow");
++        for (int i = 0; i < 100; i++) {
++            if (Boolean.getBoolean("visudo.trace") && i < 40) log(get(c -> "   using " + me().getTicksUsingItem() + " " + me().isUsingItem() + " hand " + me().getMainHandItem() + " down " + c.options.keyUse.isDown()));
++            context.waitTick();
++        }
++        int loaded = get(c -> {
++            int n = 0;
++            for (int i = 2; i < 4; i++) if (net.minecraft.world.item.CrossbowItem.isCharged(me().getInventory().getItem(i))) n++;
++            return n;
++        });
++        summon("husk", 3, 14, ",NoAI:1b" + fat(40));
++        AutoCrossbowModule m = mod("auto-crossbow");
++        int t = until(160, () -> m.shots() >= 3);
++        context.waitTicks(15);
++        log("  loaded before the fight " + loaded + ", shots " + m.shots() + " after " + t + ", husk " + get(c -> hp("husk")));
++        expect(loaded == 2, "loaded " + loaded);
++        expect(get(c -> hp("husk")) < 30, "husk " + get(c -> hp("husk")) + ", shots " + m.shots());
++    }
++
++    private void elytra() {
++        item("armor.chest", "minecraft:elytra");
++        item("hotbar.0", "minecraft:mace");
++        item("inventory.5", "minecraft:diamond_chestplate");
++        summon("husk", 0, 30, ",NoAI:1b" + fat(200));
++        cmd("tp @p 0.5 -25 0.5 0 10");
++        on("elytra-mace");
++        context.waitTicks(6);
++        context.getInput().holdKeyFor(o -> o.keyJump, 2);
++        ElytraMaceModule m = mod("elytra-mace");
++        int t = until(200, () -> {
++            if (Boolean.getBoolean("visudo.trace")) log(String.format(java.util.Locale.ROOT, "   z%.1f y%.1f vz%.2f vy%.2f fly %b fall %.1f pitch %.0f", me().getZ(), me().getY() + 60, me().getDeltaMovement().z, me().getDeltaMovement().y, me().isFallFlying(), me().fallDistance, me().getXRot()));
++            return m.smashes() >= 1 || me().isDeadOrDying();
++        });
++        context.waitTicks(20);
++        log("  smash after " + t + ", husk " + get(c -> hp("husk")) + ", me " + get(c -> me().getHealth()) + " at " + get(c -> me().position()) + " chest " + get(c -> me().getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).getItem()));
++        expect(t >= 0, "no smash");
++        expect(get(c -> hp("husk")) < 185, "weak hit");
++        expect(get(c -> me().getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(Items.ELYTRA)), "the elytra is not back on");
++    }
++
++    /** Olti marta to'liq kuchda urish va ikki marta havoga: murabbiy buni to'g'ri sanaydi. */
++    private void trainer() {
++        item("hotbar.0", "minecraft:wooden_sword");
++        cmd("tp @p 0.5 -60 0.5 0 15");
++        summon("husk", 0, 2, ",NoAI:1b,attributes:[{id:\"minecraft:max_health\",base:200}],Health:200f");
++        on("pvp-trainer");
++        context.waitTicks(30);
++        for (int i = 0; i < 8; i++) {
++            if (i == 6) cmd("tp @p 0.5 -60 0.5 180 15");
++            context.waitTicks(i == 6 ? 25 : 18);
++            context.getInput().pressKey(o -> o.keyAttack);
++        }
++        context.waitTicks(3);
++        PvpTrainerModule t = mod("pvp-trainer");
++        String r = get(c -> t.drill().swings() + " swings, " + t.drill().accuracy() + "% hit, " + t.drill().fullPower() + "% full, " + t.drill().critical() + "% crit, " + t.drill().advice());
++        log("  " + r);
++        context.takeScreenshot("pvp-trainer");
++        cmd("kill @e[type=husk]");
++        expect(get(c -> t.drill().swings() == 8 && t.drill().accuracy() == 75 && t.drill().fullPower() == 100 && t.drill().critical() == 0), r);
++    }
++
++    private void cards() {
++        item("weapon.offhand", "minecraft:totem_of_undying");
++        item("hotbar.0", "minecraft:end_crystal 4");
++        cmd("setblock 0 -61 2 minecraft:obsidian");
++        cmd("tp @p 0.5 -60 0.5 0 38");
++        summon("husk", 0, 4, ",NoAI:1b,equipment:{head:{id:\"minecraft:diamond_helmet\",count:1,components:{\"minecraft:damage\":300,\"minecraft:enchantments\":{\"minecraft:protection\":4}}},mainhand:{id:\"minecraft:iron_sword\",count:1}}");
++        on("totem-counter", "crystal-damage", "enemy-gear", "pvp-log");
++        cmd("damage @p 50 minecraft:generic");
++        context.waitTicks(10);
++        CrystalDamageModule cd = mod("crystal-damage");
++        EnemyGearModule g = mod("enemy-gear");
++        double self = get(c -> cd.self()), other = get(c -> cd.other());
++        String rows = get(c -> g.rows().toString());
++        log("  crystal self " + cd.self() + " other " + cd.other() + "  " + rows);
++        int pops = get(c -> TotemCounterModule.of(me().getName().getString()));
++        cmd("damage @e[type=husk,limit=1] 5 minecraft:player_attack by @p");
++        context.waitTicks(5);
++        context.takeScreenshot("pvp-cards");
++        cmd("kill @e[type=husk]");
++        context.waitTicks(10);
++        PvpLogModule l = mod("pvp-log");
++        expect(pops == 1, "totems counted " + pops);
++        expect(self > 1 && other > 1, "crystal damage " + self + " " + other);
++        expect(rows.contains("P4") && rows.contains("Usul"), rows);
++        expect(l.fights() >= 1, "no fight in the log");
++    }
++}
+diff --git a/src/gametest/java/dev/visudo/test/WebGameTest.java b/src/gametest/java/dev/visudo/test/WebGameTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ca394cea0a5dd4254ee994e8e1bdd39c1aa8646
+--- /dev/null
++++ b/src/gametest/java/dev/visudo/test/WebGameTest.java
+@@ -0,0 +1,82 @@
++package dev.visudo.test;
++
++import com.google.gson.JsonParser;
++import dev.visudo.client.army.ArmyHub;
++import dev.visudo.client.army.AtlasProbe;
++import dev.visudo.core.Modules;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
++import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
++
++/** Armiya sayti: mob modellari, yer osti, sid xaritasi. {@code -Dvisudo.web=fayl} berilsa, sayt tashqi brauzer uchun ochiq turadi. */
++public class WebGameTest extends PartTest {
++    private static final String[] MOBS = {"zombie", "skeleton", "creeper", "spider", "cow", "sheep", "pig", "chicken", "wolf", "enderman", "villager", "horse", "iron_golem", "ghast", "blaze", "witch", "slime", "bee", "fox", "player", "player_slim"};
++
++    public WebGameTest() {
++        super("WEB");
++    }
++
++    @Override
++    public void runTest(ClientGameTestContext ctx) {
++        context = ctx;
++        try (TestSingleplayerContext w = ctx.worldBuilder().setUseConsistentSettings(false).adjustSettings(s -> {
++            s.setSeed("4242");
++            s.setAllowCommands(true);
++        }).create()) {
++            world = w;
++            w.getClientWorld().waitForChunksRender();
++            cmd("time set 6000");
++            cmd("effect give @p minecraft:resistance infinite 4 true");
++            set("army", "aslaha", "iron");
++            context.runOnClient(c -> Modules.setEnabled(Modules.get("army"), true));
++            context.waitTicks(40);
++            context.runOnClient(c -> ArmyHub.submit(JsonParser.parseString("{\"type\":\"spawn\",\"role\":\"soldier\",\"count\":2}").getAsJsonObject()));
++            context.runOnClient(c -> ArmyHub.submit(JsonParser.parseString("{\"type\":\"spawn\",\"role\":\"worker\",\"count\":1}").getAsJsonObject()));
++            part("models", () -> {
++                StringBuilder bad = new StringBuilder();
++                Thread[] t = {new Thread(() -> {
++                    for (String m : MOBS) {
++                        byte[] b = AtlasProbe.res("visudo/mob/" + m + ".json");
++                        if (b == null || b.length < 400) bad.append(m).append(' ');
++                        else for (var g : JsonParser.parseString(new String(b)).getAsJsonObject().getAsJsonArray("groups")) {
++                            String tex = g.getAsJsonObject().get("t").getAsString();
++                            if (!m.startsWith("player") && AtlasProbe.res(tex) == null) bad.append(m).append(':').append(tex).append(' ');
++                        }
++                    }
++                })};
++                t[0].start();
++                for (int i = 0; i < 200 && t[0].isAlive(); i++) context.waitTicks(2);
++                expect(!t[0].isAlive(), "the models took too long");
++                expect(bad.isEmpty(), "no model or texture: " + bad);
++            });
++            part("caves", () -> {
++                int t = until(400, () -> {
++                    var p = net.minecraft.client.Minecraft.getInstance().player;
++                    String d = AtlasProbe.deep(p.blockPosition().getX() >> 4, p.blockPosition().getZ() >> 4);
++                    return d != null && d.length() > 300;
++                });
++                expect(t >= 0, "no underground blocks came");
++            });
++            part("world", () -> {
++                int t = until(200, () -> AtlasProbe.know(4242));
++                expect(t >= 0, "no atlas");
++                t = until(400, () -> AtlasProbe.tile(2, 0, 0) != null);
++                expect(t >= 0, "no biome tile");
++                String p = AtlasProbe.places(0, 0);
++                expect(p != null && p.contains("villages"), "no places: " + p);
++            });
++            String file = System.getProperty("visudo.web", "");
++            if (!file.isEmpty()) {
++                Path done = Path.of(file + ".done");
++                cmd("difficulty easy");
++                String[] show = {"cow", "sheep", "pig", "chicken", "horse", "creeper", "spider", "villager", "wolf", "zombie", "skeleton", "enderman"};
++                for (int i = 0; i < show.length; i++) cmd("execute at @p positioned over motion_blocking_no_leaves run summon minecraft:%s ~%d ~ ~%d {NoAI:1b}", show[i], i % 4 * 3 - 4, 5 + i / 4 * 3);
++                context.waitTicks(100);
++                AtlasProbe.write(Path.of(file), get(c -> ArmyHub.webUrl()));
++                for (int i = 0; i < 1500 && !Files.exists(done); i++) context.waitTicks(20);
++            }
++            finish();
++        }
++    }
++}
+diff --git a/src/gametest/resources/fabric.mod.json b/src/gametest/resources/fabric.mod.json
+index 72c6d9dc29fc48ea60226e8c31372ce46811f034..8b452b0188bd29297540c3fc24b80d6a085db34b 100644
+--- a/src/gametest/resources/fabric.mod.json
++++ b/src/gametest/resources/fabric.mod.json
+@@ -10,12 +10,23 @@
+ 		],
+ 		"fabric-client-gametest": [
+ 			"dev.visudo.test.DesignGameTest",
++			"dev.visudo.test.PvpGameTest",
++			"dev.visudo.test.PilotGameTest",
++			"dev.visudo.test.ComboGameTest",
++			"dev.visudo.test.TricksGameTest",
++			"dev.visudo.test.StressGameTest",
++			"dev.visudo.test.MapGameTest",
++			"dev.visudo.test.RtsGameTest",
+ 			"dev.visudo.test.BlueprintGameTest",
+ 			"dev.visudo.test.CorpsGameTest",
+ 			"dev.visudo.test.OfflineBotsGameTest",
+ 			"dev.visudo.test.SpeedrunGameTest",
+ 			"dev.visudo.test.SchematicGameTest",
+ 			"dev.visudo.test.ModuleGameTest",
++			"dev.visudo.test.MenuGameTest",
++			"dev.visudo.test.SkinsGameTest",
++			"dev.visudo.test.BattleGameTest",
++			"dev.visudo.test.WebGameTest",
+ 			"dev.visudo.test.VisudoClientGameTest"
+ 		]
+ 	}
+diff --git a/src/main/java/dev/visudo/client/army/Archer.java b/src/main/java/dev/visudo/client/army/Archer.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..71949b3b6f59d6a87a84bffea0d4dabaebfc50a1
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/Archer.java
+@@ -0,0 +1,113 @@
++package dev.visudo.client.army;
++
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
++import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Uzoqdagi nishonga kamon: o'qning uchishini oldindan hisoblab nishonga oladi, to'liq tortib qo'yib yuboradi. */
++final class Archer {
++    private Archer() {
++    }
++
++    static boolean armed(Bot m) {
++        return m.getInventory().countItem(Items.BOW) > 0 && m.getInventory().countItem(Items.ARROW) > 0;
++    }
++
++    /** Kristallni yerdan turib uradi. True - shu bilan band; false - bu yerdan tegmaydi. */
++    static boolean crystal(Unit u, Bot m, ServerLevel lv, EndCrystal c, long now) {
++        if (!armed(m) || !m.onGround()) return drop(m);
++        double h = Math.hypot(c.getX() - m.getX(), c.getZ() - m.getZ());
++        if (h < 12 || h > 60) return drop(m); // yaqinida portlash tegadi
++        Vec3 at = c.position().add(0, 1, 0);
++        float[] a = aim(m, lv, at, c);
++        if (a == null) return drop(m);
++        u.label = "Kristallni kamon bilan urmoqda";
++        u.delver.pause();
++        m.getMoveControl().halt();
++        return draw(m, lv, a);
++    }
++
++    /** Uchib yurgan ajdahoga: qo'nganda o'q o'tmaydi (o'yin qoidasi). */
++    static boolean dragon(Bot m, ServerLevel lv, EnderDragon d) {
++        if (!armed(m) || !m.onGround() || Dragon.sitting(d)) return drop(m);
++        double far = d.distanceTo(m);
++        if (far > 55 || far < 10) return drop(m);
++        Vec3 v = d.position().subtract(d.xo, d.yo, d.zo);
++        float[] a = aim(m, lv, d.position().add(v.scale(far / 2.7)).add(0, 1.5, 0), d);
++        if (a == null) return drop(m);
++        m.getMoveControl().halt();
++        return draw(m, lv, a);
++    }
++
++    private static boolean drop(Bot m) {
++        if (m.isUsingItem() && m.getUseItem().is(Items.BOW)) m.stopUsingItem();
++        return false;
++    }
++
++    private static boolean draw(Bot m, ServerLevel lv, float[] a) {
++        m.setYRot(a[0]);
++        m.setYHeadRot(a[0]);
++        m.setXRot(a[1]);
++        m.drawnAt = m.tickCount;
++        if (!m.isUsingItem()) {
++            int i = m.slotOf(Items.BOW);
++            m.getInventory().setSelectedSlot(i);
++            m.gameMode.useItem(m, lv, m.getMainHandItem(), InteractionHand.MAIN_HAND);
++        } else if (!m.getUseItem().is(Items.BOW)) {
++            m.stopUsingItem();
++        } else if (m.getTicksUsingItem() >= 21) {
++            m.releaseUsingItem();
++            m.drawnAt = -100;
++        }
++        return true;
++    }
++
++    /** {yaw, pitch} yoki yetmasa, yo'lda to'siq bo'lsa null. */
++    private static float[] aim(Bot m, ServerLevel lv, Vec3 to, Entity target) {
++        Vec3 from = m.getEyePosition().subtract(0, 0.1, 0);
++        double dx = to.x - from.x, dz = to.z - from.z, h = Math.hypot(dx, dz), dy = to.y - from.y;
++        double low = Math.atan2(dy, h), best = 9;
++        double pick = 0;
++        for (double p = low; p < low + 0.7 && p < 1.55; p += 0.004) {
++            double e = Math.abs(height(p, h) - dy);
++            if (e < best) {
++                best = e;
++                pick = p;
++            }
++        }
++        if (best > 0.6) return null;
++        // yo'l ochiqmi
++        double vh = 3 * Math.cos(pick), vy = 3 * Math.sin(pick), x = 0, y = 0;
++        Vec3 last = from;
++        while (x < h - 1.5) {
++            x += vh;
++            y += vy;
++            vh *= 0.99;
++            vy = vy * 0.99 - 0.05;
++            double k = Math.min(1, x / h);
++            Vec3 next = new Vec3(from.x + dx * k, from.y + y, from.z + dz * k);
++            if (lv.clip(new ClipContext(last, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, m)).getType() != HitResult.Type.MISS && next.distanceTo(to) > 2.2) return null;
++            last = next;
++        }
++        return new float[] {(float) Math.toDegrees(Math.atan2(dz, dx)) - 90, (float) -Math.toDegrees(pick)};
++    }
++
++    /** Shu burchakda otilgan o'q {@code h} masofada qaysi balandlikda bo'ladi. */
++    private static double height(double p, double h) {
++        double vh = 3 * Math.cos(p), vy = 3 * Math.sin(p), x = 0, y = 0;
++        for (int t = 0; t < 120; t++) {
++            if (x + vh >= h) return y + vy * (h - x) / vh;
++            x += vh;
++            y += vy;
++            vh *= 0.99;
++            vy = vy * 0.99 - 0.05;
++        }
++        return -1e9;
++    }
++}
