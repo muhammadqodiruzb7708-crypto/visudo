@@ -1,0 +1,1255 @@
+diff --git a/src/main/java/dev/visudo/core/BiomeColors.java b/src/main/java/dev/visudo/core/BiomeColors.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5a78fa73b457ae901022cb91d0bb260a568a9fc
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/BiomeColors.java
+@@ -0,0 +1,36 @@
++package dev.visudo.core;
++
++import java.util.HashMap;
++import java.util.Map;
++
++/** Biomlarning xaritadagi ranglari (o'yin ichidagi va veb xarita uchun). O'yin sinflarisiz. */
++public final class BiomeColors {
++    private static final Map<String, Integer> RGB = new HashMap<>();
++
++    static {
++        String[] all = {"ocean 2A4B9B", "deep_ocean 1E3A80", "warm_ocean 2FA3B8", "lukewarm_ocean 2F7FB0", "deep_lukewarm_ocean 25659A", "cold_ocean 2B4F93", "deep_cold_ocean 213F7C", "frozen_ocean 9DB4DC",
++            "deep_frozen_ocean 8099CC", "river 3A6BD0", "frozen_river B5C8F0", "beach EADFA0", "snowy_beach F2EFDA", "stony_shore 9A9CA0", "plains 8DB360", "sunflower_plains B5C94A", "snowy_plains EFF6F8", "ice_spikes C5E6F2",
++            "desert E8C878", "savanna BDB25F", "savanna_plateau A79D64", "windswept_savanna C9BE86", "forest 3F7F2F", "flower_forest 5E9C4A", "birch_forest 6DA45C", "old_growth_birch_forest 5C9350", "dark_forest 2F4F1F",
++            "pale_garden B9BFB8", "taiga 2F6B57", "old_growth_pine_taiga 4F6B45", "old_growth_spruce_taiga 45654A", "snowy_taiga 7FA79C", "jungle 3E8B0C", "sparse_jungle 6AA52A", "bamboo_jungle 77A51B", "swamp 4C6A52",
++            "mangrove_swamp 56733B", "badlands D2622A", "eroded_badlands E27A3E", "wooded_badlands B0803E", "meadow 7FBF7A", "cherry_grove F3B3CF", "grove A9C7BE", "snowy_slopes E3EEF3", "frozen_peaks B8D2EE",
++            "jagged_peaks D5DDE6", "stony_peaks B4B0A4", "windswept_hills 8C9C8A", "windswept_gravelly_hills A09F99", "windswept_forest 5F8562", "mushroom_fields A85FB0", "lush_caves 6FA02E", "dripstone_caves 8B6B50", "deep_dark 10252B",
++            "nether_wastes 8B3A36", "soul_sand_valley 5B4A40", "crimson_forest B22234", "warped_forest 1F8C82", "basalt_deltas 5A5860", "the_end E0E0A0", "end_highlands D8D896", "end_midlands D0D08E", "small_end_islands B8B884",
++            "end_barrens C4C48C", "the_void 101014"};
++        for (String s : all) RGB.put(s.substring(0, s.indexOf(' ')), Integer.parseInt(s.substring(s.indexOf(' ') + 1), 16));
++    }
++
++    private BiomeColors() {
++    }
++
++    /** 0xRRGGBB; notanish biom uchun nomidan hosil qilingan barqaror rang. */
++    public static int rgb(String biome) {
++        Integer c = RGB.get(biome);
++        if (c != null) return c;
++        int h = biome.hashCode();
++        return (90 + (h & 95)) << 16 | (90 + (h >> 8 & 95)) << 8 | 90 + (h >> 16 & 95);
++    }
++
++    public static Map<String, Integer> all() {
++        return Map.copyOf(RGB);
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Blast.java b/src/main/java/dev/visudo/core/Blast.java
+index d4edb85b52af61d89aa9662fcb8b936e28b21475..890363d6e415d9b8c5f58abb97fd5958723ad173 100644
+--- a/src/main/java/dev/visudo/core/Blast.java
++++ b/src/main/java/dev/visudo/core/Blast.java
+@@ -55,7 +55,12 @@ public final class Blast {
+ 
+     /** The whole chain for one creature. */
+     public static double toTarget(double distance, double exposure, double armor, double toughness, double epf, int difficulty, boolean player) {
+-        double d = raw(distance, exposure, CRYSTAL_POWER);
++        return toTarget(distance, exposure, armor, toughness, epf, difficulty, player, CRYSTAL_POWER);
++    }
++
++    /** As above for a blast of another power (a bed or a respawn anchor is 5). */
++    public static double toTarget(double distance, double exposure, double armor, double toughness, double epf, int difficulty, boolean player, double power) {
++        double d = raw(distance, exposure, power);
+         if (d <= 0) return 0.0;
+         d = scaleForDifficulty(d, difficulty, player);
+         d = afterArmor(d, armor, toughness);
+diff --git a/src/main/java/dev/visudo/core/BlocksSetting.java b/src/main/java/dev/visudo/core/BlocksSetting.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f66f5909b01755f03ec5ed0d1aa05e94f1bb4385
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/BlocksSetting.java
+@@ -0,0 +1,91 @@
++package dev.visudo.core;
++
++import com.google.gson.JsonArray;
++import com.google.gson.JsonElement;
++import com.google.gson.JsonPrimitive;
++import java.util.ArrayList;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++import java.util.function.Consumer;
++
++/** O'yindagi istalgan bloklar ro'yxati (nomlari "minecraft:" siz). Menyuda bosilganda rasmli tanlash oynasi ochiladi. */
++public final class BlocksSetting extends Setting<List<String>> {
++    /** Tanlash oynasini ochadi; o'yin tomoni o'rnatadi. */
++    private static Consumer<BlocksSetting> picker = s -> {
++    };
++    public final boolean single;
++
++    /** {@code single} - faqat bitta blok tanlanadi. */
++    public BlocksSetting(String name, String description, boolean single, String... first) {
++        super(name, description, List.of(first));
++        this.single = single;
++    }
++
++    public static void picker(Consumer<BlocksSetting> open) {
++        picker = open;
++    }
++
++    public void open() {
++        picker.accept(this);
++    }
++
++    public boolean has(String id) {
++        return value.contains(id);
++    }
++
++    /** Tanlaydi yoki ro'yxatdan chiqaradi. */
++    public void toggle(String id) {
++        List<String> next = new ArrayList<>(single ? List.of() : value);
++        if (!has(id)) next.add(id);
++        else if (single) next.add(id);
++        else next.remove(id);
++        value = List.copyOf(next);
++    }
++
++    /** Menyuda ko'rinadigan qisqa yozuv. */
++    public String shown() {
++        if (value.isEmpty()) return "tanlanmagan";
++        String first = value.get(0).replace('_', ' ');
++        return value.size() == 1 ? first : first + " va yana " + (value.size() - 1);
++    }
++
++    @Override
++    protected boolean valid(List<String> v) {
++        return !single || v.size() <= 1;
++    }
++
++    /** Vergul yoki bo'shliq bilan ajratilgan nomlar. */
++    @Override
++    public boolean parse(String text) {
++        Set<String> out = new LinkedHashSet<>();
++        for (String s : text.toLowerCase(Locale.ROOT).split("[,\\s]+")) {
++            String id = s.startsWith("minecraft:") ? s.substring(10) : s;
++            if (id.isEmpty()) continue;
++            if (!id.matches("[a-z0-9_./:-]+")) return false;
++            out.add(id);
++        }
++        return set(List.copyOf(out));
++    }
++
++    @Override
++    public JsonElement toJson() {
++        JsonArray a = new JsonArray();
++        value.forEach(v -> a.add(new JsonPrimitive(v)));
++        return a;
++    }
++
++    @Override
++    public boolean fromJson(JsonElement e) {
++        if (e == null || !e.isJsonArray()) return false;
++        List<String> out = new ArrayList<>();
++        for (JsonElement x : e.getAsJsonArray()) if (x.isJsonPrimitive()) out.add(x.getAsString());
++        return set(List.copyOf(out));
++    }
++
++    @Override
++    public String describe() {
++        return String.join(", ", value);
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Claims.java b/src/main/java/dev/visudo/core/Claims.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4db824b662d5d69cc54244f292ea9279f3ffb86
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/Claims.java
+@@ -0,0 +1,134 @@
++package dev.visudo.core;
++
++import java.util.EnumMap;
++import java.util.IdentityHashMap;
++import java.util.Map;
++import java.util.Set;
++
++/**
++ * Bir nechta modul birga yoqilganda qo'l, nigoh, oyoq va sumkani navbat bilan ishlatishi uchun. Har qism bir vaqtda bitta modulniki:
++ * uni {@link #take} bilan qisqa muddatga oladi. Muhimroq ish kelsa, kamroq muhimidan darhol olib qo'yiladi; teng bo'lsa, birinchi kelgani
++ * muddati tugaguncha ushlaydi. O'yinga bog'liq emas.
++ */
++public final class Claims {
++    /** Qo'l (slot, urish, ishlatish), nigoh (burilish), oyoq (harakat tugmalari), sumka (buyum siljitish). */
++    public enum Part {
++        HAND, LOOK, MOVE, BAG
++    }
++
++    private record Lease(Object owner, int rank, long until) {
++    }
++
++    private final Map<Part, Lease> leases = new EnumMap<>(Part.class);
++    private long now;
++
++    /** Har o'yin tickida bir marta. */
++    public void tick() {
++        now++;
++    }
++
++    private Lease live(Part part) {
++        Lease l = leases.get(part);
++        return l == null || l.until < now ? null : l;
++    }
++
++    /** Olsa bo'ladimi: bo'sh, o'ziniki yoki kamroq muhim modulniki. */
++    public boolean open(Object who, int rank, Part part) {
++        Lease l = live(part);
++        return l == null || l.owner == who || l.rank < rank;
++    }
++
++    /** Hammasini birdan oladi yoki hech birini olmaydi. {@code ticks} - shu tickdan keyin yana necha tick o'zida qoladi. */
++    public boolean take(Object who, int rank, int ticks, Part... parts) {
++        for (Part p : parts) if (!open(who, rank, p)) return false;
++        for (Part p : parts) {
++            Lease old = live(p);
++            long until = now + ticks;
++            if (old != null && old.owner == who) until = Math.max(until, old.until);
++            leases.put(p, new Lease(who, rank, until));
++        }
++        return true;
++    }
++
++    public boolean mine(Object who, Part part) {
++        Lease l = live(part);
++        return l != null && l.owner == who;
++    }
++
++    /** Hozir egasi, bo'lmasa null. */
++    public Object owner(Part part) {
++        Lease l = live(part);
++        return l == null ? null : l.owner;
++    }
++
++    public void drop(Object who, Part... parts) {
++        for (Part p : parts.length == 0 ? Part.values() : parts) {
++            Lease l = leases.get(p);
++            if (l != null && l.owner == who) leases.remove(p);
++        }
++    }
++
++    public void clear() {
++        leases.clear();
++    }
++
++    /** Bosib turilgan tugmalar: hamma bosgani qo'yib yuborgandagina ko'tariladi. */
++    public static final class Held<K> {
++        private final Map<K, Set<Object>> by = new IdentityHashMap<>();
++
++        /** True - tugma hozir bosilgan bo'lishi kerak. */
++        public boolean press(Object who, K key, boolean down) {
++            Set<Object> s = by.get(key);
++            if (down) {
++                if (s == null) by.put(key, s = java.util.Collections.newSetFromMap(new IdentityHashMap<>()));
++                s.add(who);
++                return true;
++            }
++            if (s == null) return false;
++            s.remove(who);
++            if (s.isEmpty()) by.remove(key);
++            return !s.isEmpty();
++        }
++
++        public boolean has(Object who, K key) {
++            Set<Object> s = by.get(key);
++            return s != null && s.contains(who);
++        }
++
++        public boolean any(K key) {
++            return by.containsKey(key);
++        }
++    }
++
++    /** Qo'ldagi katakni eslab qoladi: birinchi modul almashtirganda o'yinchining o'z katagi yoziladi, oxirgisi qaytarganda o'sha tiklanadi. */
++    public static final class Home {
++        private final Set<Object> users = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
++        private int slot = -1;
++
++        public void leave(Object who, int current) {
++            if (users.isEmpty()) slot = current;
++            users.add(who);
++        }
++
++        /** Qaysi katakka qaytish kerak; -1 - qaytarilmaydi (qo'l hali boshqa modulda yoki hech narsa almashmagan). */
++        public int back(Object who, boolean handBusyElsewhere) {
++            if (!users.remove(who)) return -1;
++            int to = handBusyElsewhere ? -1 : slot;
++            if (users.isEmpty()) {
++                int s = slot;
++                slot = -1;
++                return s;
++            }
++            return to;
++        }
++
++        public boolean away(Object who) {
++            return users.contains(who);
++        }
++
++        public void clear() {
++            users.clear();
++            slot = -1;
++        }
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/CrystalPlan.java b/src/main/java/dev/visudo/core/CrystalPlan.java
+index c4f481b17edb64425e290d837e216452d167df0a..cb2daea1ccc5e526047e9bc4a66b58448da05584 100644
+--- a/src/main/java/dev/visudo/core/CrystalPlan.java
++++ b/src/main/java/dev/visudo/core/CrystalPlan.java
+@@ -4,8 +4,8 @@ import java.util.List;
+ 
+ /** Picks the best end crystal to place or break. Contains no game classes. */
+ public final class CrystalPlan {
+-    /** One crystal that could be placed or broken: the damage it does to the target and to ourselves. */
+-    public record Option(int id, double target, double self) {
++    /** One crystal against one target: the damage it does to that target, to ourselves, and the target's health with absorption. */
++    public record Option(int id, double target, double self, double health) {
+     }
+ 
+     private CrystalPlan() {
+@@ -18,18 +18,19 @@ public final class CrystalPlan {
+     }
+ 
+     /**
+-     * The index of the best option, or -1. An option is never taken when it hurts us more than {@code maxSelf} or
+-     * could bring us down to a heart or less. It must do {@code minDamage} to the target, unless it kills the target.
+-     * The best does the most damage to the target, with our own damage counted at half weight.
++     * The index of the best option, or -1. The same crystal may be listed once for every target, each with its own health.
++     * An option is never taken when it hurts us more than {@code maxSelf} or could bring us down to a heart or less. It must
++     * do {@code minDamage} to its target (less when that target is below {@code faceBelowHealth}), unless it kills the target.
++     * The best does the most damage to its target, with our own damage counted at half weight.
+      */
+-    public static int best(List<Option> options, double minDamage, double maxSelf, double selfHealth, double targetHealth) {
++    public static int best(List<Option> options, double minDamage, double faceBelowHealth, double maxSelf, double selfHealth) {
+         int bestIndex = -1;
+         double bestScore = -Double.MAX_VALUE;
+         for (int i = 0; i < options.size(); i++) {
+             Option o = options.get(i);
+             if (o.self() > maxSelf || o.self() >= selfHealth - 2.0) continue;
+-            boolean kills = o.target() >= targetHealth;
+-            if (o.target() < minDamage && !kills) continue;
++            boolean kills = o.target() >= o.health();
++            if (o.target() < minDamage(minDamage, faceBelowHealth, o.health()) && !kills) continue;
+             double score = o.target() - 0.5 * o.self() + (kills ? 1000.0 : 0.0);
+             if (score > bestScore + 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && bestIndex >= 0 && o.self() < options.get(bestIndex).self())) {
+                 bestScore = score;
+diff --git a/src/main/java/dev/visudo/core/Drill.java b/src/main/java/dev/visudo/core/Drill.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..68518327186ebfcec53184b93df4cc7ee8d27069
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/Drill.java
+@@ -0,0 +1,66 @@
++package dev.visudo.core;
++
++/** Mashq hisobi: har zarbaning kuchi, kritikligi va masofasidan foizlar va bitta eng foydali maslahat chiqadi. O'yin sinflari yo'q. */
++public final class Drill {
++    private int swings, hits, full, crits;
++    private double reach;
++
++    /** {@code power} - zarba paytidagi tiklanish (0..1); {@code distance} manfiy bo'lsa nishonga tegmagan. */
++    public void swing(double power, boolean crit, double distance) {
++        swings++;
++        if (power >= 0.9) full++;
++        if (distance < 0) return;
++        hits++;
++        if (crit && power >= 0.9) crits++;
++        reach += distance;
++    }
++
++    public void clear() {
++        swings = hits = full = crits = 0;
++        reach = 0;
++    }
++
++    public int swings() {
++        return swings;
++    }
++
++    public int crits() {
++        return crits;
++    }
++
++    private static int part(int a, int b) {
++        return b == 0 ? 0 : (int) Math.round(100.0 * a / b);
++    }
++
++    /** Tegdi, to'liq kuchda va kritik foizlari. */
++    public int accuracy() {
++        return part(hits, swings);
++    }
++
++    public int fullPower() {
++        return part(full, swings);
++    }
++
++    public int critical() {
++        return part(crits, hits);
++    }
++
++    public double distance() {
++        return hits == 0 ? 0 : reach / hits;
++    }
++
++    /** Umumiy baho, 0..100. */
++    public int score() {
++        return (accuracy() * 3 + fullPower() * 4 + critical() * 3) / 10;
++    }
++
++    /** Hozir nimani tuzatish eng ko'p foyda beradi. */
++    public String advice() {
++        if (swings < 5) return "Yana " + (5 - swings) + " marta uring";
++        if (fullPower() < 70) return "Shoshilmang: zarba tiklanishini kuting";
++        if (accuracy() < 60) return distance() > 2.8 ? "Yaqinroq boring" : "Nishonni markazda ushlang";
++        if (critical() < 40) return "Sakrab, tushayotganda uring";
++        if (distance() < 1.8) return "Uzoqroq turing: 2.5-3 blok yaxshi";
++        return "Ajoyib, shunday davom eting";
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/DuelAdvice.java b/src/main/java/dev/visudo/core/DuelAdvice.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b2c4208def31b3d3edc401c5bfe7e2ce003a7a8
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/DuelAdvice.java
+@@ -0,0 +1,27 @@
++package dev.visudo.core;
++
++/** Raqib kiyimi va bizdagi buyumlarga qarab qaysi usul bilan jang qilish yaxshiligini tanlaydi. O'yinga bog'liq emas. */
++public enum DuelAdvice {
++    HEAL("Avval jon to'plang"), SHOOT("Uzoqdan o'q oting"), AXE("Bolta bilan qalqonni sindiring"), MACE("Tepadan mace bilan uring"), CRYSTAL("Kristal bilan portlating"),
++    WEB("To'r qo'yib, orqasidan uring"), SWORD("Yaqin boring, kritik uring");
++
++    public final String text;
++
++    DuelAdvice(String text) {
++        this.text = text;
++    }
++
++    public record Input(double armor, double protection, boolean shield, boolean totem, boolean flying, double distance, double health, boolean mace, boolean crystal, boolean axe, boolean bow, boolean web) {
++    }
++
++    public static DuelAdvice pick(Input in) {
++        if (in.health() <= 7) return HEAL;
++        if (in.flying() || in.distance() > 14) return in.bow() ? SHOOT : in.mace() ? MACE : SWORD;
++        if (in.totem() && in.crystal()) return CRYSTAL; // ketma-ket portlashlar totemlarni tez tugatadi
++        if (in.mace() && in.armor() >= 15) return MACE; // qalin zirhga bitta katta zarba yaxshi
++        if (in.shield() && in.axe()) return AXE;
++        if (in.crystal() && in.protection() < 12) return CRYSTAL;
++        if (in.web()) return WEB;
++        return SWORD;
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/FlankPlan.java b/src/main/java/dev/visudo/core/FlankPlan.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5716dba21fc8d030d1f178ef1dc20578cc52e98a
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/FlankPlan.java
+@@ -0,0 +1,33 @@
++package dev.visudo.core;
++
++/** Raqib atrofida aylanib, orqasiga o'tish hisobi. Burchaklar o'yindagidek: yaw 0 - janub (+z), 90 - g'arb (-x). O'yinga bog'liq emas. */
++public final class FlankPlan {
++    private FlankPlan() {
++    }
++
++    private static double wrap(double a) {
++        a %= 360;
++        return a >= 180 ? a - 360 : a < -180 ? a + 360 : a;
++    }
++
++    /** Raqib qarab turgan tomonga nisbatan bizning joyimiz: 0 - ro'parasida, 180 - orqasida; musbat - uning o'ng tomonida. */
++    public static double angle(double foeYaw, double dx, double dz) {
++        return wrap(Math.toDegrees(Math.atan2(-dx, dz)) - foeYaw);
++    }
++
++    /**
++     * Keyingi qadam yo'nalishi (uzunligi ko'pi bilan 1): raqibdan {@code want} masofada, uning orqasiga qarab aylanma bo'ylab.
++     * {@code side} - ro'parasida turganda qaysi tomondan aylanish (1 - o'ngidan, -1 - chapidan).
++     */
++    public static double[] step(double fx, double fz, double foeYaw, double x, double z, double want, int side) {
++        double dx = x - fx, dz = z - fz, d = Math.max(0.05, Math.hypot(dx, dz)), a = angle(foeYaw, dx, dz);
++        double left = 180 - Math.abs(a); // orqasigacha qolgan burchak
++        int way = Math.abs(a) < 25 ? side : a >= 0 ? 1 : -1;
++        double ux = dx / d, uz = dz / d;
++        double tx = -uz * way, tz = ux * way; // aylanma bo'ylab: yaw o'sadigan tomon
++        double radial = Math.max(-1, Math.min(1, (want - d) * 1.2)), around = left < 12 ? 0 : Math.min(1, left / 40);
++        double mx = ux * radial + tx * around, mz = uz * radial + tz * around, n = Math.hypot(mx, mz);
++        if (n < 0.15) return new double[] {0, 0};
++        return n > 1 ? new double[] {mx / n, mz / n} : new double[] {mx, mz};
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Friends.java b/src/main/java/dev/visudo/core/Friends.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..61efef750cdbf78c359e0394d3dba5e35fcd65d1
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/Friends.java
+@@ -0,0 +1,71 @@
++package dev.visudo.core;
++
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++import java.util.TreeMap;
++
++/**
++ * Do'stlar: jang modullari ularga tegmaydi. Nomlar katta-kichik harfga qaramaydi. O'z botlaringiz ({@link #OURS}) ro'yxatsiz ham do'st.
++ */
++public final class Friends {
++    /** Armiya va offline botlar nomining boshi. */
++    public static final List<String> OURS = List.of("UFQ_");
++    public static final int MAX = 200;
++    private static final Friends SHARED = new Friends();
++
++    private final TreeMap<String, String> names = new TreeMap<>();
++    private volatile List<String> prefixes = OURS;
++
++    public static Friends shared() {
++        return SHARED;
++    }
++
++    public static boolean valid(String name) {
++        return name != null && name.matches("[A-Za-z0-9_]{1,16}");
++    }
++
++    /** Botlar nomi sozlamada o'zgartirilgan bo'lsa, o'sha bosh qism ham do'st sanaladi. */
++    public synchronized void ours(String prefix) {
++        List<String> all = new ArrayList<>(OURS);
++        if (prefix != null && prefix.length() >= 2 && !all.contains(prefix)) all.add(prefix);
++        prefixes = List.copyOf(all);
++    }
++
++    public synchronized boolean add(String name) {
++        if (!valid(name) || names.size() >= MAX) return false;
++        return names.put(name.toLowerCase(Locale.ROOT), name) == null;
++    }
++
++    public synchronized boolean remove(String name) {
++        return name != null && names.remove(name.toLowerCase(Locale.ROOT)) != null;
++    }
++
++    public synchronized boolean has(String name) {
++        if (name == null) return false;
++        for (String p : prefixes) if (name.startsWith(p)) return true;
++        return names.containsKey(name.toLowerCase(Locale.ROOT));
++    }
++
++    public synchronized List<String> all() {
++        return List.copyOf(names.values());
++    }
++
++    public synchronized void clear() {
++        names.clear();
++    }
++
++    public synchronized void save(Path file) throws IOException {
++        Files.createDirectories(file.toAbsolutePath().getParent());
++        Files.write(file, names.values());
++    }
++
++    /** Fayl bo'lmasa yoki buzuq bo'lsa, ro'yxat bor nomlar bilan qoladi. */
++    public synchronized void load(Path file) throws IOException {
++        if (!Files.isRegularFile(file)) return;
++        for (String line : Files.readAllLines(file)) add(line.trim());
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/KitPlan.java b/src/main/java/dev/visudo/core/KitPlan.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9af194d93eb3f5dde7f7379eb3a1dae467dcf9b0
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/KitPlan.java
+@@ -0,0 +1,22 @@
++package dev.visudo.core;
++
++import java.util.List;
++
++/** Inventarni saqlangan tartibga keltirish: har safar bitta ko'chirish. O'yinga bog'liq emas. */
++public final class KitPlan {
++    private KitPlan() {
++    }
++
++    /** Keyingi ko'chirish {qayerdan, qayerga} yoki hammasi joyida bo'lsa (yoki kerakli buyum qolmagan bo'lsa) null. */
++    public static int[] next(List<String> want, List<String> have) {
++        int n = Math.min(want.size(), have.size());
++        for (int to = 0; to < n; to++) {
++            String w = want.get(to);
++            if (w.isEmpty() || w.equals(have.get(to))) continue;
++            for (int from = 0; from < n; from++) {
++                if (have.get(from).equals(w) && !want.get(from).equals(w)) return new int[] {from, to}; // o'z joyida turganiga tegmaydi
++            }
++        }
++        return null;
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/LauncherLink.java b/src/main/java/dev/visudo/core/LauncherLink.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b63fec3a6230513c2ba93a9597ecd5d2220faa9
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/LauncherLink.java
+@@ -0,0 +1,77 @@
++package dev.visudo.core;
++
++import com.google.gson.JsonElement;
++import com.google.gson.JsonObject;
++import com.google.gson.JsonParser;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.Locale;
++import java.util.function.UnaryOperator;
++
++/**
++ * Visudo Launcher bilan bog'lanish: uning papkasidan o'yinchining skini, ranglari va skin serveri manzili o'qiladi. Hech narsa
++ * yozilmaydi. Akkaunt fayli ochilmaydi, visudo.json dagi kalit esa o'qilsa ham olinmaydi.
++ */
++public final class LauncherLink {
++    /** {@code skin} - rasm yo'li yoki null; {@code accent} - tanlangan rang (0xRRGGBB) yoki -1; {@code server} - skin serveri yoki "". */
++    public record Info(Path root, String player, Path skin, boolean slim, String paint, int accent, String server) {
++    }
++
++    private LauncherLink() {
++    }
++
++    /** Launcher papkasi: o'yin uning ichida ochilgan bo'lsa o'shaniki, bo'lmasa odatdagi joyi. Topilmasa null. */
++    public static Path root(Path gameDir, String os, UnaryOperator<String> env, Path home) {
++        Path p = gameDir.toAbsolutePath().normalize().getParent();
++        if (p != null && p.getFileName() != null && p.getFileName().toString().equals("instances") && Files.isRegularFile(p.getParent().resolve("settings.json"))) return p.getParent();
++        String s = os.toLowerCase(Locale.ROOT);
++        Path d;
++        if (s.contains("win")) d = base(env.apply("APPDATA"), home.resolve("AppData/Roaming")).resolve("VisudoLauncher");
++        else if (s.contains("mac") || s.contains("darwin")) d = home.resolve("Library/Application Support/VisudoLauncher");
++        else d = base(env.apply("XDG_DATA_HOME"), home.resolve(".local/share")).resolve("visudo-launcher");
++        return Files.isDirectory(d) ? d : null;
++    }
++
++    private static Path base(String v, Path other) {
++        return v == null || v.isBlank() ? other : Path.of(v);
++    }
++
++    public static Info read(Path root) {
++        if (root == null) return null;
++        JsonObject profile = json(root.resolve("visudo.json")), settings = json(root.resolve("settings.json"));
++        JsonObject look = settings.has("look") && settings.get("look").isJsonObject() ? settings.getAsJsonObject("look") : new JsonObject();
++        Path skin = root.resolve("visudo-skin.png");
++        String paint = str(look, "paint"), server = str(settings, "server").replaceAll("/+$", "");
++        return new Info(root, str(profile, "name"), Files.isRegularFile(skin) ? skin : null, profile.has("slim") && profile.get("slim").isJsonPrimitive() && profile.get("slim").getAsBoolean(), paint, accent(paint),
++            server.startsWith("https://") ? server : "");
++    }
++
++    /** Launcherdagi rang nomlari. */
++    static int accent(String paint) {
++        return switch (paint) {
++            case "GOLD" -> 0xFFD08A;
++            case "VIOLET" -> 0xC4A2FF;
++            case "BLUE" -> 0x8CC8FF;
++            case "GREEN" -> 0x92E6A0;
++            case "RED" -> 0xFF938A;
++            case "PINK" -> 0xFFA3D0;
++            case "WHITE" -> 0xDFE4EA;
++            default -> -1;
++        };
++    }
++
++    private static JsonObject json(Path p) {
++        try {
++            if (!Files.isRegularFile(p) || Files.size(p) > 1 << 20) return new JsonObject();
++            JsonElement e = JsonParser.parseString(Files.readString(p));
++            return e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
++        } catch (IOException | RuntimeException e) {
++            return new JsonObject();
++        }
++    }
++
++    private static String str(JsonObject o, String k) {
++        return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/LungePlan.java b/src/main/java/dev/visudo/core/LungePlan.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..35a55e23f99fbadc1af5cc1c33bc8f467bc191b1
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/LungePlan.java
+@@ -0,0 +1,52 @@
++package dev.visudo.core;
++
++/** Nayza burtishi (Lunge) va shamol sharigi bilan uchish: har tickda nima qilish kerak. O'yinga bog'liq emas. */
++public final class LungePlan {
++    public enum Act {
++        WAIT, JUMP, WIND, JAB
++    }
++
++    /**
++     * @param ground  yerda turibdi
++     * @param vy      tik tezlik (blok/tick)
++     * @param height  oyoq ostidagi yergacha masofa (blok)
++     * @param ready   nayza to'liq tiklangan
++     * @param wind    shamol sharigi bor va tayyor
++     * @param clear   oldinda va tepada devor yo'q
++     * @param ahead   qaragan tomonda borish kerak bo'lgan masofa qoldi
++     */
++    public record Input(boolean ground, double vy, double height, boolean ready, boolean wind, boolean clear, boolean ahead) {
++    }
++
++    private LungePlan() {
++    }
++
++    public static Act decide(Input in) {
++        if (!in.clear() || !in.ahead()) return Act.WAIT;
++        if (in.ground()) return Act.JUMP; // yerda ishqalanish burtishni yeydi: avval havoga
++        if (in.wind() && in.height() < 2.2 && in.vy() < 0.38) return Act.WIND; // sakrash boshida yoki yerga yaqinlashganda
++        if (in.ready()) return Act.JAB;
++        return Act.WAIT;
++    }
++
++    /** Nayza yerga yaqinlashguncha tayyor bo'lishi uchun necha blokdan ushlash kerak: {@code delay} - tickda, {@code vy} - hozirgi tushish tezligi. */
++    public static double chargeHeight(int delay, double vy) {
++        double v = Math.min(vy, 0), y = 0;
++        for (int i = 0; i < delay + 5; i++ /* server bir necha tick keyin ko'radi */) {
++            v = (v - 0.08) * 0.98;
++            y -= v;
++        }
++        return y;
++    }
++
++    /** Balandlikdan shuncha tik tushgach qayerda bo'ladi: {ketgan tick, tezlik}. */
++    public static int fallTicks(double height, double vy) {
++        double v = vy, y = 0;
++        for (int t = 1; t < 400; t++) {
++            v = (v - 0.08) * 0.98;
++            y -= v;
++            if (y >= height) return t;
++        }
++        return 400;
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Modrinth.java b/src/main/java/dev/visudo/core/Modrinth.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..74b1e003e136ad7398be37d4799410ce2a33091c
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/Modrinth.java
+@@ -0,0 +1,155 @@
++package dev.visudo.core;
++
++import com.google.gson.JsonArray;
++import com.google.gson.JsonElement;
++import com.google.gson.JsonObject;
++import com.google.gson.JsonParser;
++import java.io.IOException;
++import java.net.URI;
++import java.net.URLEncoder;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.StandardCopyOption;
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.HexFormat;
++import java.util.List;
++import java.util.Locale;
++
++/** Modrinth saytining ochiq API si: qidirish va fayl yuklab olish. O'yin sinflarisiz; hamma chaqiriqlar kutib turadi, alohida oqimda ishlating. */
++public final class Modrinth {
++    /** Qidiruv natijasi. {@code color} - rasmi bo'lmasa ko'rsatiladigan rang (0xRRGGBB). */
++    public record Hit(String id, String slug, String title, String about, String author, int downloads, String icon, int color) {
++    }
++
++    public record Page(List<Hit> hits, int total) {
++    }
++
++    /** Yuklab olinadigan fayl. */
++    public record FileInfo(String name, String url, String sha512, long size, String version) {
++    }
++
++    private static final int MAX_FILE = 300 << 20;
++    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(12)).followRedirects(HttpClient.Redirect.NORMAL).build();
++    private final String base;
++
++    public Modrinth() {
++        this(System.getProperty("visudo.modrinth", "https://api.modrinth.com/v2"));
++    }
++
++    public Modrinth(String base) {
++        this.base = base;
++    }
++
++    private HttpRequest.Builder request(String url) {
++        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).header("User-Agent", "muhammadqodiruzb7708-crypto/visudo (Minecraft mod)");
++    }
++
++    private String text(String url) throws IOException, InterruptedException {
++        HttpResponse<String> r = http.send(request(url).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
++        if (r.statusCode() == 429) throw new IOException("Modrinth juda ko'p so'rov oldi, bir daqiqadan keyin urining");
++        if (r.statusCode() != 200) throw new IOException("Modrinth javobi: " + r.statusCode());
++        return r.body();
++    }
++
++    private static String enc(String s) {
++        return URLEncoder.encode(s, StandardCharsets.UTF_8);
++    }
++
++    /** {@code type} - "resourcepack", "mod" yoki "shader"; {@code sort} - "relevance", "downloads", "newest" yoki "updated". */
++    public Page search(String type, String query, String category, String game, String sort, int offset, int limit) throws IOException, InterruptedException {
++        StringBuilder f = new StringBuilder("[[\"project_type:" + type + "\"]");
++        if (!game.isEmpty()) f.append(",[\"versions:").append(game).append("\"]");
++        if (!category.isEmpty()) f.append(",[\"categories:").append(category).append("\"]");
++        f.append(']');
++        return page(text(base + "/search?query=" + enc(query) + "&facets=" + enc(f.toString()) + "&index=" + sort + "&offset=" + offset + "&limit=" + limit));
++    }
++
++    static Page page(String json) {
++        JsonObject o = JsonParser.parseString(json).getAsJsonObject();
++        List<Hit> out = new ArrayList<>();
++        for (JsonElement e : o.getAsJsonArray("hits")) {
++            JsonObject h = e.getAsJsonObject();
++            out.add(new Hit(str(h, "project_id"), str(h, "slug"), str(h, "title"), str(h, "description"), str(h, "author"), h.has("downloads") ? h.get("downloads").getAsInt() : 0, str(h, "icon_url"),
++                h.has("color") && !h.get("color").isJsonNull() ? h.get("color").getAsInt() & 0xFFFFFF : 0x5547E8));
++        }
++        return new Page(out, o.has("total_hits") ? o.get("total_hits").getAsInt() : out.size());
++    }
++
++    private static String str(JsonObject o, String k) {
++        return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
++    }
++
++    /** Shu o'yin versiyasiga mos eng yangi fayl; bo'lmasa null. */
++    public FileInfo latest(String project, String game) throws IOException, InterruptedException {
++        return newest(text(base + "/project/" + enc(project) + "/version?game_versions=" + enc("[\"" + game + "\"]")));
++    }
++
++    static FileInfo newest(String json) {
++        JsonArray all = JsonParser.parseString(json).getAsJsonArray(); // eng yangisi birinchi
++        for (JsonElement v : all) {
++            JsonObject o = v.getAsJsonObject();
++            JsonObject pick = null;
++            for (JsonElement f : o.getAsJsonArray("files")) {
++                JsonObject j = f.getAsJsonObject();
++                if (pick == null || j.has("primary") && j.get("primary").getAsBoolean()) pick = j;
++            }
++            if (pick == null) continue;
++            return new FileInfo(safe(str(pick, "filename")), str(pick, "url"), pick.has("hashes") ? str(pick.getAsJsonObject("hashes"), "sha512") : "", pick.has("size") ? pick.get("size").getAsLong() : 0, str(o, "version_number"));
++        }
++        return null;
++    }
++
++    /** Fayl nomi papkadan chiqib ketmasin va g'alati belgisi bo'lmasin. */
++    static String safe(String name) {
++        String s = name.replaceAll("[^A-Za-z0-9._ +()\\[\\]-]", "_").replaceAll("^\\.+", "");
++        if (s.isBlank()) s = "pack.zip";
++        return s.length() > 120 ? s.substring(s.length() - 120) : s;
++    }
++
++    /** Yuklab oladi va yig'indisini tekshiradi; buzilgan fayl saqlanmaydi. */
++    public Path download(FileInfo f, Path dir) throws IOException, InterruptedException {
++        if (f.size() > MAX_FILE) throw new IOException("Fayl juda katta: " + (f.size() >> 20) + " MB");
++        String host = URI.create(f.url()).getHost(), own = URI.create(base).getHost();
++        if (host == null || !(host.equals("cdn.modrinth.com") || host.equals(own))) throw new IOException("Notanish manzil: " + host);
++        Files.createDirectories(dir);
++        Path tmp = Files.createTempFile(dir, "yuklanmoqda", ".tmp");
++        try {
++            HttpResponse<Path> r = http.send(request(f.url()).timeout(Duration.ofMinutes(10)).build(), HttpResponse.BodyHandlers.ofFile(tmp));
++            if (r.statusCode() != 200) throw new IOException("Yuklab bo'lmadi: " + r.statusCode());
++            if (!f.sha512().isEmpty() && !f.sha512().equalsIgnoreCase(sha512(tmp))) throw new IOException("Fayl buzilgan holda keldi, qayta urining");
++            Path to = dir.resolve(f.name());
++            Files.move(tmp, to, StandardCopyOption.REPLACE_EXISTING);
++            return to;
++        } finally {
++            Files.deleteIfExists(tmp);
++        }
++    }
++
++    public byte[] bytes(String url) throws IOException, InterruptedException {
++        HttpResponse<byte[]> r = http.send(request(url).build(), HttpResponse.BodyHandlers.ofByteArray());
++        return r.statusCode() == 200 && r.body().length < 4 << 20 ? r.body() : null;
++    }
++
++    static String sha512(Path f) throws IOException {
++        try (var in = Files.newInputStream(f)) {
++            MessageDigest d = MessageDigest.getInstance("SHA-512");
++            byte[] buf = new byte[1 << 16];
++            for (int n; (n = in.read(buf)) > 0; ) d.update(buf, 0, n);
++            return HexFormat.of().formatHex(d.digest());
++        } catch (NoSuchAlgorithmException e) {
++            throw new IOException(e);
++        }
++    }
++
++    /** 1234567 -> "1.2 mln". */
++    public static String count(int n) {
++        return n >= 1_000_000 ? String.format(Locale.ROOT, "%.1f mln", n / 1e6) : n >= 1000 ? n / 1000 + " ming" : String.valueOf(n);
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Modules.java b/src/main/java/dev/visudo/core/Modules.java
+index 79e9b65cf2b4208751cb79021c89400c6fa2fcb7..bb304febaa6d11e93934e20702df7db69e10346f 100644
+--- a/src/main/java/dev/visudo/core/Modules.java
++++ b/src/main/java/dev/visudo/core/Modules.java
+@@ -81,6 +81,10 @@ public final class Modules {
+             } catch (OutOfMemoryError oom) {
+                 m.enabled(false);
+                 throw oom;
++            } catch (IllegalStateException notNow) { // modul hozir yoqib bo'lmasligini aytyapti: bu xato emas, o'yinchiga xabar
++                m.enabled(false);
++                Notices.add(notNow.getMessage() == null ? m.name + " hozir yoqilmaydi" : notNow.getMessage(), true);
++                ok = false;
+             } catch (Throwable t) {
+                 m.enabled(false);
+                 try {
+@@ -117,7 +121,7 @@ public final class Modules {
+             try {
+                 long t0 = System.nanoTime();
+                 m.onTick();
+-                m.recordTick(System.nanoTime() - t0);
++                if (m.isEnabled()) m.recordTick(System.nanoTime() - t0); // bir martalik modul o'zini o'chirgan bo'lishi mumkin
+             } catch (OutOfMemoryError oom) {
+                 throw oom;
+             } catch (Throwable t) {
+diff --git a/src/main/java/dev/visudo/core/Pathfinder.java b/src/main/java/dev/visudo/core/Pathfinder.java
+index c223575f6928e49a6d4f2b5ecbdc593e5fd9c9e3..0de3673a5b35f73b1a8075cf4c313a776c23652a 100644
+--- a/src/main/java/dev/visudo/core/Pathfinder.java
++++ b/src/main/java/dev/visudo/core/Pathfinder.java
+@@ -62,6 +62,16 @@ public final class Pathfinder {
+             return false;
+         }
+ 
++        /** Bu bo'sh katakka oyoq ostiga blok qo'ysa bo'ladi (ko'prik yoki ustun). Narxi {@link #penalty} da hisoblanadi. */
++        default boolean bridge(int x, int y, int z) {
++            return false;
++        }
++
++        /** Oyoq ostini kovlab, tik tushish mumkinmi (faqat shuni biladigan yurishlar uchun). */
++        default boolean sink() {
++            return false;
++        }
++
+         /** For a door or gate that opens by hand: 0 when it is passed along x, 1 along z. Otherwise -1. */
+         default int doorAxis(int x, int y, int z) {
+             return -1;
+@@ -105,7 +115,12 @@ public final class Pathfinder {
+ 
+     private static boolean standable(Terrain t, int x, int y, int z, Options o) {
+         return free(t, x, y, z, o) && free(t, x, y + 1, z, o) && !t.water(x, y + 1, z) && !t.wet(x, y + 1, z)
+-            && (t.floor(x, y - 1, z) || t.climbable(x, y, z) || t.water(x, y, z));
++            && (t.floor(x, y - 1, z) || t.climbable(x, y, z) || t.water(x, y, z) || t.bridge(x, y - 1, z));
++    }
++
++    /** Shu katakda turish uchun oyoq ostiga blok qo'yish kerakmi. */
++    public static boolean needsFloor(Terrain t, int x, int y, int z) {
++        return !t.floor(x, y - 1, z) && !t.climbable(x, y, z) && !t.water(x, y, z) && t.bridge(x, y - 1, z);
+     }
+ 
+     private static boolean clean(Terrain t, int x, int y, int z, Options o) {
+@@ -141,11 +156,15 @@ public final class Pathfinder {
+         int dx = b.x() - a.x(), dz = b.z() - a.z(), dy = b.y() - a.y();
+         if (!standable(t, b.x(), b.y(), b.z(), o)) return false;
+         if (dx == 0 && dz == 0) { // ladders and vines
++            if (dy == 1 && needsFloor(t, b.x(), b.y(), b.z()) && !t.climbable(a.x(), a.y(), a.z()) && !t.water(a.x(), a.y(), a.z())) return true; // sakrab, ostiga blok
+             if (dy == 1) return t.climbable(a.x(), a.y(), a.z()) && t.climbable(b.x(), b.y(), b.z());
+-            return dy == -1 && t.climbable(b.x(), b.y(), b.z());
++            if (dy == -1 && t.climbable(b.x(), b.y(), b.z())) return true;
++            return dy < 0 && t.sink() && -dy <= o.maxDrop() + 1 && t.diggable(a.x(), a.y() - 1, a.z()) && !needsFloor(t, b.x(), b.y(), b.z()) && shaft(t, a, b.y(), o); // oyoq ostini kovlab tushish
+         }
+         if (Math.abs(dx) + Math.abs(dz) == 2 && (dx == 0 || dz == 0)) return gap(t, a, b, o);
+         if (Math.abs(dx) > 1 || Math.abs(dz) > 1) return false;
++        if (needsFloor(t, b.x(), b.y(), b.z()) // blok faqat turgan polning yoniga tiralib qo'yiladi
++            && (dy != 0 || dx != 0 && dz != 0 || t.climbable(a.x(), a.y(), a.z()) || t.water(a.x(), a.y(), a.z()))) return false;
+         if (surface(t, b) - surface(t, a) > (o.jump() ? 1.25 : 0.6)) return false; // too high to get onto
+         boolean diagonal = dx != 0 && dz != 0;
+         int axisA = t.doorAxis(a.x(), a.y(), a.z()), axisB = t.doorAxis(b.x(), b.y(), b.z());
+@@ -172,6 +191,11 @@ public final class Pathfinder {
+         return dy != 1 || free(t, a.x(), a.y() + 2, a.z(), o); // head room to jump
+     }
+ 
++    private static boolean shaft(Terrain t, Node a, int to, Options o) {
++        for (int y = a.y() - 1; y >= to; y--) if (!free(t, a.x(), y, a.z(), o)) return false;
++        return true;
++    }
++
+     /** A jump over one missing floor block, only where going a little too far is harmless. */
+     private static boolean gap(Terrain t, Node a, Node b, Options o) {
+         if (!o.gaps() || a.y() != b.y()) return false;
+@@ -226,6 +250,19 @@ public final class Pathfinder {
+         private double bestH;
+         private int visited;
+         private Result result;
++        private List<Node> shunned = List.of();
++
++        /** Bu nuqtalar atrofi boshi berk chiqqan: to'liq yo'l topilmasa, eng yaqin joy sifatida ular tanlanmaydi. */
++        public Search shun(List<Node> ends) {
++            shunned = List.copyOf(ends);
++            if (!shunned.isEmpty()) bestH = Double.MAX_VALUE;
++            return this;
++        }
++
++        private boolean shunned(Node n) {
++            for (Node s : shunned) if (Math.abs(s.x() - n.x()) <= 6 && Math.abs(s.z() - n.z()) <= 6 && Math.abs(s.y() - n.y()) <= 6) return true;
++            return false;
++        }
+ 
+         /**
+          * @param goalY the goal level, or {@link Integer#MIN_VALUE} to accept any level at (goalX, goalZ)
+@@ -292,7 +329,7 @@ public final class Pathfinder {
+                 return;
+             }
+             double h = heuristic(n, goalX, goalY, goalZ, anyY);
+-            if (h < bestH) {
++            if (h < bestH && !shunned(n)) {
+                 bestH = h;
+                 best = cur;
+             }
+@@ -313,6 +350,7 @@ public final class Pathfinder {
+             }
+             consider(cur, n.x(), n.y() + 1, n.z());
+             consider(cur, n.x(), n.y() - 1, n.z());
++            if (t.sink() && t.diggable(n.x(), n.y() - 1, n.z())) for (int dy = 2; dy <= opt.maxDrop() + 1; dy++) consider(cur, n.x(), n.y() - dy, n.z());
+         }
+ 
+         private void consider(State cur, int x, int y, int z) {
+@@ -320,7 +358,7 @@ public final class Pathfinder {
+             if (!legalMove(t, n, m, opt)) return;
+             int dx = Math.abs(x - n.x()), dz = Math.abs(z - n.z()), dy = y - n.y();
+             double cost;
+-            if (dx == 0 && dz == 0) cost = dy > 0 ? 1.5 : 1;
++            if (dx == 0 && dz == 0) cost = dy > 0 ? 1.5 : 1 + 0.4 * (-dy - 1);
+             else if (dx == 2 || dz == 2) cost = 3;
+             else cost = (dx + dz == 2 ? Math.sqrt(2) : 1) + (dy > 0 ? 0.6 : dy < 0 ? 0.3 * -dy : 0);
+             cost += t.penalty(x, y, z) + (dx <= 1 && dz <= 1 ? stepExtra(t, n, m) : t.extra(x, y, z) + t.extra(x, y + 1, z)) + (t.water(x, y, z) ? 1 : 0) + (door(t, x, y, z) ? 1 : 0);
+diff --git a/src/main/java/dev/visudo/core/PearlLift.java b/src/main/java/dev/visudo/core/PearlLift.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce59552238ae0ba572332e085a0eeff758baf2eb
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/PearlLift.java
+@@ -0,0 +1,84 @@
++package dev.visudo.core;
++
++/** Ender marvaridi ortidan shamol sharigi: sharik marvaridga yetganda marvarid unga "tegadi" va egasini o'sha joyga ko'chiradi. O'yinga bog'liq emas. */
++public final class PearlLift {
++    public static final double SPEED = 1.5;
++
++    private PearlLift() {
++    }
++
++    /** {@code delay} - marvariddan necha tick keyin sharik otiladi; burchaklar sharik uchun; x, y - uchrashadigan joy (oldinga va tepaga, blok). */
++    public record Plan(int delay, double pitch, double x, double y, int ticks) {
++    }
++
++    /** Marvarid t tickdan keyin qayerda: {oldinga, tepaga}. */
++    public static double[] pearl(double pitch, int t) {
++        double r = Math.toRadians(pitch), vx = Math.cos(r) * SPEED, vy = -Math.sin(r) * SPEED, x = 0, y = 0;
++        for (int i = 0; i < t; i++) {
++            vy -= 0.03;
++            vx *= 0.99;
++            vy *= 0.99;
++            x += vx;
++            y += vy;
++        }
++        return new double[] {x, y};
++    }
++
++    /** Marvarid sharikning shishirilgan qutisiga tashqaridan kirishi kerak: pastki va tepa qirrasi sharik markazidan shuncha blok narida. */
++    private static final double BELOW = 0.45, ABOVE = 0.46, SPARE = 0.12, TIGHT = 0.02;
++
++    /**
++     * Shuncha tick kechiktirib otilgan sharik qachon va qayerda uchrashadi; uchrashmasa null. Ikkalasi ham tickda sakrab siljiydi va o'yin faqat
++     * qutiga shu tickda kirib kelgan marvaridni "tegdi" deb biladi (ichida turgani sanalmaydi), shuning uchun har kechikish mos kelavermaydi.
++     * O'yindan yozib olingan: marvarid t-tickida sharikning t - 1 - delay yoshidagi joyini ko'radi.
++     */
++    public static Plan meet(double pitch, int delay) {
++        return meet(pitch, delay, SPARE);
++    }
++
++    private static Plan meet(double pitch, int delay, double spare) {
++        double[] a = pearl(pitch, delay + 1);
++        for (int t = delay + 2; t < 70; t++) {
++            double[] b = pearl(pitch, t);
++            double from = along(a, pitch), to = along(b, pitch), wind = SPEED * (t - 1 - delay);
++            boolean rising = to > from;
++            double edge = rising ? wind - BELOW : wind + ABOVE;
++            if (Math.min(rising ? edge - from : from - edge, rising ? to - edge : edge - to) >= spare) {
++                double k = (edge - from) / (to - from), x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k;
++                return new Plan(delay, Math.toDegrees(-Math.atan2(y, x)), x, y, t);
++            }
++            if (wind > Math.max(from, to) + 3) break; // o'tib ketdi
++            a = b;
++        }
++        return null;
++    }
++
++    /** Ko'zdan marvaridgacha masofa (u ko'zdan 0.1 pastda boshlanadi). */
++    private static double along(double[] p, double pitch) {
++        return Math.hypot(p[0], p[1] - 0.1);
++    }
++
++    /** Kerakli masofaga (tik otilganda - balandlikka) eng yaqin olib boradigan reja. */
++    public static Plan choose(double pitch, double distance) {
++        Plan safe = choose(pitch, distance, SPARE), tight = choose(pitch, distance, TIGHT); // ishonchlisi 5 blokdan uzoqroq bo'lsa, aniqrog'i
++        return safe != null && Math.abs(Math.hypot(safe.x(), safe.y()) - distance) < 5 ? safe : tight;
++    }
++
++    private static Plan choose(double pitch, double distance, double spare) {
++        Plan best = null;
++        double miss = 1e9;
++        for (int d = 1; d <= 30; d++) {
++            Plan p = meet(pitch, d, spare);
++            if (p == null) continue;
++            double m = Math.abs(Math.hypot(p.x(), p.y()) - distance);
++            // server bir tick erta yoki kech olsa ham tegadigan vaqt afzal: marvarid tez uchayotganda (18 blokkacha) doim shunday
++            if (d > 1 && meet(pitch, d - 1, TIGHT) == null) m += 2;
++            if (meet(pitch, d + 1, TIGHT) == null) m += 2;
++            if (m < miss) {
++                miss = m;
++                best = p;
++            }
++        }
++        return best;
++    }
++}
+diff --git a/src/main/java/dev/visudo/core/Safe.java b/src/main/java/dev/visudo/core/Safe.java
+index 7a35f24ad52b5c63e4447d6aadbf34d7eb253b5f..1469d9f043e267dc509f786d3a6a29d2de54cce1 100644
+--- a/src/main/java/dev/visudo/core/Safe.java
++++ b/src/main/java/dev/visudo/core/Safe.java
+@@ -39,6 +39,8 @@ public final class Safe {
+ 
+     private static volatile Host host = FALLBACK;
+     private static final Map<Module, Deque<Long>> FAILS = new HashMap<>();
++    private static volatile int total;
++    private static volatile String last = "";
+ 
+     private Safe() {
+     }
+@@ -52,6 +54,8 @@ public final class Safe {
+ 
+     /** Called by {@link Modules} when a hook threw. */
+     static void failed(Module m, String where, Throwable t) {
++        total++;
++        last = m.name + "." + where + ": " + t;
+         Host h = host;
+         boolean off;
+         long now = h.now();
+@@ -72,6 +76,16 @@ public final class Safe {
+         }
+     }
+ 
++    /** Shu paytgacha modullarda nechta xato bo'ldi (sinovlar tekshiradi). */
++    public static int total() {
++        return total;
++    }
++
++    /** Oxirgi xato qaysi modulda va nima ekani. */
++    public static String last() {
++        return last;
++    }
++
+     static void forget(Module m) {
+         synchronized (FAILS) {
+             FAILS.remove(m);
+diff --git a/src/main/java/dev/visudo/core/SeedCracker.java b/src/main/java/dev/visudo/core/SeedCracker.java
+index 26460537fd482db25695ac048ffdbebfb97fe927..fee378d704dadc835d12c63872ce7d5228df4ec8 100644
+--- a/src/main/java/dev/visudo/core/SeedCracker.java
++++ b/src/main/java/dev/visudo/core/SeedCracker.java
+@@ -28,6 +28,8 @@ public final class SeedCracker {
+         RUINED_PORTAL("Vayrona portal", 40, 15, 34222645),
+         NETHER_PORTAL("Netherdagi vayrona portal", 40, 15, 34222645),
+         FORTRESS("Nether qal'asi", 27, 4, 30084232),
++        TRIAL_CHAMBERS("Sinov xonalari", 34, 12, 94251327),
++        TRAIL_RUINS("Yo'l xarobalari", 34, 8, 83469867),
+         MINESHAFT("Tashlandiq shaxta", 1, 0, 0);
+ 
+         public final String title;
+@@ -203,7 +205,12 @@ public final class SeedCracker {
+ 
+     /** Ma'lumot yetarli va hisob ham ko'tarilarli darajada tez. */
+     public static boolean ready(Collection<Clue> clues) {
+-        return bits(clues) >= ENOUGH && work(clues) <= LIMIT;
++        return ready(clues, ENOUGH);
++    }
++
++    /** {@code bits} - shuncha ma'lumot yetadi (nomzodlarni boshqa yo'l bilan ham tekshirish mumkin bo'lsa, kamrog'i). */
++    public static boolean ready(Collection<Clue> clues, double bits) {
++        return bits(clues) >= bits && work(clues) <= LIMIT;
+     }
+ 
+     private static long step(Clue base, int low) {
+diff --git a/src/main/java/dev/visudo/core/Shelf.java b/src/main/java/dev/visudo/core/Shelf.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee598c0dc8d18d593f071c09383ebdae4248cf58
+--- /dev/null
++++ b/src/main/java/dev/visudo/core/Shelf.java
+@@ -0,0 +1,70 @@
++package dev.visudo.core;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Ekran chetidagi kartalarni joylaydi: yuqori va pastki burchakdagilar bir ustunda uchrashib qolsa yoki ustun to'lsa, keyingisi yonidagi yangi
++ * ustunga o'tadi. O'rtaga (nishon va hotbar ustiga) chiqib ketadigani ko'rsatilmaydi.
++ */
++public final class Shelf {
++    /** {@code corner} - {@link Corners#index} tartibida; {@code id} - chaqiruvchining belgisi. */
++    private record Item(int id, int corner, int w, int h) {
++    }
++
++    private final int sw, sh, margin, middle;
++    private final int[] start = new int[4], startWidth = new int[4];
++    private final List<Item> items = new ArrayList<>();
++
++    /** {@code middle} - ekran o'rtasidan har tomonga shuncha piksel bo'sh qoladi. */
++    public Shelf(int sw, int sh, int margin, int middle) {
++        this.sw = sw;
++        this.sh = sh;
++        this.margin = margin;
++        this.middle = middle;
++    }
++
++    /** Burchakda allaqachon narsa bor: birinchi ustunning shuncha joyi band. */
++    public void reserve(int corner, int w, int h) {
++        start[corner] = Math.max(start[corner], h);
++        startWidth[corner] = Math.max(startWidth[corner], w);
++    }
++
++    public void add(int id, String corner, int w, int h) {
++        items.add(new Item(id, Corners.index(corner), w, h));
++    }
++
++    /** Har bir karta uchun {id, x, y}; sig'magani ro'yxatda yo'q. */
++    public List<int[]> place() {
++        List<int[]> out = new ArrayList<>();
++        for (int side = 0; side < 2; side++) {
++            List<int[]> cols = new ArrayList<>(); // {tepadan band, pastdan band, eni}
++            List<Object[]> put = new ArrayList<>();
++            for (Item it : items) {
++                if ((it.corner & 1) != side) continue;
++                boolean bottom = it.corner >= 2;
++                for (int k = 0; ; k++) {
++                    if (k == cols.size()) cols.add(k == 0 ? new int[] {start[side], start[side + 2], Math.max(startWidth[side], startWidth[side + 2])} : new int[] {0, 0, 0});
++                    int[] c = cols.get(k);
++                    boolean empty = c[0] + c[1] == 0;
++                    if (c[0] + c[1] + it.h + 2 * margin > sh && !empty) {
++                        if (k > 3) break;
++                        continue;
++                    }
++                    put.add(new Object[] {it, k, bottom ? sh - margin - c[1] - it.h : margin + c[0]});
++                    c[bottom ? 1 : 0] += it.h + margin;
++                    c[2] = Math.max(c[2], it.w);
++                    break;
++                }
++            }
++            for (Object[] p : put) {
++                Item it = (Item) p[0];
++                int off = margin;
++                for (int k = 0; k < (int) p[1]; k++) off += cols.get(k)[2] + margin;
++                if ((int) p[1] > 0 && off + it.w > sw / 2 - middle) continue;
++                out.add(new int[] {it.id, Math.max(0, side == 0 ? off : sw - off - it.w), Math.max(0, (int) p[2])});
++            }
++        }
++        return out;
++    }
++}
