@@ -1,0 +1,400 @@
+[16:24:56] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@744da5c6
+[16:24:56] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[16:24:56] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@744da5c6
+[16:24:56] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@744da5c6
+[16:24:56] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-TEXT font loaded
+[16:24:57] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: null
+[16:24:57] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 16 reached during a single frame. New capacity will be 32.
+[16:24:59] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 32 reached during a single frame. New capacity will be 64.
+[16:25:04] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 64 reached during a single frame. New capacity will be 128.
+[16:25:05] [Server thread/INFO] (Minecraft) Set the time to 2000
+[16:25:05] [Server thread/INFO] (Minecraft) Gamerule advance_time is now set to: false
+[16:25:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Set the time to 2000]
+[16:25:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Gamerule advance_time is now set to: false]
+[16:25:15] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 128 reached during a single frame. New capacity will be 256.
+[16:25:15] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[16:25:33] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 26677ms or 533 ticks behind
+[16:25:46] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN frame frames=224 compose=5.03 ms present=3.10 ms picture=1268x706
+[16:25:46] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN pages=ok
+[16:25:52] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN hud=ok
+[16:25:52] [Server thread/INFO] (Minecraft) Teleported Player0 to 648.500000, 150.000000, 216.500000
+[16:25:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 648.500000, 150.000000, 216.500000]
+[16:25:58] [Render thread/INFO] (Minecraft) Loaded 12 advancements
+[16:26:04] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 16587ms or 331 ticks behind
+[16:26:05] [Server thread/INFO] (Minecraft) Teleported Player0 to 664.000000, 72.000000, 216.000000
+[16:26:06] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 664.000000, 72.000000, 216.000000]
+[16:26:13] [Server thread/INFO] (Minecraft) Teleported Player0 to 652.500000, 68.000000, 223.800000
+[16:26:13] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 652.500000, 68.000000, 223.800000]
+[16:26:21] [Server thread/INFO] (Minecraft) Teleported Player0 to 640.000000, 72.000000, 229.900000
+[16:26:21] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 640.000000, 72.000000, 229.900000]
+[16:26:27] [Server thread/INFO] (Minecraft) Teleported Player0 to 639.000000, 68.000000, 216.000000
+[16:26:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 639.000000, 68.000000, 216.000000]
+[16:26:34] [Server thread/INFO] (Minecraft) Teleported Player0 to 640.000000, 72.000000, 202.100000
+[16:26:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 640.000000, 72.000000, 202.100000]
+[16:26:40] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 20978ms or 419 ticks behind
+[16:26:42] [Server thread/INFO] (Minecraft) Teleported Player0 to 652.500000, 68.000000, 208.200000
+[16:26:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 652.500000, 68.000000, 208.200000]
+[16:26:49] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN atlas 648 216 "1 inshoot, 27%" 27% relics [{"t":"Cho'kkan kema","x":648,"z":216,"n":false,"by":"Player0"}]
+[16:26:49] [Server thread/INFO] (Minecraft) Teleported Player0 to -535.500000, 150.000000, 232.500000
+[16:26:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -535.500000, 150.000000, 232.500000]
+[16:27:00] [Server thread/INFO] (Minecraft) Teleported Player0 to -520.000000, 72.000000, 232.000000
+[16:27:00] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -520.000000, 72.000000, 232.000000]
+[16:27:06] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 10741ms or 214 ticks behind
+[16:27:07] [Server thread/INFO] (Minecraft) Teleported Player0 to -531.500000, 68.000000, 239.800000
+[16:27:07] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -531.500000, 68.000000, 239.800000]
+[16:27:14] [Server thread/INFO] (Minecraft) Teleported Player0 to -544.000000, 72.000000, 245.900000
+[16:27:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -544.000000, 72.000000, 245.900000]
+[16:27:22] [Server thread/INFO] (Minecraft) Teleported Player0 to -545.000000, 68.000000, 232.000000
+[16:27:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -545.000000, 68.000000, 232.000000]
+[16:27:28] [Server thread/INFO] (Minecraft) Teleported Player0 to -544.000000, 72.000000, 218.100000
+[16:27:28] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -544.000000, 72.000000, 218.100000]
+[16:27:35] [Server thread/INFO] (Minecraft) Teleported Player0 to -531.500000, 68.000000, 224.200000
+[16:27:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -531.500000, 68.000000, 224.200000]
+[16:27:40] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 19256ms or 385 ticks behind
+[16:27:41] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN atlas -536 232 "2 inshoot, 54%" 54% relics [{"t":"Cho'kkan kema","x":648,"z":216,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-536,"z":232,"n":false,"by":"Player0"}]
+[16:27:42] [Render thread/INFO] (Minecraft) Resizing Chunk Sections UBO, capacity limit of 256 reached during a single frame. New capacity will be 512.
+[16:27:42] [Server thread/INFO] (Minecraft) Teleported Player0 to -679.500000, 150.000000, -247.500000
+[16:27:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -679.500000, 150.000000, -247.500000]
+[16:27:51] [Server thread/INFO] (Minecraft) Teleported Player0 to -664.000000, 72.000000, -248.000000
+[16:27:51] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -664.000000, 72.000000, -248.000000]
+[16:27:57] [Server thread/INFO] (Minecraft) Teleported Player0 to -675.500000, 68.000000, -240.200000
+[16:27:57] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -675.500000, 68.000000, -240.200000]
+[16:28:03] [Server thread/INFO] (Minecraft) Teleported Player0 to -688.000000, 72.000000, -234.100000
+[16:28:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -688.000000, 72.000000, -234.100000]
+[16:28:07] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 11931ms or 238 ticks behind
+[16:28:10] [Server thread/INFO] (Minecraft) Teleported Player0 to -689.000000, 68.000000, -248.000000
+[16:28:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -689.000000, 68.000000, -248.000000]
+[16:28:16] [Server thread/INFO] (Minecraft) Teleported Player0 to -688.000000, 72.000000, -261.900000
+[16:28:16] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -688.000000, 72.000000, -261.900000]
+[16:28:22] [Server thread/INFO] (Minecraft) Teleported Player0 to -675.500000, 68.000000, -255.800000
+[16:28:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -675.500000, 68.000000, -255.800000]
+[16:28:29] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN atlas -680 -248 "3 inshoot, 79%" 79% relics [{"t":"Cho'kkan kema","x":648,"z":216,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-536,"z":232,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-680,"z":-248,"n":false,"by":"Player0"}]
+[16:28:29] [Server thread/INFO] (Minecraft) Teleported Player0 to -839.500000, 150.000000, -231.500000
+[16:28:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -839.500000, 150.000000, -231.500000]
+[16:28:34] [Server thread/INFO] (Minecraft) Teleported Player0 to -824.000000, 72.000000, -232.000000
+[16:28:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -824.000000, 72.000000, -232.000000]
+[16:28:34] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 12202ms or 244 ticks behind
+[16:28:40] [Server thread/INFO] (Minecraft) Teleported Player0 to -835.500000, 72.000000, -224.200000
+[16:28:40] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -835.500000, 72.000000, -224.200000]
+[16:28:42] [Server thread/INFO] (visudo/atlas) Seed candidates 2 from 4 clues in 4868 ms
+[16:28:47] [Server thread/INFO] (Minecraft) Teleported Player0 to -848.000000, 72.000000, -218.100000
+[16:28:47] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -848.000000, 72.000000, -218.100000]
+[16:28:53] [Server thread/INFO] (Minecraft) Teleported Player0 to -849.000000, 72.000000, -232.000000
+[16:28:53] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -849.000000, 72.000000, -232.000000]
+[16:28:59] [Server thread/INFO] (Minecraft) Teleported Player0 to -848.000000, 84.000000, -245.900000
+[16:28:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -848.000000, 84.000000, -245.900000]
+[16:29:05] [Server thread/INFO] (Minecraft) Teleported Player0 to -835.500000, 68.000000, -239.800000
+[16:29:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -835.500000, 68.000000, -239.800000]
+[16:29:06] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 16399ms or 327 ticks behind
+[16:29:10] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN atlas -840 -232 "4 inshoot, 99%" 99% relics [{"t":"Cho'kkan kema","x":648,"z":216,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-536,"z":232,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-680,"z":-248,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-840,"z":-232,"n":false,"by":"Player0"}]
+[16:29:10] [Server thread/INFO] (Minecraft) Teleported Player0 to 2424.500000, 150.000000, -999.500000
+[16:29:10] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2424.500000, 150.000000, -999.500000]
+[16:29:14] [Server thread/INFO] (visudo/atlas) Seed candidates 1 from 5 clues in 526 ms
+[16:29:14] [Server thread/INFO] (visudo/atlas) Seed low bits 4242 (dropped clue -1)
+[16:29:34] [Server thread/INFO] (Minecraft) Teleported Player0 to 2440.000000, 106.000000, -1000.000000
+[16:29:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2440.000000, 106.000000, -1000.000000]
+[16:29:37] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 16795ms or 335 ticks behind
+[16:29:41] [Server thread/INFO] (Minecraft) Teleported Player0 to 2428.500000, 100.000000, -992.200000
+[16:29:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2428.500000, 100.000000, -992.200000]
+[16:29:46] [Server thread/INFO] (Minecraft) Teleported Player0 to 2416.000000, 104.000000, -986.100000
+[16:29:46] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2416.000000, 104.000000, -986.100000]
+[16:29:52] [Server thread/INFO] (Minecraft) Teleported Player0 to 2415.000000, 99.000000, -1000.000000
+[16:29:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2415.000000, 99.000000, -1000.000000]
+[16:29:56] [Server thread/INFO] (Minecraft) Teleported Player0 to 2416.000000, 102.000000, -1013.900000
+[16:29:56] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2416.000000, 102.000000, -1013.900000]
+[16:30:03] [Server thread/INFO] (Minecraft) Teleported Player0 to 2428.500000, 106.000000, -1007.800000
+[16:30:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 2428.500000, 106.000000, -1007.800000]
+[16:30:05] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 12942ms or 258 ticks behind
+[16:30:08] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN atlas 2424 -1000 "Sidning 48 biti topildi, biomlar yig'ilmoqda (5/16)" 100% relics [{"t":"Cho'kkan kema","x":648,"z":216,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-536,"z":232,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-680,"z":-248,"n":false,"by":"Player0"},{"t":"Cho'kkan kema","x":-840,"z":-232,"n":false,"by":"Player0"},{"t":"O'rmon ibodatxonasi","x":2424,"z":-1000,"n":false,"by":"Player0"}]
+[16:30:08] [Server thread/INFO] (Minecraft) Teleported Player0 to -999.500000, 160.000000, 1200.500000
+[16:30:08] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -999.500000, 160.000000, 1200.500000]
+[16:30:18] [Server thread/INFO] (Minecraft) Teleported Player0 to -979.500000, 160.000000, 1200.500000
+[16:30:18] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -979.500000, 160.000000, 1200.500000]
+[16:30:19] [Server thread/INFO] (Minecraft) Teleported Player0 to -959.500000, 160.000000, 1200.500000
+[16:30:19] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -959.500000, 160.000000, 1200.500000]
+[16:30:20] [Server thread/INFO] (Minecraft) Teleported Player0 to -939.500000, 160.000000, 1200.500000
+[16:30:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -939.500000, 160.000000, 1200.500000]
+[16:30:20] [Server thread/INFO] (Minecraft) Teleported Player0 to -499.500000, 160.000000, 1200.500000
+[16:30:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -499.500000, 160.000000, 1200.500000]
+[16:30:27] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 6631ms or 132 ticks behind
+[16:30:29] [Server thread/INFO] (Minecraft) Teleported Player0 to -479.500000, 160.000000, 1200.500000
+[16:30:29] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -479.500000, 160.000000, 1200.500000]
+[16:30:30] [Server thread/INFO] (Minecraft) Teleported Player0 to -459.500000, 160.000000, 1200.500000
+[16:30:30] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -459.500000, 160.000000, 1200.500000]
+[16:30:31] [Server thread/INFO] (Minecraft) Teleported Player0 to -439.500000, 160.000000, 1200.500000
+[16:30:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -439.500000, 160.000000, 1200.500000]
+[16:30:31] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, 160.000000, 1200.500000
+[16:30:31] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 0.500000, 160.000000, 1200.500000]
+[16:30:41] [Server thread/INFO] (Minecraft) Teleported Player0 to 20.500000, 160.000000, 1200.500000
+[16:30:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 20.500000, 160.000000, 1200.500000]
+[16:30:41] [Server thread/INFO] (Minecraft) Teleported Player0 to 40.500000, 160.000000, 1200.500000
+[16:30:41] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 40.500000, 160.000000, 1200.500000]
+[16:30:42] [Server thread/INFO] (Minecraft) Teleported Player0 to 60.500000, 160.000000, 1200.500000
+[16:30:42] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 60.500000, 160.000000, 1200.500000]
+[16:30:43] [Server thread/INFO] (Minecraft) Teleported Player0 to 500.500000, 160.000000, 1200.500000
+[16:30:43] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 500.500000, 160.000000, 1200.500000]
+[16:30:47] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 4689ms or 93 ticks behind
+[16:30:52] [Server thread/INFO] (Minecraft) Teleported Player0 to 520.500000, 160.000000, 1200.500000
+[16:30:52] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 520.500000, 160.000000, 1200.500000]
+[16:30:53] [Server thread/INFO] (Minecraft) Teleported Player0 to 540.500000, 160.000000, 1200.500000
+[16:30:53] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 540.500000, 160.000000, 1200.500000]
+[16:30:54] [Server thread/INFO] (Minecraft) Teleported Player0 to 560.500000, 160.000000, 1200.500000
+[16:30:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 560.500000, 160.000000, 1200.500000]
+[16:30:54] [Server thread/INFO] (Minecraft) Teleported Player0 to 1000.500000, 160.000000, 1200.500000
+[16:30:54] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 1000.500000, 160.000000, 1200.500000]
+[16:31:03] [Server thread/INFO] (Minecraft) Teleported Player0 to 1020.500000, 160.000000, 1200.500000
+[16:31:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1020.500000, 160.000000, 1200.500000]
+[16:31:03] [Server thread/INFO] (Minecraft) Teleported Player0 to 1040.500000, 160.000000, 1200.500000
+[16:31:03] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1040.500000, 160.000000, 1200.500000]
+[16:31:04] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2402ms or 48 ticks behind
+[16:31:04] [Server thread/INFO] (Minecraft) Teleported Player0 to 1060.500000, 160.000000, 1200.500000
+[16:31:04] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1060.500000, 160.000000, 1200.500000]
+[16:31:05] [Server thread/INFO] (Minecraft) Teleported Player0 to 1500.500000, 160.000000, 1200.500000
+[16:31:05] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 1500.500000, 160.000000, 1200.500000]
+[16:31:22] [Server thread/INFO] (Minecraft) Teleported Player0 to 1520.500000, 160.000000, 1200.500000
+[16:31:22] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1520.500000, 160.000000, 1200.500000]
+[16:31:24] [Server thread/INFO] (Minecraft) Teleported Player0 to 1540.500000, 160.000000, 1200.500000
+[16:31:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1540.500000, 160.000000, 1200.500000]
+[16:31:25] [Server thread/INFO] (Minecraft) Teleported Player0 to 1560.500000, 160.000000, 1200.500000
+[16:31:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1560.500000, 160.000000, 1200.500000]
+[16:31:27] [Server thread/INFO] (Minecraft) Teleported Player0 to -999.500000, 160.000000, 1800.500000
+[16:31:27] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -999.500000, 160.000000, 1800.500000]
+[16:31:31] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 12263ms or 245 ticks behind
+[16:31:36] [Server thread/INFO] (Minecraft) Teleported Player0 to -979.500000, 160.000000, 1800.500000
+[16:31:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -979.500000, 160.000000, 1800.500000]
+[16:31:37] [Server thread/INFO] (Minecraft) Teleported Player0 to -959.500000, 160.000000, 1800.500000
+[16:31:37] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -959.500000, 160.000000, 1800.500000]
+[16:31:37] [Server thread/INFO] (Minecraft) Teleported Player0 to -939.500000, 160.000000, 1800.500000
+[16:31:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -939.500000, 160.000000, 1800.500000]
+[16:31:38] [Server thread/INFO] (Minecraft) Teleported Player0 to -499.500000, 160.000000, 1800.500000
+[16:31:38] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -499.500000, 160.000000, 1800.500000]
+[16:31:48] [Server thread/INFO] (Minecraft) Teleported Player0 to -479.500000, 160.000000, 1800.500000
+[16:31:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -479.500000, 160.000000, 1800.500000]
+[16:31:48] [Server thread/INFO] (Minecraft) Teleported Player0 to -459.500000, 160.000000, 1800.500000
+[16:31:48] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -459.500000, 160.000000, 1800.500000]
+[16:31:48] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2296ms or 45 ticks behind
+[16:31:49] [Server thread/INFO] (Minecraft) Teleported Player0 to -439.500000, 160.000000, 1800.500000
+[16:31:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -439.500000, 160.000000, 1800.500000]
+[16:31:49] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, 160.000000, 1800.500000
+[16:31:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 0.500000, 160.000000, 1800.500000]
+[16:31:59] [Server thread/INFO] (Minecraft) Teleported Player0 to 20.500000, 160.000000, 1800.500000
+[16:31:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 20.500000, 160.000000, 1800.500000]
+[16:31:59] [Server thread/INFO] (Minecraft) Teleported Player0 to 40.500000, 160.000000, 1800.500000
+[16:31:59] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 40.500000, 160.000000, 1800.500000]
+[16:32:00] [Server thread/INFO] (Minecraft) Teleported Player0 to 60.500000, 160.000000, 1800.500000
+[16:32:00] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 60.500000, 160.000000, 1800.500000]
+[16:32:00] [Server thread/INFO] (Minecraft) Teleported Player0 to 500.500000, 160.000000, 1800.500000
+[16:32:00] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 500.500000, 160.000000, 1800.500000]
+[16:32:07] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 3215ms or 64 ticks behind
+[16:32:13] [Server thread/INFO] (Minecraft) Teleported Player0 to 520.500000, 160.000000, 1800.500000
+[16:32:13] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 520.500000, 160.000000, 1800.500000]
+[16:32:13] [Server thread/INFO] (Minecraft) Teleported Player0 to 540.500000, 160.000000, 1800.500000
+[16:32:13] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 540.500000, 160.000000, 1800.500000]
+[16:32:14] [Server thread/INFO] (Minecraft) Teleported Player0 to 560.500000, 160.000000, 1800.500000
+[16:32:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 560.500000, 160.000000, 1800.500000]
+[16:32:14] [Server thread/INFO] (Minecraft) Teleported Player0 to 1000.500000, 160.000000, 1800.500000
+[16:32:14] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 1000.500000, 160.000000, 1800.500000]
+[16:32:23] [Server thread/INFO] (Minecraft) Teleported Player0 to 1020.500000, 160.000000, 1800.500000
+[16:32:23] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1020.500000, 160.000000, 1800.500000]
+[16:32:24] [Server thread/INFO] (Minecraft) Teleported Player0 to 1040.500000, 160.000000, 1800.500000
+[16:32:24] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1040.500000, 160.000000, 1800.500000]
+[16:32:25] [Server thread/INFO] (Minecraft) Teleported Player0 to 1060.500000, 160.000000, 1800.500000
+[16:32:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1060.500000, 160.000000, 1800.500000]
+[16:32:25] [Server thread/INFO] (Minecraft) Teleported Player0 to 1500.500000, 160.000000, 1800.500000
+[16:32:25] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to 1500.500000, 160.000000, 1800.500000]
+[16:32:26] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2503ms or 50 ticks behind
+[16:32:34] [Server thread/INFO] (Minecraft) Teleported Player0 to 1520.500000, 160.000000, 1800.500000
+[16:32:34] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1520.500000, 160.000000, 1800.500000]
+[16:32:35] [Server thread/INFO] (Minecraft) Teleported Player0 to 1540.500000, 160.000000, 1800.500000
+[16:32:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1540.500000, 160.000000, 1800.500000]
+[16:32:35] [Server thread/INFO] (Minecraft) Teleported Player0 to 1560.500000, 160.000000, 1800.500000
+[16:32:35] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to 1560.500000, 160.000000, 1800.500000]
+[16:32:36] [Server thread/INFO] (Minecraft) Teleported Player0 to -999.500000, 160.000000, 2400.500000
+[16:32:36] [Render thread/INFO] (Minecraft) [System] [CHAT] [Server: Teleported Player0 to -999.500000, 160.000000, 2400.500000]
+[16:32:43] [Server thread/INFO] (visudo/atlas) Seed 4242
+[16:32:46] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 4687ms or 93 ticks behind
+[16:32:49] [Server thread/INFO] (Minecraft) Teleported Player0 to -979.500000, 160.000000, 2400.500000
+[16:32:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -979.500000, 160.000000, 2400.500000]
+[16:32:49] [Server thread/INFO] (Minecraft) Teleported Player0 to -959.500000, 160.000000, 2400.500000
+[16:32:49] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -959.500000, 160.000000, 2400.500000]
+[16:32:50] [Server thread/INFO] (Minecraft) Teleported Player0 to -939.500000, 160.000000, 2400.500000
+[16:32:50] [Render thread/INFO] (Minecraft) [System] [CHAT] [Player0: Teleported Player0 to -939.500000, 160.000000, 2400.500000]
+[16:32:51] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN seed 4242 after 1800 ticks
+[16:32:54] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN marked Point[name=stronghold, x=-1536, y=70, z=560, dim=overworld] []
+[16:32:54] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN seed=ok
+[16:32:55] [Server thread/INFO] (Minecraft) Player0 lost connection: Disconnected
+[16:32:55] [Server thread/INFO] (Minecraft) Player0 left the game
+[16:32:55] [Server thread/INFO] (Minecraft) Stopping singleplayer server as player logged out
+[16:32:55] [Server thread/INFO] (Minecraft) Stopping server
+[16:32:55] [Server thread/INFO] (Minecraft) Saving players
+[16:32:55] [Server thread/INFO] (Minecraft) Saving worlds
+[16:32:55] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[16:32:56] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[16:32:56] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[16:32:56] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (New World): All chunks are saved
+[16:32:56] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[16:32:56] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[16:32:56] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[16:32:57] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-DESIGN SUMMARY pages=ok | hud=ok | seed=ok
+[16:32:58] [Render thread/INFO] (Minecraft) Loaded 1470 recipes
+[16:32:58] [Render thread/INFO] (Minecraft) Loaded 1584 advancements
+[16:32:58] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.GenericMessageScreen@250bf43d
+[16:32:58] [Render thread/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 65 new biomes in 374.1 μs
+[16:32:58] [Server thread/INFO] (Minecraft) Starting integrated minecraft server version 1.21.11
+[16:32:58] [Server thread/INFO] (Minecraft) Generating keypair
+[16:32:58] [Server thread/INFO] (Minecraft) Selecting global world spawn...
+[16:32:58] [Server thread/INFO] (Minecraft) Loading 0 persistent chunks...
+[16:32:58] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[16:32:58] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:58] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:58] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Server thread/INFO] (Minecraft) Loading 47 chunks for player spawn...
+[16:32:59] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:32:59] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[16:32:59] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Server thread/INFO] (Minecraft) Time elapsed: 1685 ms
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Server thread/INFO] (Minecraft) Player0[local:E:d9135665] logged in with entity id 4513 at (-7.5, -60.0, 10.5)
+[16:33:00] [Server thread/INFO] (Minecraft) Player0 joined the game
+[16:33:00] [Server thread/INFO] (Minecraft) Changing view distance to 5, from 10
+[16:33:00] [Server thread/INFO] (Minecraft) Changing simulation distance to 12, from 0
+[16:33:00] [Render thread/INFO] (Minecraft) Loaded 2 advancements
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@168c8578
+[16:33:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: null
+[16:33:03] [Server thread/INFO] (Minecraft) The difficulty has been set to Peaceful
+[16:33:03] [Server thread/INFO] (Minecraft) Marked 25 chunks in minecraft:overworld from [-2, -2] to [2, 2] to be force loaded
+[16:33:03] [Server thread/INFO] (Minecraft) Successfully filled 5041 block(s)
+[16:33:03] [Server thread/INFO] (Minecraft) Teleported Player0 to 0.500000, 101.000000, -8.500000
+[16:33:06] [Server thread/INFO] (Minecraft) UFQ_Worker_1[local] logged in with entity id 4515 at (0.0, 0.0, 0.0)
+[16:33:06] [Server thread/INFO] (Minecraft) UFQ_Worker_1 joined the game
+[16:33:06] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_1 pos=0.0,0.0,0.0 items=0 file=no
+[16:33:06] [Server thread/INFO] (Minecraft) UFQ_Worker_2[local] logged in with entity id 4516 at (0.0, 0.0, 0.0)
+[16:33:06] [Server thread/INFO] (Minecraft) UFQ_Worker_2 joined the game
+[16:33:06] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-JOIN UFQ_Worker_2 pos=0.0,0.0,0.0 items=0 file=no
+[16:33:06] [Server thread/INFO] (Minecraft) UFQ_Worker_1 has made the advancement [Isn't It Iron Pick]
+[16:33:06] [Server thread/INFO] (Minecraft) UFQ_Worker_2 has made the advancement [Isn't It Iron Pick]
+[16:33:06] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2204ms or 44 ticks behind
+[16:33:09] [Server thread/INFO] (Minecraft) No items were found on player Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 49 [Stone] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Player0 has made the advancement [Stone Age]
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 164 [Cobblestone] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 51 [Oak Slab] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 25 [Oak Planks] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 1 [Oak Door] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 1 [Torch] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 1 [Chest] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 1 [Red Bed] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 1 [Sand] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Gave 1 [Oak Stairs] to Player0
+[16:33:09] [Server thread/INFO] (Minecraft) Successfully filled 8 block(s)
+[16:33:09] [Render thread/INFO] (Minecraft) [System] [CHAT] Player0 has made the advancement [Stone Age]
+[16:33:09] [Render thread/INFO] (Minecraft) Loaded 66 advancements
+[16:33:11] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=0 [1,worker,0.5,101.0,-4.5,idle,true,Kutmoqda,-,UFQ_Worker_1, 2,worker,2.1,101.0,-4.5,idle,true,Kutmoqda,-,UFQ_Worker_2]
+[16:33:11] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [0, 0, 0 minecraft:stone -> Block{minecraft:air}, 0, 1, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 2, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 3, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 4, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 5, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 6, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 7, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 8, 0 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 0, 1 minecraft:stone -> Block{minecraft:air}, 0, 1, 1 minecraft:cobblestone -> Block{minecraft:air}, 0, 2, 1 minecraft:cobblestone -> Block{minecraft:air}]
+[16:33:23] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2004ms or 40 ticks behind
+[16:33:32] [Server thread/INFO] (Minecraft) Gave 2 [Glass] to Player0
+[16:33:32] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=0 [1,worker,7.5,101.0,4.5,idle,true,Kutmoqda,-,UFQ_Worker_1, 2,worker,0.9,101.0,7.6,build,true,Material kutmoqda,build:0/69 done=68 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=1 later=0 pass=0 warps=0 temp=0 h=0/0 going=- y=-,UFQ_Worker_2]
+[16:33:32] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [0, 4, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 5, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 6, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 7, 0 minecraft:cobblestone -> Block{minecraft:air}, 0, 8, 0 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 4, 1 minecraft:cobblestone -> Block{minecraft:air}, 0, 5, 1 minecraft:cobblestone -> Block{minecraft:air}, 0, 6, 1 minecraft:cobblestone -> Block{minecraft:air}, 0, 7, 1 minecraft:cobblestone -> Block{minecraft:air}, 0, 8, 1 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 4, 2 minecraft:cobblestone -> Block{minecraft:air}, 0, 5, 2 minecraft:cobblestone -> Block{minecraft:air}]
+[16:33:32] [Render thread/INFO] (Minecraft) Loaded 84 advancements
+[16:33:48] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2010ms or 40 ticks behind
+[16:34:08] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2005ms or 40 ticks behind
+[16:34:28] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2002ms or 40 ticks behind
+[16:34:28] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=1000 [1,worker,7.5,101.0,4.6,idle,true,Kutmoqda,-,UFQ_Worker_1, 2,worker,5.5,101.1,-0.5,build,true,Qurishga bormoqda,build:0/68 done=63 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=5 later=0 pass=0 warps=0 temp=10 h=2/104 going=5  104  -1 y=108,UFQ_Worker_2]
+[16:34:28] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [0, 8, 0 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 8, 1 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 8, 2 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 8, 3 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 8, 4 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 8, 5 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 0, 7, 6 minecraft:cobblestone -> Block{minecraft:air}, 0, 8, 6 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 1, 8, 0 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 1, 8, 1 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 1, 8, 2 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 1, 8, 3 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}]
+[16:34:55] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 12619ms or 252 ticks behind
+[16:35:25] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15049ms or 300 ticks behind
+[16:35:55] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15077ms or 301 ticks behind
+[16:36:06] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=2000 [1,worker,7.5,102.3,4.7,build,true,Balandga chiqmoqda,build:0/21 done=17 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=4 later=0 pass=0 warps=0 temp=1 h=1/107 going=- y=109,UFQ_Worker_1, 2,worker,-0.5,101.5,3.4,build,true,Qurishga bormoqda,build:0/28 done=19 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=9 later=0 pass=0 warps=0 temp=0 h=0/106 going=-1  101  2 y=109,UFQ_Worker_2]
+[16:36:06] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [2, 8, 0 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 2, 8, 6 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 1, 0 minecraft:oak_door[facing=south,half=lower,hinge=left,open=false,powered=false] -> Block{minecraft:oak_door}[facing=south,half=lower,hinge=left,open=true,powered=false], 3, 2, 0 minecraft:oak_door[facing=south,half=upper,hinge=left,open=false,powered=false] -> Block{minecraft:oak_door}[facing=south,half=upper,hinge=left,open=true,powered=false], 3, 8, 0 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 8, 1 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 8, 2 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 8, 3 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 8, 4 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 8, 5 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 3, 8, 6 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}, 4, 8, 5 minecraft:oak_slab[type=bottom,waterlogged=false] -> Block{minecraft:air}]
+[16:36:25] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15056ms or 301 ticks behind
+[16:36:55] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15034ms or 300 ticks behind
+[16:37:16] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN house ticks=2700 cells=298 0 wrong: []
+[16:37:16] [Server thread/INFO] (Minecraft) Removed 8 item(s) from player Player0
+[16:37:16] [Server thread/INFO] (Minecraft) Gave 217 [Bricks] to Player0
+[16:37:16] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=0 [1,worker,7.5,101.0,4.5,idle,true,Kutmoqda,-,UFQ_Worker_1, 2,worker,1.5,101.0,8.5,idle,true,Kutmoqda,-,UFQ_Worker_2]
+[16:37:16] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [0, 0, 0 minecraft:bricks -> Block{minecraft:air}, 0, 0, 1 minecraft:bricks -> Block{minecraft:air}, 0, 0, 2 minecraft:bricks -> Block{minecraft:air}, 0, 0, 3 minecraft:bricks -> Block{minecraft:air}, 0, 0, 4 minecraft:bricks -> Block{minecraft:air}, 1, 0, 0 minecraft:bricks -> Block{minecraft:air}, 1, 0, 4 minecraft:bricks -> Block{minecraft:air}, 2, 0, 0 minecraft:bricks -> Block{minecraft:air}, 2, 0, 4 minecraft:bricks -> Block{minecraft:air}, 3, 0, 0 minecraft:bricks -> Block{minecraft:air}, 3, 0, 4 minecraft:bricks -> Block{minecraft:air}, 4, 0, 0 minecraft:bricks -> Block{minecraft:air}]
+[16:37:16] [Render thread/INFO] (Minecraft) Loaded 91 advancements
+[16:37:25] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15149ms or 302 ticks behind
+[16:37:54] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=0 [1,worker,15.5,103.0,2.4,build,true,Qurmoqda,build:0/36 done=26 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=10 later=0 pass=0 warps=0 temp=2 h=2/103 going=- y=108,UFQ_Worker_1, 2,worker,21.5,105.0,1.5,build,true,Qurmoqda,build:0/28 done=23 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=5 later=0 pass=0 warps=0 temp=4 h=4/105 going=- y=107,UFQ_Worker_2]
+[16:37:54] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [2, 6, 0 minecraft:bricks -> Block{minecraft:air}, 2, 6, 4 minecraft:bricks -> Block{minecraft:air}, 4, 6, 4 minecraft:bricks -> Block{minecraft:air}, 0, 7, 0 minecraft:bricks -> Block{minecraft:air}, 0, 7, 2 minecraft:bricks -> Block{minecraft:air}, 0, 7, 3 minecraft:bricks -> Block{minecraft:air}, 0, 7, 4 minecraft:bricks -> Block{minecraft:air}, 1, 7, 0 minecraft:bricks -> Block{minecraft:air}, 1, 7, 4 minecraft:bricks -> Block{minecraft:air}, 2, 7, 0 minecraft:bricks -> Block{minecraft:air}, 2, 7, 4 minecraft:bricks -> Block{minecraft:air}, 3, 7, 0 minecraft:bricks -> Block{minecraft:air}]
+[16:37:56] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15080ms or 301 ticks behind
+[16:37:56] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=0 [1,worker,15.5,101.0,2.4,idle,true,Kutmoqda,-,UFQ_Worker_1, 2,worker,21.6,101.8,1.2,idle,true,Kutmoqda,-,UFQ_Worker_2]
+[16:37:56] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now [2, 6, 0 minecraft:bricks -> Block{minecraft:air}, 2, 6, 4 minecraft:bricks -> Block{minecraft:air}, 4, 6, 4 minecraft:bricks -> Block{minecraft:air}, 0, 7, 0 minecraft:bricks -> Block{minecraft:air}, 0, 7, 2 minecraft:bricks -> Block{minecraft:air}, 0, 7, 3 minecraft:bricks -> Block{minecraft:air}, 0, 7, 4 minecraft:bricks -> Block{minecraft:air}, 1, 7, 0 minecraft:bricks -> Block{minecraft:air}, 1, 7, 4 minecraft:bricks -> Block{minecraft:air}, 2, 7, 0 minecraft:bricks -> Block{minecraft:air}, 2, 7, 4 minecraft:bricks -> Block{minecraft:air}, 3, 7, 0 minecraft:bricks -> Block{minecraft:air}]
+[16:38:26] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15059ms or 301 ticks behind
+[16:38:46] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN tower ticks=500 cells=217 0 wrong: []
+[16:38:46] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN t=0 [1,worker,15.5,111.0,2.5,build,true,Qurmoqda,build:0/15 done=15 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=0 later=0 pass=0 warps=0 temp=10 h=10/111 going=- y=-,UFQ_Worker_1, 2,worker,21.5,107.8,1.6,build,true,Qurmoqda,build:0/10 done=10 skipped=0 approach=0 blocked=0 progress=0 stand=- todo=0 later=0 pass=0 warps=0 temp=6 h=6/111 going=- y=-,UFQ_Worker_2]
+[16:38:46] [Render thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN wrong now []
+[16:38:52] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN tower was 104 short when cancelled, items left 0
+[16:38:52] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_1 items=3 file=yes:957
+[16:38:52] [Server thread/INFO] (Minecraft) [STDOUT]: VISUDO-LEAVE UFQ_Worker_2 items=3 file=yes:952
+[16:38:56] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 15125ms or 302 ticks behind
+[16:38:58] [Server thread/INFO] (Minecraft) Player0 lost connection: Disconnected
+[16:38:58] [Server thread/INFO] (Minecraft) Player0 left the game
+[16:38:58] [Server thread/INFO] (Minecraft) Stopping singleplayer server as player logged out
+[16:38:58] [Server thread/INFO] (Minecraft) Stopping server
+[16:38:58] [Server thread/INFO] (Minecraft) Saving players
+[16:38:58] [Server thread/INFO] (Minecraft) Saving worlds
+[16:38:58] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[16:38:59] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[16:38:59] [Server thread/INFO] (Minecraft) Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[16:38:59] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (New World (1)): All chunks are saved
+[16:38:59] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[16:38:59] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[16:38:59] [Server thread/INFO] (Minecraft) ThreadedAnvilChunkStorage: All dimensions are saved
+[16:38:59] [Test thread/INFO] (Minecraft) [STDOUT]: VISUDO-PLAN SUMMARY house=ok | cancelAndResume=ok | badFiles=ok
+[16:39:00] [Render thread/INFO] (Minecraft) Loaded 1470 recipes
+[16:39:00] [Render thread/INFO] (Minecraft) Loaded 1584 advancements
+[16:39:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.GenericMessageScreen@2d928de7
+[16:39:00] [Render thread/INFO] (BiomeModificationImpl) Applied 0 biome modifications to 0 of 65 new biomes in 325.6 μs
+[16:39:00] [Server thread/INFO] (Minecraft) Starting integrated minecraft server version 1.21.11
+[16:39:00] [Server thread/INFO] (Minecraft) Generating keypair
+[16:39:00] [Server thread/INFO] (Minecraft) Selecting global world spawn...
+[16:39:00] [Server thread/INFO] (Minecraft) Loading 0 persistent chunks...
+[16:39:00] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[16:39:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:00] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:00] [Server thread/INFO] (Minecraft) Loading 48 chunks for player spawn...
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Server thread/INFO] (Minecraft) Preparing spawn area: 16%
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Server thread/INFO] (Minecraft) Preparing spawn area: 100%
+[16:39:01] [Server thread/INFO] (Minecraft) Time elapsed: 1063 ms
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: null screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Server thread/INFO] (Minecraft) Player0[local:E:7c91803f] logged in with entity id 4553 at (6.5, -60.0, 4.5)
+[16:39:01] [Server thread/INFO] (Minecraft) Player0 joined the game
+[16:39:01] [Server thread/INFO] (Minecraft) Changing view distance to 5, from 10
+[16:39:01] [Server thread/INFO] (Minecraft) Changing simulation distance to 12, from 0
+[16:39:01] [Render thread/INFO] (Minecraft) Loaded 2 advancements
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:01] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: net.minecraft.client.gui.screens.LevelLoadingScreen@5b7694b2
+[16:39:02] [Render thread/INFO] (fabric-client-gametest-api-v1) World loading finished: ClientLevel screen: null
+[16:39:04] [Server thread/WARN] (Minecraft) Can't keep up! Is the server overloaded? Running 2008ms or 40 ticks behind
