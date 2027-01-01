@@ -1,0 +1,1133 @@
+diff --git a/src/client/java/dev/visudo/client/modules/AutopilotModule.java b/src/client/java/dev/visudo/client/modules/AutopilotModule.java
+index 3d65a0a5a6d94188dcb60d7ae14d7758730bacd6..58ce84044b3f517ec1a67c1c10294eb9f63791c2 100644
+--- a/src/client/java/dev/visudo/client/modules/AutopilotModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutopilotModule.java
+@@ -3,6 +3,7 @@ package dev.visudo.client.modules;
+ import dev.visudo.client.Chat;
+ import dev.visudo.client.VisudoClient;
+ import dev.visudo.core.ActionSetting;
++import dev.visudo.core.BlocksSetting;
+ import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
+ import dev.visudo.core.ChoiceSetting;
+@@ -10,80 +11,114 @@ import dev.visudo.core.IntSetting;
+ import dev.visudo.core.ListSetting;
+ import dev.visudo.core.Module;
+ import dev.visudo.core.Modules;
+-import dev.visudo.core.Pathfinder;
+-import dev.visudo.core.Pathfinder.Node;
+ import dev.visudo.core.RoutePlan;
+ import dev.visudo.core.Trips;
+ import dev.visudo.core.Waypoints;
++import dev.visudo.menu.HudCard;
++import dev.visudo.menu.Theme;
+ import java.util.ArrayList;
+-import java.util.HashMap;
+ import java.util.List;
+-import java.util.Map;
+ import net.minecraft.client.KeyMapping;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.multiplayer.ClientLevel;
+ import net.minecraft.client.player.LocalPlayer;
+ import net.minecraft.core.BlockPos;
+-import net.minecraft.core.Direction;
+ import net.minecraft.sounds.SoundEvents;
+ import net.minecraft.tags.BlockTags;
+-import net.minecraft.tags.FluidTags;
+-import net.minecraft.util.Mth;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.level.Level;
+-import net.minecraft.world.level.block.Block;
+-import net.minecraft.world.level.block.Blocks;
+-import net.minecraft.world.level.block.CampfireBlock;
+-import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.phys.shapes.VoxelShape;
++import net.minecraft.world.phys.Vec3;
+ 
+ /**
+- * Walks to a place by itself: plans a route over the blocks (A*), then turns the player and holds the movement keys
+- * the way a person would. It presses keys only, so it needs the same room to move you do: it does not break or place
+- * blocks, open doors, swim or climb ladders. Start it with {@code /visudo goto x y z} (or from a waypoint); stop it
+- * with {@code /visudo stop} or by switching the module off.
++ * O'zi yuradigan rejim: manzil tanlash, sozlamalar va ekrandagi karta. Yurishning o'zi {@link Pilot} da. Safar faqat manzilga
++ * yetganda, modul o'chirilganda yoki {@code /visudo stop} yozilganda tugaydi; chat yoki menyu ochilsa ham davom etadi.
+  */
+-public final class AutopilotModule extends Module {
++public final class AutopilotModule extends Module implements CardModule, BoxModule, RouteModule {
+     public static final int ANY_LEVEL = Integer.MIN_VALUE;
+     private static final Trips TRIPS = new Trips();
+-    private static final long SEARCH_NANOS = 4_000_000L; // search time per tick
+     private static String outcome = "idle", reason = "";
+     private static int lastReplans;
+ 
+-    private final BoolSetting sprint = add(new BoolSetting("sprint", "Yo'lda yugurib boradi.", true));
+-    private final IntSetting turn = add(new IntSetting("turn", "Bir tikda eng ko'pi bilan necha gradus buriladi.", 25, 5, 90));
+-    private final IntSetting search = add(new IntSetting("search", "Yo'l qidirishda ko'rib chiqiladigan eng ko'p katak.", 8000, 1000, 30000));
+-    private final IntSetting timeout = add(new IntSetting("timeout", "Eng ko'pi bilan necha soniya yuradi (0 = cheklovsiz).", 180, 0, 900));
+-    private final IntSetting maxFall = add(new IntSetting("max-fall", "Eng ko'pi bilan necha blok pastga sakraydi.", 3, 1, 3));
+-    private final BoolSetting jump = add(new BoolSetting("jump", "Sakrab chiqishga ruxsat.", true));
+-    private final IntSetting minHealth = add(new IntSetting("min-health", "Jon shuncha qolsa to'xtaydi (0 = o'chiq).", 6, 0, 19));
+-    private final BoolSetting sound = add(new BoolSetting("sound", "Yetib borganda ovoz beradi.", true));
++    final BoolSetting sprint = add(new BoolSetting("sprint", "Yo'lda yugurib boradi.", true));
++    final IntSetting turn = add(new IntSetting("turn", "Bir tikda eng ko'pi bilan necha gradus buriladi.", 25, 5, 90));
++    final IntSetting search = add(new IntSetting("search", "Yo'l qidirishda ko'rib chiqiladigan eng ko'p katak.", 8000, 1000, 30000));
++    final IntSetting maxFall = add(new IntSetting("max-fall", "Eng ko'pi bilan necha blok pastga sakraydi.", 3, 1, 3));
++    final BoolSetting jump = add(new BoolSetting("jump", "Sakrab chiqishga ruxsat.", true));
++    final BoolSetting sound = add(new BoolSetting("sound", "Yetib borganda ovoz beradi.", true));
++    final BoolSetting dig = add(new BoolSetting("kovlash", "Yurib bo'lmasa, tabiiy bloklarni kovlab o'tadi (odam qurgan narsaga tegmaydi).", true));
++    final BoolSetting bridge = add(new BoolSetting("ko'prik", "Jar va bo'shliqda ko'prik yoki ustun quradi; blok yetmasa, yig'ib keladi.", true));
++    final BoolSetting boat = add(new BoolSetting("qayiq", "Uzun suvda qayiqda suzadi. Qayiq bo'lmasa, sumkadagi yog'ochdan yasaydi.", true));
++    final IntSetting boatFrom = add(new IntSetting("qayiq-masofasi", "Suv yo'li shuncha blokdan uzun bo'lsa qayiq oladi.", 20, 8, 200));
++    final BoolSetting fly = add(new BoolSetting("elytra-bilan", "Elytra va raketa bo'lsa, uzoq joyga uchib boradi.", true));
++    final IntSetting flyFrom = add(new IntSetting("uchish-masofasi", "Manzil shuncha blokdan uzoq bo'lsa uchadi.", 200, 80, 5000));
++    final BoolSetting horse = add(new BoolSetting("ot-bilan", "Yonida egarlangan o'rgatilgan ot bo'lsa, uzoq yo'lga minib oladi.", true));
++    final BoolSetting pearls = add(new BoolSetting("ender-marvarid", "Keng jardan va End darvozasidan ender marvaridi bilan o'tadi.", true));
++    final BoolSetting defend = add(new BoolSetting("o'zini-himoya", "16 blok ichidagi yovuz moblarga qarab urishadi yoki qochadi.", true));
++    final IntSetting fightUpTo = add(new IntSetting("nechtagacha-urishadi", "Shuncha mobgacha urishadi, ko'p bo'lsa qochadi. Creeper bilan faqat bitta bo'lsa urishadi.", 2, 0, 8));
++    final IntSetting minHealth = add(new IntSetting("min-health", "Jon shuncha qolsa urishmaydi: qochadi va tiklanadi (0 = o'chiq).", 6, 0, 19));
++    private final BoolSetting helpers = add(new BoolSetting("himoya-modullari", "Safar davomida totem, qalqon, yiqilishdan saqlash va oltin olma modullari o'zi yoqiladi, oxirida avvalgi holiga qaytadi.", true));
++    private static final List<String> HELPERS = List.of("auto-totem", "auto-shield", "auto-water", "auto-clutch", "auto-gapple");
++    private final List<String> lent = new ArrayList<>();
++    final BoolSetting respawn = add(new BoolSetting("o'zi-tirilish", "Yo'lda o'lib qolsa, o'zi tirilib davom etadi.", true));
+ 
+     private final ChoiceSetting target = add(new ChoiceSetting("manzil", "Yurish tugmasi qayerga olib boradi.", "qaragan joy",
+-        "qaragan joy", "saqlangan joy", "karavotim", "o'lgan joyim", "oldinga", "aylanib chiqish", "tasodifiy", "ortga"));
++        "qaragan joy", "koordinata", "saqlangan joy", "karavotim", "o'lgan joyim", "oldinga", "aylanib chiqish", "tasodifiy", "ortga"));
++    private final IntSetting tx = add(new IntSetting("x", "Manzil X koordinatasi.", 0, -29999000, 29999000));
++    private final IntSetting ty = add(new IntSetting("y", "Manzil balandligi.", 64, -64, 319));
++    private final IntSetting tz = add(new IntSetting("z", "Manzil Z koordinatasi.", 0, -29999000, 29999000));
++    private final BoolSetting exactY = add(new BoolSetting("balandlik-aniq", "O'chiq bo'lsa, shu X va Z dagi istalgan balandlikka boradi.", false));
++    private final ChoiceSetting world = add(new ChoiceSetting("olam", "Manzil qaysi olamda. Boshqa olam bo'lsa, portal orqali o'tadi.", "shu olam", "shu olam", "Overworld", "Nether", "End"));
+     private final ListSetting place = add(new ListSetting("saqlangan-joy", "Belgilangan joylar ro'yxati.", "hali yo'q",
+         () -> Waypoints.shared().all().stream().map(Waypoints.Point::name).toList()));
+     private final IntSetting far = add(new IntSetting("masofa", "Oldinga, aylanib chiqish va tasodifiy manzil uchun necha blok.", 200, 16, 5000));
+     private final ListSetting being = add(new ListSetting("kimga-ergashish", "Yaqindagi mob, hayvon yoki o'yinchilar.", "yaqinda hech kim yo'q", AutopilotModule::beings));
+ 
++    private final BlocksSetting block = add(new BlocksSetting("qaysi-blok", "Yig'iladigan bloklar: istalganini tanlang.", false, "oak_log"));
++    private final IntSetting amount = add(new IntSetting("nechta-blok", "Nechta blok yig'iladi.", 64, 1, 2304));
++    private final IntSetting up = add(new IntSetting("necha-blok-tepaga", "Tagiga blok qo'yib shuncha ko'tariladi.", 10, 1, 200));
++    final BoolSetting comeBack = add(new BoolSetting("qaytib-kelish", "Yig'ib bo'lgach boshlagan joyiga qaytadi.", true));
++    final BoolSetting line = add(new BoolSetting("yo'l-chizig'i", "Dunyoda yuradigan yo'li chiziq bo'lib ko'rinadi.", true));
++    final BoolSetting marks = add(new BoolSetting("blok-belgilari", "Kovlanadigan (to'q sariq) va qo'yiladigan (ko'k) bloklar belgilanadi.", true));
++    private final ChoiceSetting corner = add(new ChoiceSetting("corner", "Kartaning ekrandagi joyi.", dev.visudo.core.Corners.TOP_RIGHT, dev.visudo.core.Corners.ALL));
++
++    private final Pilot pilot = new Pilot(this);
+     private Entity followed;
++    private LivingEntity prey;
+     private int followAt;
+-    private ClientLevel level;
+-    private boolean hasGoal, paused, complete, announced, turned;
+-    private int goalX, goalY, goalZ;
+-    private List<Node> path;
+-    private Pathfinder.Search pending;
+-    private final Map<Node, Integer> deadEnds = new HashMap<>();
+-    private int idx, ticks, plannedAt, airTicks, noPath, stuck, plans, retryAt;
+-    private double lastX, lastZ, prevX, prevZ, walked, initial;
++    private boolean hasGoal, paused;
+ 
+     public AutopilotModule() {
+         super("autopilot", "Tanlangan joyga o'zi yo'l topib yuradi. Manzilni tanlang va Yurish tugmasini bosing.", Category.AUTOPILOT);
+         showIf(() -> target.get().equals("saqlangan joy"), place);
++        showIf(boat::get, boatFrom);
++        showIf(fly::get, flyFrom);
++        showIf(defend::get, fightUpTo, minHealth);
++        showIf(() -> target.get().equals("koordinata"), tx, tz, exactY, world);
++        showIf(() -> target.get().equals("koordinata") && exactY.get(), ty);
+         showIf(() -> List.of("oldinga", "aylanib chiqish", "tasodifiy", "ortga").contains(target.get()), far);
+         add(new ActionSetting("yurish", "Tanlangan manzilga yo'l oladi.", () -> travel(false)));
+         add(new ActionSetting("navbatga-qo'shish", "Hozirgi safardan keyin shu manzilga ham boradi.", () -> travel(true)));
++        add(new ActionSetting("yig'ish", "Tanlangan bloklardan aytilgan sonda yig'ib keladi.", this::gather));
++        add(new ActionSetting("chizmani-qurish", "blueprint moduli bilan joylangan chizmani o'zi quradi: joyni tozalaydi, yetmagan tosh, tuproq va yog'ochni yig'ib keladi.", this::build));
++        add(new ActionSetting("tagiga-blok-qo'yib-chiqish", "Turgan joyida tagiga blok qo'yib, sozlamada aytilgan balandlikka ko'tariladi.", () -> {
++            LocalPlayer p = me();
++            int y = Pilot.feet(p) + up.get();
++            if (!goTo(p.getBlockX(), y, p.getBlockZ())) throw new IllegalStateException("Autopilot yoqilmadi");
++            Chat.info(up.get() + " blok tepaga chiqaman");
++        }));
++        add(new ActionSetting("qaragan-blokni-tanlash", "Qarab turgan blokingiz yig'ish ro'yxatiga qo'shiladi.", () -> {
++            String id = PilotHands.id(Minecraft.getInstance().level.getBlockState(Aim.block().getBlockPos()).getBlock());
++            if (!block.has(id)) block.toggle(id);
++            Chat.info("Tanlandi: " + block.shown());
++        }));
++        add(new ActionSetting("shu-yerni-olish", "Turgan joyingiz koordinatasini manzil qilib yozadi.", () -> {
++            LocalPlayer p = me();
++            tx.set(p.getBlockX());
++            ty.set(Pilot.feet(p));
++            tz.set(p.getBlockZ());
++        }));
++        showIf(() -> target.get().equals("koordinata"), setting("shu-yerni-olish"));
+         add(new ActionSetting("ergashish", "Tanlangan mob yoki o'yinchi ortidan yuradi.", this::follow));
+         add(new ActionSetting("patrul", "Navbatdagi nuqtalarni aylanib yuradi (yana bossangiz to'xtaydi).", () -> {
+             if (!active()) throw new IllegalStateException("Avval Yurish va Navbatga qo'shish bilan nuqtalar bering");
+@@ -99,10 +134,15 @@ public final class AutopilotModule extends Module {
+             if (!Waypoints.shared().remove(place.get())) throw new IllegalStateException("Ro'yxat bo'sh");
+             VisudoClient.saveWaypoints();
+         }));
+-        group("Yo'l", target, place, far, setting("yurish"), setting("navbatga-qo'shish"), setting("pauza-yoki-davom"), setting("patrul"));
++        group("Yo'l", target, tx, exactY, ty, tz, world, setting("shu-yerni-olish"), place, far, setting("yurish"), setting("navbatga-qo'shish"), setting("pauza-yoki-davom"), setting("patrul"));
++        group("Blok yig'ish", block, setting("qaragan-blokni-tanlash"), amount, comeBack, setting("yig'ish"));
++        group("Qurish", setting("chizmani-qurish"), up, setting("tagiga-blok-qo'yib-chiqish"));
+         group("Ergashish", being, setting("ergashish"));
+         group("Joylar", setting("shu-joyni-saqlash"), setting("joyni-o'chirish"));
+-        group("Yurish qoidalari", sprint, jump, maxFall, turn, minHealth, timeout, search, sound);
++        group("Yurish qoidalari", sprint, jump, dig, bridge, maxFall, turn, search);
++        group("Transport", boat, boatFrom, fly, flyFrom, horse, pearls);
++        group("Xavfsizlik", defend, fightUpTo, minHealth, helpers, respawn);
++        group("Ko'rinish", line, marks, corner, sound);
+     }
+ 
+     private static LocalPlayer me() {
+@@ -117,6 +157,8 @@ public final class AutopilotModule extends Module {
+         ClientLevel lv = Minecraft.getInstance().level;
+         int x = p.getBlockX(), z = p.getBlockZ();
+         switch (target.get()) {
++            case "koordinata":
++                return List.of(new Trips.Goal(tx.get(), exactY.get() ? ty.get() : ANY_LEVEL, tz.get()));
+             case "saqlangan joy": {
+                 Waypoints.Point w = Waypoints.shared().get(place.get());
+                 if (w == null) throw new IllegalStateException("Avval joy saqlang (Shu joyni saqlash)");
+@@ -168,12 +210,73 @@ public final class AutopilotModule extends Module {
+         followed = null;
+         boolean first = !more;
+         for (Trips.Goal g : all) {
+-            if (!(first ? goTo(g.x(), g.y(), g.z()) : queue(g.x(), g.y(), g.z()))) throw new IllegalStateException("Autopilot yoqilmadi");
++            if (!(first ? goTo(g.x(), g.y(), g.z(), goalWorld()) : queue(g.x(), g.y(), g.z()))) throw new IllegalStateException("Autopilot yoqilmadi");
+             first = false;
+         }
+         Chat.info(all.size() > 1 ? "Marshrut: " + all.size() + " nuqta" : (more ? "Navbatga qo'shildi: " : "Yo'lga chiqdim: ") + show(all.get(0)));
+     }
+ 
++    /** Tanlangan olam; "shu olam" bo'lsa bo'sh. */
++    private String goalWorld() {
++        if (!target.get().equals("koordinata")) return "";
++        return switch (world.get()) {
++            case "Overworld" -> "overworld";
++            case "Nether" -> "nether";
++            case "End" -> "end";
++            default -> "";
++        };
++    }
++
++    /** Tanlangan bloklarni yig'ishni boshlaydi. */
++    private void gather() {
++        LocalPlayer p = me();
++        if (block.get().isEmpty()) throw new IllegalStateException("Avval blok tanlang");
++        java.util.Set<net.minecraft.world.level.block.Block> want = new java.util.HashSet<>();
++        for (String id : block.get()) {
++            var found = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(id)).orElse(null);
++            if (found == null) throw new IllegalStateException("Bunday blok yo'q: " + id);
++            if (found.defaultDestroyTime() < 0) throw new IllegalStateException("Buni kovlab bo'lmaydi: " + id);
++            want.add(found);
++        }
++        if (!p.getAbilities().instabuild) {
++            want.removeIf(b -> !PilotHands.yields(p, b.defaultBlockState()));
++            if (want.isEmpty()) throw new IllegalStateException("Bu blok uchun asbobingiz to'g'ri kelmaydi (masalan obsidianga olmos cho'kich kerak)");
++        }
++        if (want.contains(net.minecraft.world.level.block.Blocks.DRAGON_EGG) && PilotHands.count(p, PilotEgg::prop) == 0) throw new IllegalStateException("Ajdaho tuxumi uchun sumkada bitta mash'ala yoki yarim blok (slab) bo'lsin");
++        Minecraft mc = Minecraft.getInstance();
++        if (!isEnabled() && !Modules.setEnabled(this, true)) throw new IllegalStateException("Autopilot yoqilmadi");
++        TRIPS.clear();
++        TRIPS.started(new Trips.Goal(p.getBlockX(), Pilot.feet(p), p.getBlockZ()), new Trips.Goal(p.getBlockX(), Pilot.feet(p), p.getBlockZ()));
++        followed = null;
++        paused = false;
++        hasGoal = true;
++        outcome = "running";
++        pilot.gather(mc, new PilotFarm(s -> want.contains(s.getBlock()), block.shown(), amount.get(), false).items(want.stream().map(net.minecraft.world.level.block.Block::asItem).collect(java.util.stream.Collectors.toSet()), p));
++        Chat.info(amount.get() + " ta " + block.shown() + " yig'ishga ketdim");
++    }
++
++    private void build() {
++        if (!(Modules.get("blueprint") instanceof BlueprintModule b)) throw new IllegalStateException("blueprint moduli yo'q");
++        build(b.plan());
++    }
++
++    /** Shu chizmani o'zi quradi. */
++    public static void build(dev.visudo.client.BuildPlan plan) {
++        LocalPlayer p = me();
++        if (!(Modules.get("autopilot") instanceof AutopilotModule m)) return;
++        if (!m.isEnabled() && !Modules.setEnabled(m, true)) throw new IllegalStateException("Autopilot yoqilmadi");
++        TRIPS.clear();
++        Trips.Goal here = new Trips.Goal(p.getBlockX(), Pilot.feet(p), p.getBlockZ());
++        TRIPS.started(here, here);
++        m.followed = null;
++        m.prey = null;
++        m.paused = false;
++        m.hasGoal = true;
++        outcome = "running";
++        m.pilot.build(Minecraft.getInstance(), new PilotBuild(plan));
++        Chat.info(plan.name + " ni quraman: " + plan.size() + " blok");
++    }
++
+     private static List<String> beings() {
+         Minecraft mc = Minecraft.getInstance();
+         if (mc.player == null || mc.level == null) return List.of();
+@@ -196,16 +299,46 @@ public final class AutopilotModule extends Module {
+         Chat.info(being.get() + " ortidan yuraman");
+     }
+ 
++    /** Jonzotning oldiga borib uradi (qo'mondon rejimi). O'yinchilarga hujum qilmaydi. */
++    public static boolean hunt(Entity e) {
++        if (!(e instanceof LivingEntity l) || e instanceof net.minecraft.world.entity.player.Player) return false;
++        if (!goTo(e.getBlockX(), e.getBlockY(), e.getBlockZ()) || !(Modules.get("autopilot") instanceof AutopilotModule m)) return false;
++        m.followed = e;
++        m.prey = l;
++        m.followAt = 0;
++        return true;
++    }
++
++    /** Tanlangan blokdan yig'adi (qo'mondon rejimi). */
++    public static void gather(String block, int amount) {
++        if (!(Modules.get("autopilot") instanceof AutopilotModule m)) return;
++        m.block.set(List.of(block));
++        m.amount.set(amount);
++        m.gather();
++    }
++
++    /** Hozirgi manzil: {x, z}; yurmayotgan bo'lsa null. */
++    public static double[] heading() {
++        return active() && Modules.get("autopilot") instanceof AutopilotModule m && m.pilot.farm == null ? new double[] {m.pilot.goalX + 0.5, m.pilot.goalZ + 0.5} : null;
++    }
++
++    public static String now() {
++        return active() && Modules.get("autopilot") instanceof AutopilotModule m ? m.pilot.now : "";
++    }
++
+     /** Ergashilayotgan jonzot siljigan bo'lsa, manzilni yangilaydi. true - hozircha yonida turibmiz. */
+     private boolean trail(LocalPlayer p) {
+         if (followed == null) return false;
+         if (followed.isRemoved() || !followed.isAlive()) {
++            if (prey != null) finish("arrived", "Nishon yo'q qilindi");
+             followed = null;
+-            return false;
++            prey = null;
++            return hasGoal && !isEnabled();
+         }
++        if (prey == followed && pilot.strike(Minecraft.getInstance(), prey)) return true;
+         boolean near = p.distanceToSqr(followed) < 9;
+-        if (!near && ++followAt % 15 == 0 && (Math.abs(followed.getBlockX() - goalX) > 1 || Math.abs(followed.getBlockZ() - goalZ) > 1)) {
+-            setGoal(followed.getBlockX(), followed.getBlockY(), followed.getBlockZ());
++        if (!near && ++followAt % (prey != null ? 8 : 15) == 0 && (Math.abs(followed.getBlockX() - pilot.goalX) > 1 || Math.abs(followed.getBlockZ() - pilot.goalZ) > 1)) {
++            pilot.shift(followed.getBlockX(), followed.getBlockY(), followed.getBlockZ());
+         }
+         return near;
+     }
+@@ -216,7 +349,7 @@ public final class AutopilotModule extends Module {
+             : Minecraft.getInstance().level.dimension() == Level.OVERWORLD ? "overworld" : "end";
+         for (int i = 1; ; i++) {
+             if (Waypoints.shared().get("joy-" + i) != null) continue;
+-            if (!Waypoints.shared().add("joy-" + i, p.getBlockX(), feet(p), p.getBlockZ(), dim)) throw new IllegalStateException("Ro'yxat to'lgan");
++            if (!Waypoints.shared().add("joy-" + i, p.getBlockX(), Pilot.feet(p), p.getBlockZ(), dim)) throw new IllegalStateException("Ro'yxat to'lgan");
+             VisudoClient.saveWaypoints();
+             Chat.info("Saqlandi: joy-" + i);
+             return;
+@@ -248,15 +381,21 @@ public final class AutopilotModule extends Module {
+ 
+     /** Starts (or redirects) a trip. {@code y} may be {@link #ANY_LEVEL}. False when there is no world or the module failed. */
+     public static boolean goTo(int x, int y, int z) {
++        return goTo(x, y, z, "");
++    }
++
++    /** {@code dim} - manzil olami ("overworld", "nether", "end") yoki bo'sh: shu olam. */
++    public static boolean goTo(int x, int y, int z, String dim) {
+         Minecraft mc = Minecraft.getInstance();
+         if (mc.player == null || mc.level == null) return false;
+         if (!(Modules.get("autopilot") instanceof AutopilotModule m)) return false;
+         if (!m.isEnabled() && !Modules.setEnabled(m, true)) return false;
+         TRIPS.clear();
+-        TRIPS.started(new Trips.Goal(x, y, z), new Trips.Goal(mc.player.getBlockX(), feet(mc.player), mc.player.getBlockZ()));
++        TRIPS.started(new Trips.Goal(x, y, z), new Trips.Goal(mc.player.getBlockX(), Pilot.feet(mc.player), mc.player.getBlockZ()));
+         m.paused = false;
+-        m.setGoal(x, y, z);
+-        m.warnings(mc);
++        m.followed = null;
++        m.prey = null;
++        m.setGoal(x, y, z, dim);
+         return true;
+     }
+ 
+@@ -275,9 +414,7 @@ public final class AutopilotModule extends Module {
+     public static boolean setPaused(boolean value) {
+         if (!active() || !(Modules.get("autopilot") instanceof AutopilotModule m)) return false;
+         m.paused = value;
+-        m.path = null;
+-        m.pending = null;
+-        release(Minecraft.getInstance());
++        Pilot.release(Minecraft.getInstance());
+         return true;
+     }
+ 
+@@ -292,70 +429,53 @@ public final class AutopilotModule extends Module {
+             out.add("autopilot yurmayapti. Oxirgi holat: " + (reason.isEmpty() ? "yo'q" : reason));
+             return out;
+         }
+-        double left = m.left(mc.player);
+-        out.add("nishon: " + show(new Trips.Goal(m.goalX, m.goalY, m.goalZ)) + (m.paused ? " (pauza)" : ""));
+-        out.add("qoldi " + Math.round(left) + " blok, " + Trips.percent(m.initial, left) + "%, taxminan " + Trips.etaSeconds(left, m.walked, m.ticks) + " s");
+-        out.add("yurildi " + Math.round(m.walked) + " blok, " + m.ticks / 20 + " s; navbatda " + TRIPS.queued() + (TRIPS.patrolling() ? ", patrul" : ""));
++        Pilot a = m.pilot;
++        double left = a.left(mc.player);
++        out.add("nishon: " + show(new Trips.Goal(a.goalX, a.goalY, a.goalZ)) + (a.goalDim.isEmpty() ? "" : " " + a.goalDim) + (m.paused ? " (pauza)" : "") + "; hozir " + a.now);
++        out.add("qoldi " + Math.round(left) + " blok, " + Trips.percent(a.initial, left) + "%, taxminan " + a.eta(mc.player) + " s");
++        out.add("yurildi " + Math.round(a.walked) + " blok, " + a.ticks / 20 + " s; navbatda " + TRIPS.queued() + (TRIPS.patrolling() ? ", patrul" : ""));
+         return out;
+     }
+ 
+-    private double left(LocalPlayer p) {
+-        return Math.hypot(goalX + 0.5 - p.getX(), goalZ + 0.5 - p.getZ());
+-    }
+-
+-    private void warnings(Minecraft mc) {
+-        if (mc.player.getFoodData().getFoodLevel() <= 6) Chat.info("Diqqat: ochlik past, yugura olmaysiz.");
+-        long time = mc.level.getDayTime() % 24000;
+-        if (mc.level.dimension() == Level.OVERWORLD && time >= 13000 && time < 23000) Chat.info("Diqqat: hozir tun.");
+-    }
+-
+-    private void setGoal(int x, int y, int z) {
+-        LocalPlayer p = Minecraft.getInstance().player;
+-        goalX = x;
+-        goalY = y;
+-        goalZ = z;
++    private void setGoal(int x, int y, int z, String dim) {
+         hasGoal = true;
+-        path = null;
+-        pending = null;
+-        deadEnds.clear();
+-        idx = 0;
+-        ticks = plannedAt = airTicks = noPath = stuck = plans = retryAt = lastReplans = 0;
+-        announced = turned = false;
+-        walked = 0;
+         outcome = "running";
+-        if (p != null) {
+-            lastX = prevX = p.getX();
+-            lastZ = prevZ = p.getZ();
+-            initial = left(p);
+-        }
++        lastReplans = 0;
++        pilot.go(Minecraft.getInstance(), x, y, z, dim);
+     }
+ 
+     @Override
+     protected void onEnable() {
+         Minecraft mc = Minecraft.getInstance();
+         if (mc.player == null || mc.level == null) throw new IllegalStateException("not in a world");
+-        level = mc.level;
+         hasGoal = false;
+         paused = false;
+-        path = null;
+-        pending = null;
++        lent.clear();
++        if (helpers.get()) {
++            for (String id : HELPERS) {
++                Module h = Modules.get(id);
++                if (h == null || h.isEnabled()) continue;
++                if (Modules.setEnabled(h, true)) lent.add(id);
++            }
++        }
+     }
+ 
+     @Override
+     protected void onDisable() {
+         Minecraft mc = Minecraft.getInstance();
++        for (String id : lent) if (Modules.get(id).isEnabled()) Modules.setEnabled(Modules.get(id), false);
++        lent.clear();
+         if (outcome.equals("running")) {
+             outcome = "stopped";
+             reason = "o'zingiz to'xtatdingiz";
+         }
+         TRIPS.clear();
+         followed = null;
++        prey = null;
+         hasGoal = false;
+         paused = false;
+-        path = null;
+-        pending = null;
+-        level = null;
+-        if (mc.getWindow() != null) KeyMapping.setAll(); // keys go back to what the hands are really doing
++        pilot.reset(mc);
++        if (mc.getWindow() != null) KeyMapping.setAll(); // tugmalar yana qo'lingiz bosganiga qaytadi
+     }
+ 
+     private void finish(String result, String message) {
+@@ -365,31 +485,11 @@ public final class AutopilotModule extends Module {
+         Modules.setEnabled(this, false);
+     }
+ 
+-    private void fail(LocalPlayer p, String message) {
+-        finish("failed", message + " Nishongacha " + Math.round(left(p)) + " blok qoldi.");
+-    }
+-
+-    private static void release(Minecraft mc) {
+-        var o = mc.options;
+-        o.keyUp.setDown(false);
+-        o.keySprint.setDown(false);
+-        o.keyJump.setDown(false);
+-    }
+-
+-    /** The cell the feet are in. On a slab or dirt path the player stands a little below the next block. */
+-    private static int feet(LocalPlayer p) {
+-        return Mth.floor(p.getY() + 0.5);
+-    }
+-
+-    private Pathfinder.Options options() {
+-        return new Pathfinder.Options(maxFall.get(), jump.get());
+-    }
+-
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (p == null || mc.level != level) {
++        if (p == null || mc.level == null) {
+             finish("failed", "Dunyodan chiqildi, to'xtadim.");
+             return;
+         }
+@@ -401,284 +501,85 @@ public final class AutopilotModule extends Module {
+             }
+             return;
+         }
+-        if (!p.isAlive()) {
+-            finish("failed", "O'yinchi halok bo'ldi, to'xtadim.");
+-            return;
+-        }
+-        double moved = Math.hypot(p.getX() - prevX, p.getZ() - prevZ);
+-        prevX = p.getX();
+-        prevZ = p.getZ();
+-        if (mc.screen != null || paused) { // a menu or chat is open, or the trip is paused: stand still
+-            release(mc);
+-            return;
+-        }
+-        if (moved < 2) walked += moved; // a teleport is not walking
+-        ticks++;
+         if (trail(p)) {
+-            release(mc);
++            if (prey == null) Pilot.release(mc);
+             return;
+         }
+-        if (timeout.get() > 0 && followed == null && ticks > timeout.get() * 20) {
+-            fail(p, "Vaqt tugadi, to'xtadim.");
+-            return;
+-        }
+-        if (minHealth.get() > 0 && p.getHealth() <= minHealth.get()) {
+-            fail(p, "Jon kam qoldi, to'xtadim.");
+-            return;
+-        }
+-        if (left(p) < 1.0 && (goalY == ANY_LEVEL || Math.abs(p.getY() - goalY) < 0.75)) {
+-            if (followed == null) arrive(mc, p);
+-            else release(mc);
+-            return;
+-        }
+-        if (path != null && (offPath(p) || (ticks % 10 == 0 && p.onGround() && blocked(mc)))) {
+-            path = null;
+-            pending = null;
+-        }
+-        boolean stale = path != null && !complete && ticks - plannedAt >= 40 && (p.onGround() || p.isInWater()); // never mid-jump
+-        if (pending == null && (path == null || stale)) startSearch(mc, p);
+-        if (pending != null && !advance(p)) return;
+-        if (path == null) {
+-            release(mc);
+-            return;
+-        }
+-        follow(mc, p);
+-        watchProgress(p);
++        if (!isEnabled()) return;
++        boolean there = pilot.tick(mc, paused);
++        lastReplans = Math.max(0, pilot.replans - 1);
++        if (there && followed == null) arrive(mc, p);
++        else if (there) Pilot.release(mc);
+     }
+ 
+     private void arrive(Minecraft mc, LocalPlayer p) {
+         if (sound.get()) p.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
+-        Trips.Goal next = TRIPS.arrived(new Trips.Goal(goalX, goalY, goalZ));
++        Trips.Goal next = TRIPS.arrived(new Trips.Goal(pilot.goalX, pilot.goalY, pilot.goalZ));
+         if (next == null) {
+-            finish("arrived", "Yetib keldim (" + Math.round(walked) + " blok, " + ticks / 20 + " s).");
++            finish("arrived", "Yetib keldim (" + Math.round(pilot.walked) + " blok, " + pilot.ticks / 20 + " s).");
+             return;
+         }
+         Chat.info("Nuqtaga yetdim, keyingisi: " + show(next));
+-        release(mc);
+-        setGoal(next.x(), next.y(), next.z());
+-    }
+-
+-    /** True when the player is nowhere near the route any more (pushed, fell, teleported, washed away). */
+-    private boolean offPath(LocalPlayer p) {
+-        if (!p.onGround() && !p.isInWater()) return false;
+-        int from = Math.max(0, idx - 2), to = Math.min(path.size() - 1, idx + 4);
+-        double best = Double.MAX_VALUE;
+-        for (int i = from; i <= to; i++) best = Math.min(best, flat(p, path.get(i)));
+-        return best > 3.5 || (p.onGround() && Math.abs(p.getY() - path.get(Math.min(idx, path.size() - 1)).y()) > 5);
++        Pilot.release(mc);
++        setGoal(next.x(), next.y(), next.z(), "");
+     }
+ 
+-    /** True when something changed on the next few steps, such as a block placed in the way. */
+-    private boolean blocked(Minecraft mc) {
+-        WorldTerrain terrain = new WorldTerrain(mc.level);
+-        Pathfinder.Options opt = options();
+-        for (int i = Math.max(1, idx + 1); i < Math.min(path.size(), idx + 5); i++) {
+-            if (!Pathfinder.legalMove(terrain, path.get(i - 1), path.get(i), opt)) return true;
+-        }
+-        return false;
+-    }
++    // ---- ekranda ----
+ 
+-    private void startSearch(Minecraft mc, LocalPlayer p) {
+-        if (ticks < retryAt) return;
+-        if (!p.onGround() && !p.isInWater() && airTicks++ < 40) return; // let a fall finish first
+-        airTicks = 0;
+-        Node start = new Node(p.getBlockX(), feet(p), p.getBlockZ());
+-        pending = new Pathfinder.Search(new WorldTerrain(mc.level), start, goalX, goalY, goalZ, search.get(), options());
+-    }
+-
+-    /** Works on the search for a few milliseconds. False when the trip ended. */
+-    private boolean advance(LocalPlayer p) {
+-        long t0 = System.nanoTime();
+-        boolean done;
+-        do {
+-            done = pending.step(100);
+-        } while (!done && System.nanoTime() - t0 < SEARCH_NANOS);
+-        if (!done) return true;
+-        Pathfinder.Result r = pending.result();
+-        pending = null;
+-        plannedAt = ticks;
+-        lastReplans = plans++;
+-        if (r.path().size() <= 1 && !r.complete()) {
+-            path = null;
+-            retryAt = ticks + 20; // give chunks a second to load
+-            if (++noPath >= 3) {
+-                fail(p, "Yo'l topilmadi (to'siq bor yoki joy hali yuklanmagan).");
+-                return false;
+-            }
+-            return true;
+-        }
+-        noPath = 0;
+-        path = r.path();
+-        complete = r.complete();
+-        idx = nearest(p);
+-        if (!announced) {
+-            announced = true;
+-            Chat.info(complete ? "Yo'l topildi: " + (path.size() - 1) + " qadam." : "Yo'l to'liq topilmadi, eng yaqin joygacha boraman.");
+-        }
+-        return true;
++    @Override
++    public String corner() {
++        return corner.get();
+     }
+ 
+-    /** The player may have walked on while the search ran: start from the closest of the first steps. */
+-    private int nearest(LocalPlayer p) {
+-        int found = 0;
+-        double best = Double.MAX_VALUE;
+-        for (int i = 0; i < Math.min(path.size(), 12); i++) {
+-            double d = flat(p, path.get(i));
+-            if (Math.abs(path.get(i).y() - feet(p)) <= 1 && d < best) {
+-                best = d;
+-                found = i;
+-            }
+-        }
+-        return found;
++    @Override
++    public String title() {
++        return "Autopilot";
+     }
+ 
+-    private static double flat(LocalPlayer p, Node n) {
+-        return Math.hypot(n.x() + 0.5 - p.getX(), n.z() + 0.5 - p.getZ());
++    @Override
++    public List<HudCard.Row> rows() {
++        LocalPlayer p = Minecraft.getInstance().player;
++        if (!hasGoal || p == null || Minecraft.getInstance().level == null) return List.of();
++        List<HudCard.Row> out = new ArrayList<>();
++        int white = 0xFFFFFFFF;
++        out.add(new HudCard.Row("Hozir", paused ? "pauza" : pilot.now.isEmpty() ? "boshlayapti" : pilot.now, paused ? Theme.WARN : pilot.now.startsWith("urish") || pilot.now.startsWith("qoch") ? Theme.BAD : Theme.GOOD));
++        PilotFarm f = pilot.farm;
++        if (pilot.build != null) out.add(new HudCard.Row("Qurildi", pilot.build.built + " / " + pilot.build.plan.size() + " blok", Theme.GOOD));
++        if (f != null) out.add(new HudCard.Row("Yig'ildi", f.have(p) + " / " + f.total + " " + f.name, white));
++        else if (pilot.build == null) {
++            out.add(new HudCard.Row("Manzil", show(new Trips.Goal(pilot.goalX, pilot.goalY, pilot.goalZ)) + (pilot.goalDim.isEmpty() ? "" : " " + pilot.goalDim), white));
++            double left = pilot.left(p);
++            out.add(new HudCard.Row("Qoldi", Math.round(left) + " blok (" + Trips.percent(pilot.initial, left) + "%)", white));
++            int s = pilot.eta(p);
++            out.add(new HudCard.Row("Vaqt", s >= 3600 ? s / 3600 + " soat " + s % 3600 / 60 + " daq" : s >= 60 ? s / 60 + " daq " + s % 60 + " s" : s + " s", white));
++        }
++        if (!pilot.digs.isEmpty()) out.add(new HudCard.Row("Qaziladi", pilot.digs.size() + " blok", 0xFFFF9A3D));
++        if (!pilot.places.isEmpty()) out.add(new HudCard.Row("Qo'yiladi", pilot.places.size() + " blok", 0xFF4DA3FF));
++        if (pilot.supply != null) out.add(new HudCard.Row("Ko'prik uchun", PilotHands.blocks(p) + " / " + pilot.supply.total, Theme.WARN));
++        else if (bridge.get()) out.add(new HudCard.Row("Zaxira blok", String.valueOf(PilotHands.blocks(p)), white));
++        if (TRIPS.queued() > 0) out.add(new HudCard.Row("Navbatda", TRIPS.queued() + (TRIPS.patrolling() ? " (patrul)" : ""), white));
++        return out;
+     }
+ 
+-    private static double surface(ClientLevel level, Node n) {
+-        BlockPos pos = new BlockPos(n.x(), n.y() - 1, n.z());
+-        VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
+-        return shape.isEmpty() ? n.y() : n.y() - 1 + shape.max(Direction.Axis.Y);
++    @Override
++    public List<Frame> frames() {
++        if (!marks.get() || !hasGoal || Minecraft.getInstance().level == null) return List.of();
++        List<Frame> out = new ArrayList<>();
++        var lv = Minecraft.getInstance().level;
++        for (BlockPos b : pilot.digs) if (!lv.getBlockState(b).isAir()) out.add(new Frame(b, b, 0xFFFF9A3D, -1));
++        for (BlockPos b : pilot.places) if (lv.getBlockState(b).canBeReplaced()) out.add(new Frame(b, b, 0xFF4DA3FF, -1));
++        PilotFarm f = pilot.farming();
++        if (f != null && f.current != null) out.add(new Frame(f.current, f.current, 0xFFFFD34D, -1));
++        return out;
+     }
+ 
+-    private void follow(Minecraft mc, LocalPlayer p) {
+-        while (idx < path.size() - 1) {
+-            Node n = path.get(idx), next = path.get(idx + 1);
+-            boolean rose = idx > 0 && n.y() > path.get(idx - 1).y();
+-            boolean reached = flat(p, n) < 0.6 && (!rose || p.getY() >= surface(mc.level, n) - 0.2);
+-            boolean passed = next.y() == n.y() && feet(p) == n.y() && flat(p, next) < 0.7;
+-            if (reached || passed) idx++;
+-            else break;
+-        }
+-        Node t = path.get(idx);
+-        double dx = t.x() + 0.5 - p.getX(), dz = t.z() + 0.5 - p.getZ();
+-        double flat = Math.hypot(dx, dz);
+-        if (idx == path.size() - 1 && flat < 0.6 && !complete) { // the closest point was reached: look further
+-            if (deadEnds.merge(t, 1, Integer::sum) >= 3) {
+-                fail(p, "Aylanib qoldim, nishonga yo'l yo'q.");
+-                return;
+-            }
+-            path = null;
+-            release(mc);
+-            return;
+-        }
+-        float left = 0;
+-        if (flat > 0.05) {
+-            float want = (float) Math.toDegrees(Math.atan2(-dx, dz)); // yaw 0 looks along +z
+-            float cur = p.getYRot();
+-            float diff = Mth.wrapDegrees(want - cur);
+-            float step = Mth.clamp(diff, -turn.get(), turn.get());
+-            p.setYRot(cur + step);
+-            left = Math.abs(diff - step);
+-        }
+-        var o = mc.options;
+-        boolean forward = left < 40;
+-        if (!forward) turned = true;
+-        o.keyUp.setDown(forward);
+-        o.keyDown.setDown(false);
+-        o.keyLeft.setDown(false);
+-        o.keyRight.setDown(false);
+-        o.keySprint.setDown(sprint.get() && forward && left < 12 && p.onGround());
+-        o.keyJump.setDown(jump.get() && forward && p.onGround() && t.y() > feet(p) && flat < 1.3);
+-    }
+-
+-    /** Every 1.5 seconds: if hardly any distance was covered, plan again; after three failures give up. */
+-    private void watchProgress(LocalPlayer p) {
+-        if (ticks % 30 != 0 || path == null) return;
+-        double moved = Math.hypot(p.getX() - lastX, p.getZ() - lastZ);
+-        lastX = p.getX();
+-        lastZ = p.getZ();
+-        boolean wasTurning = turned;
+-        turned = false;
+-        if (moved >= 1.0) {
+-            stuck = 0;
+-        } else if (moved < 0.3 && !wasTurning && path.size() > 1) {
+-            path = null;
+-            pending = null;
+-            if (++stuck >= 3) fail(p, "Tiqilib qoldim, to'xtadim.");
+-        }
++    @Override
++    public List<Vec3> route() {
++        return line.get() && hasGoal ? pilot.route() : List.of();
+     }
+ 
+-    /** The loaded world as the pathfinder sees it. One instance per search; looks are cached. */
+-    private static final class WorldTerrain implements Pathfinder.Terrain {
+-        private static final int SOLID = 1, AVOID = 2, FLOOR = 4, HARM = 8;
+-        private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+-        private final ClientLevel level;
+-        private final int minY;
+-        private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+-        private final Map<Long, Integer> cache = new HashMap<>();
+-
+-        WorldTerrain(ClientLevel level) {
+-            this.level = level;
+-            this.minY = level.getMinY();
+-        }
+-
+-        private static boolean harmful(BlockState s) {
+-            if (s.is(Blocks.CAMPFIRE) || s.is(Blocks.SOUL_CAMPFIRE)) return s.getValue(CampfireBlock.LIT);
+-            return s.is(Blocks.FIRE) || s.is(Blocks.SOUL_FIRE) || s.is(Blocks.CACTUS) || s.is(Blocks.MAGMA_BLOCK)
+-                || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.COBWEB) || s.is(Blocks.POWDER_SNOW)
+-                || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POINTED_DRIPSTONE)
+-                || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY);
+-        }
+-
+-        private int look(int x, int y, int z) {
+-            long k = BlockPos.asLong(x, y, z);
+-            Integer have = cache.get(k);
+-            if (have != null) return have;
+-            int v;
+-            pos.set(x, y, z);
+-            if (y < minY) {
+-                v = SOLID; // below the world: a wall, never a floor
+-            } else if (!level.hasChunkAt(pos)) {
+-                v = SOLID; // not loaded yet: unknown counts as a wall
+-            } else {
+-                BlockState s = level.getBlockState(pos);
+-                VoxelShape shape = s.getCollisionShape(level, pos);
+-                double top = shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
+-                boolean harm = s.getFluidState().is(FluidTags.LAVA) || harmful(s);
+-                boolean solid = !shape.isEmpty() && (top > 0.25 || harm); // carpet and thin snow are walked over
+-                boolean avoid = !s.getFluidState().isEmpty() || harmful(s);
+-                boolean floor = solid && !avoid && top <= 1 && (s.isCollisionShapeFullBlock(level, pos)
+-                    || (top >= 0.5 && shape.min(Direction.Axis.X) <= 0 && shape.max(Direction.Axis.X) >= 1
+-                        && shape.min(Direction.Axis.Z) <= 0 && shape.max(Direction.Axis.Z) >= 1));
+-                v = (solid ? SOLID : 0) | (avoid ? AVOID : 0) | (harm ? HARM : 0)
+-                    | (floor ? FLOOR | ((int) Math.round(top * 16) << 8) : 0);
+-            }
+-            cache.put(k, v);
+-            return v;
+-        }
+-
+-        @Override
+-        public boolean solid(int x, int y, int z) {
+-            return (look(x, y, z) & SOLID) != 0;
+-        }
+-
+-        @Override
+-        public boolean avoid(int x, int y, int z) {
+-            return (look(x, y, z) & AVOID) != 0;
+-        }
+-
+-        @Override
+-        public boolean floor(int x, int y, int z) {
+-            return (look(x, y, z) & FLOOR) != 0;
+-        }
+-
+-        @Override
+-        public double top(int x, int y, int z) {
+-            int v = look(x, y, z);
+-            return (v & FLOOR) != 0 ? (v >> 8) / 16.0 : 1;
+-        }
+-
+-        /** Staying away from lava, cactus and the like, and from the edges of high drops. */
+-        @Override
+-        public double penalty(int x, int y, int z) {
+-            double cost = 0;
+-            for (int[] d : SIDES) {
+-                int nx = x + d[0], nz = z + d[1];
+-                if (((look(nx, y, nz) | look(nx, y - 1, nz)) & HARM) != 0) cost += 3;
+-                else if (!solid(nx, y, nz) && !solid(nx, y - 1, nz) && !solid(nx, y - 2, nz) && !solid(nx, y - 3, nz) && !solid(nx, y - 4, nz)) cost += 0.5;
+-            }
+-            return cost;
+-        }
++    @Override
++    public int routeColor() {
++        return Theme.now().accentHi;
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/Bang.java b/src/client/java/dev/visudo/client/modules/Bang.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..399477554769289945bd8431a6aa8a606a938b17
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/Bang.java
+@@ -0,0 +1,92 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Blast;
++import dev.visudo.core.CrystalPlan;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.Holder;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.util.Mth;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.EquipmentSlot;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.ai.attributes.Attributes;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.enchantment.Enchantment;
++import net.minecraft.world.item.enchantment.EnchantmentHelper;
++import net.minecraft.world.item.enchantment.Enchantments;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Portlash zarari: kristal, karavot va langar modullari, hamda ekrandagi hisob shu yerdan oladi. */
++final class Bang {
++    private Bang() {
++    }
++
++    /** Share of the body of {@code e} that a blast at {@code center} can see: the game's own sampling grid and ray test. */
++    static double seen(ClientLevel level, Vec3 center, Entity e) {
++        AABB box = e.getBoundingBox();
++        double sx = 1.0 / ((box.maxX - box.minX) * 2.0 + 1.0), sy = 1.0 / ((box.maxY - box.minY) * 2.0 + 1.0), sz = 1.0 / ((box.maxZ - box.minZ) * 2.0 + 1.0);
++        double ox = (1.0 - Math.floor(1.0 / sx) * sx) / 2.0, oz = (1.0 - Math.floor(1.0 / sz) * sz) / 2.0;
++        if (sx < 0 || sy < 0 || sz < 0) return 0;
++        int clear = 0, total = 0;
++        for (double fx = 0; fx <= 1.0; fx += sx) {
++            for (double fy = 0; fy <= 1.0; fy += sy) {
++                for (double fz = 0; fz <= 1.0; fz += sz) {
++                    Vec3 from = new Vec3(Mth.lerp(fx, box.minX, box.maxX) + ox, Mth.lerp(fy, box.minY, box.maxY), Mth.lerp(fz, box.minZ, box.maxZ) + oz);
++                    if (level.clip(new ClipContext(from, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, e)).getType() == HitResult.Type.MISS) clear++;
++                    total++;
++                }
++            }
++        }
++        return Blast.exposure(clear, total);
++    }
++
++    /** Total protection factor of the four armor pieces (protection counts 1 per level, blast protection 2), at most 20. */
++    static double epf(ClientLevel level, LivingEntity e) {
++        try {
++            var lookup = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
++            Holder<Enchantment> prot = lookup.getOrThrow(Enchantments.PROTECTION);
++            Holder<Enchantment> blast = lookup.getOrThrow(Enchantments.BLAST_PROTECTION);
++            int total = 0;
++            for (EquipmentSlot s : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
++                ItemStack st = e.getItemBySlot(s);
++                total += EnchantmentHelper.getItemEnchantmentLevel(prot, st) + 2 * EnchantmentHelper.getItemEnchantmentLevel(blast, st);
++            }
++            return Math.min(total, 20);
++        } catch (RuntimeException ex) {
++            return 0; // unknown: count no protection (this makes our own damage look bigger, which is the safe side)
++        }
++    }
++
++    static double damage(ClientLevel level, LivingEntity e, Vec3 center, double exposure, double power) {
++        double dist = Math.sqrt(e.distanceToSqr(center));
++        return Blast.toTarget(dist, exposure, e.getArmorValue(), e.getAttributeValue(Attributes.ARMOR_TOUGHNESS), epf(level, e),
++            level.getDifficulty().getId(), e instanceof Player, power);
++    }
++
++    static double damage(ClientLevel level, LivingEntity e, Vec3 center, double exposure) {
++        return damage(level, e, center, exposure, Blast.CRYSTAL_POWER);
++    }
++
++    static double health(LivingEntity e) {
++        return e.getHealth() + e.getAbsorptionAmount();
++    }
++
++    /** Shu joylardan qaysinisida portlash eng foydali; o'zimizga {@code maxSelf} dan ko'p tegsa yoki arzimasa -1. */
++    static int best(ClientLevel level, LocalPlayer p, LivingEntity foe, List<Vec3> centers, double power, double min, double maxSelf) {
++        List<CrystalPlan.Option> options = new ArrayList<>();
++        for (int i = 0; i < centers.size(); i++) {
++            Vec3 c = centers.get(i);
++            if (damage(level, foe, c, 1, power) < min) continue; // ochiq joyda ham yetmaydi
++            options.add(new CrystalPlan.Option(i, damage(level, foe, c, seen(level, c, foe), power), damage(level, p, c, seen(level, c, p), power), health(foe)));
++        }
++        int k = CrystalPlan.best(options, min, 0, maxSelf, health(p));
++        return k < 0 ? -1 : options.get(k).id();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/BedAuraModule.java b/src/client/java/dev/visudo/client/modules/BedAuraModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d10ca86e5a4e44468b7aeb059b4f3eea925e3a2a
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/BedAuraModule.java
+@@ -0,0 +1,95 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.DoubleSetting;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.tags.ItemTags;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++
++/** Nether va End'da karavot bilan portlatish: karavot qaragan tomonga qo'yiladi, shuning uchun avval kerakli tomonga buriladi. */
++public final class BedAuraModule extends FoeModule {
++    private final DoubleSetting min = add(new DoubleSetting("min-damage", "Nishonga kamida shuncha zarar tegsa ishlatadi.", 6, 1, 30));
++    private final DoubleSetting self = add(new DoubleSetting("max-self", "O'zingizga shundan ko'p zarar tegsa ishlatmaydi.", 6, 0, 20));
++    private final Object look = new Object();
++    private BlockPos foot;
++    private Direction way;
++    private int stage, wait, blasts;
++
++    public BedAuraModule() {
++        super("bed-aura", "Nether va End'da nishon yoniga karavot qo'yib portlatadi.", 6, 8);
++        group("Zarar", min, self);
++    }
++
++    public int blasts() {
++        return blasts;
++    }
++
++    @Override
++    protected void onEnable() {
++        foot = null;
++        stage = wait = blasts = 0;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (wait > 0) wait--;
++        if (!ready(mc) || wait > 0 || Fight.isBusy() || mc.level.dimension() == Level.OVERWORLD) return;
++        if (foot != null && stage == 2) { // qo'yildi: bosamiz
++            BlockPos at = foot;
++            foot = null;
++            wait = 3;
++            if (!mc.level.getBlockState(at).is(BlockTags.BEDS)) return;
++            if (Turns.take(look, Turns.BOMB, 0, Part.HAND) && click(mc, at, Direction.UP, InteractionHand.MAIN_HAND)) blasts++;
++            return;
++        }
++        int bed = slot(p, s -> s.is(ItemTags.BEDS));
++        LivingEntity foe = bed < 0 ? null : target(mc, true);
++        if (foe == null) {
++            foot = null;
++            return;
++        }
++        if (foot == null) {
++            List<BlockPos> cells = new ArrayList<>();
++            List<Direction> ways = new ArrayList<>();
++            List<Vec3> centers = new ArrayList<>();
++            BlockPos feet = foe.blockPosition();
++            for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, -1, -3), feet.offset(3, 1, 3))) {
++                if (!Place.possible(mc, q) || !free(mc, q)) continue;
++                for (Direction d : Direction.Plane.HORIZONTAL) {
++                    BlockPos head = q.relative(d);
++                    if (!Place.canReplace(mc.level, head) || !free(mc, head)) continue;
++                    cells.add(q.immutable());
++                    ways.add(d);
++                    centers.add(Vec3.atCenterOf(head));
++                }
++            }
++            int k = Bang.best(mc.level, p, foe, centers, 5, min.get(), self.get());
++            if (k < 0) return;
++            foot = cells.get(k);
++            way = ways.get(k);
++            stage = 0;
++        }
++        if (!Turns.take(look, Turns.BOMB, 2, Part.LOOK)) return;
++        p.setYRot(way.toYRot());
++        if (stage++ == 0) return; // burilish serverga yetsin
++        BlockPos at = foot;
++        if (!Turns.quick(look, Turns.BOMB, mc, bed, () -> Place.place(mc, at))) foot = null;
++        stage = 2;
++    }
++
++    private static boolean free(Minecraft mc, BlockPos q) {
++        return mc.level.getEntities(null, new AABB(q)).isEmpty();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/BlueprintModule.java b/src/client/java/dev/visudo/client/modules/BlueprintModule.java
+index c9843588575bd6b699aae21a88a4de582b0d577c..b04abda3dce63fda4d1ecfbad0086cacd3654fbd 100644
+--- a/src/client/java/dev/visudo/client/modules/BlueprintModule.java
++++ b/src/client/java/dev/visudo/client/modules/BlueprintModule.java
+@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
+ import dev.visudo.client.Chat;
+ import dev.visudo.client.army.ArmyView;
+ import dev.visudo.client.army.Blueprints;
++import dev.visudo.client.net.NetSquad;
+ import dev.visudo.core.ActionSetting;
+ import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
+@@ -38,6 +39,12 @@ public final class BlueprintModule extends Module implements BoxModule, CardModu
+         super("blueprint", "Uy yoki fermani botlarga qurdiradi: faylni tanlang, joyini belgilang, burib ko'ring va Qurish tugmasini bosing.", Category.AUTOPILOT);
+         add(new ActionSetting("shu-yerga-qo'yish", "Chizmaning markazi qarab turgan joyingizga tushadi.", this::put));
+         add(new ActionSetting("qurish", "Botlar qurishni boshlaydi.", this::build));
++        add(new ActionSetting("o'zim-quraman", "Chizmani avtopilot sizning qo'lingiz bilan quradi.", () -> AutopilotModule.build(plan())));
++        add(new ActionSetting("offline-botlar-bilan-qurish", "Chizmani offline-bots moduli botlari quradi, server modsiz bo'lsa ham. Bloklarni botlarga oldindan bering yoki oldiga tashlang.", () -> {
++            int[] s = ready();
++            NetSquad.build(file.get(), corner(s), TURNS.indexOf(turn.get()));
++            Chat.info("Offline botlar quradi: " + s[3] + " blok");
++        }));
+         add(new ActionSetting("to'xtatish", "Hamma qurilish missiyalarini bekor qiladi.", BlueprintModule::cancel));
+         group("Joylashuv", turn, dx, dy, dz, clear);
+     }
+@@ -47,6 +54,27 @@ public final class BlueprintModule extends Module implements BoxModule, CardModu
+         return false;
+     }
+ 
++    /** Qo'mondon rejimi: chizma nomlari, tanlash, burish va shu nuqtaga qurish. */
++    public static List<String> files() {
++        return Blueprints.list();
++    }
++
++    public int[] preview(String f, int quarter) {
++        int[] s = Blueprints.size(f);
++        return s == null ? null : quarter % 2 == 0 ? s : new int[] {s[2], s[1], s[0], s[3]};
++    }
++
++    public void buildAt(String f, BlockPos center, int quarter) {
++        file.set(f);
++        turn.set(TURNS.get(Math.floorMod(quarter, 4)));
++        dx.reset();
++        dy.reset();
++        dz.reset();
++        at = center;
++        level = Minecraft.getInstance().level;
++        build();
++    }
++
+     private int[] size() {
+         int[] s = Blueprints.size(file.get());
+         if (s == null) return null;
+@@ -68,12 +96,24 @@ public final class BlueprintModule extends Module implements BoxModule, CardModu
+         return at.offset(dx.get() - s[0] / 2, dy.get(), dz.get() - s[2] / 2);
+     }
+ 
+-    private void build() {
++    /** Tanlangan chizma tanlangan joyida, avtopilot uchun. */
++    dev.visudo.client.BuildPlan plan() {
++        int[] s = ready();
++        return new dev.visudo.client.BuildPlan(file.get().replaceFirst("\\.[^.]*$", ""), corner(s), Blueprints.pieces(file.get(), TURNS.indexOf(turn.get())));
++    }
++
++    private int[] ready() {
+         String f = file.get();
+         if (f.isEmpty()) throw new IllegalStateException("Avval build-saver bilan uy saqlang yoki papkaga chizma soling");
+         if (at == null || level != Minecraft.getInstance().level) put();
+         int[] s = size();
+         if (s == null) throw new IllegalStateException("Chizma o'qilmadi: " + f);
++        return s;
++    }
++
++    private void build() {
++        int[] s = ready();
++        String f = file.get();
+         BlockPos c = corner(s);
+         ArmyView.share(f, () -> {
+             int have = (int) ArmyView.units().stream().filter(u -> u.role().equals("worker")).count();
+@@ -139,6 +179,8 @@ public final class BlueprintModule extends Module implements BoxModule, CardModu
+             JsonObject m = e.getAsJsonObject();
+             if (m.get("status").getAsString().equals("running")) out.add(new HudCard.Row(m.get("title").getAsString(), m.get("progress").getAsInt() + "%", 0xFF7CE38B));
+         }
++        int[] net = NetSquad.progress();
++        if (net != null) out.add(new HudCard.Row("Offline botlar", net[0] + " / " + net[1] + " blok", 0xFF7CE38B));
+         return out;
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/BoatClutchModule.java b/src/client/java/dev/visudo/client/modules/BoatClutchModule.java
+index 1ee8448a8812d23cf695c55fda2fcda81539a103..511d041b79e0f8ec0ddef5da5b643c87769ee722 100644
+--- a/src/client/java/dev/visudo/client/modules/BoatClutchModule.java
++++ b/src/client/java/dev/visudo/client/modules/BoatClutchModule.java
+@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
+  * fall damage away. For your own world or server.
+  */
+ public final class BoatClutchModule extends Module {
+-    private final HotbarFetch fetch = new HotbarFetch();
++    private final HotbarFetch fetch = new HotbarFetch(Turns.SAVE);
+     private int mounting; // ticks left to get into the boat just placed
+ 
+     public BoatClutchModule() {
+@@ -43,6 +43,7 @@ public final class BoatClutchModule extends Module {
+             if (!p.level().getBlockState(p.blockPosition().below(i)).isAir()) near = true;
+         }
+         if (!near || !fetch.take(mc, BoatClutchModule::isBoat)) return;
++        Turns.take(this, Turns.SAVE, 2, dev.visudo.core.Claims.Part.LOOK);
+         p.setXRot(90);
+         InteractionResult r = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+         if (r instanceof InteractionResult.Success) {
