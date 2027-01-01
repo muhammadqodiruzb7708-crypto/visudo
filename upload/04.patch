@@ -1,0 +1,1125 @@
+diff --git a/src/client/java/dev/visudo/client/modules/AutoClutchModule.java b/src/client/java/dev/visudo/client/modules/AutoClutchModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad68a7dd42f951aff1d1d7b71db54a1d805f4b0b
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoClutchModule.java
+@@ -0,0 +1,58 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.Module;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Yiqilayotganda yerga yetishdan oldin yumshoq blok qo'yadi: o'rgimchak to'ri, shilimshiq yoki pichan. Nether'da suv quyilmaydi, bular ishlaydi. */
++public final class AutoClutchModule extends Module {
++    private static final List<String> SOFT = List.of("cobweb", "slime_block", "hay_block", "honey_block");
++    private int wait, placed;
++
++    public AutoClutchModule() {
++        super("auto-clutch", "Yiqilayotganda oyoq ostiga to'r, shilimshiq yoki pichan qo'yib, zarardan saqlaydi.", Category.PLAYER);
++    }
++
++    public int placed() {
++        return placed;
++    }
++
++    @Override
++    protected void onEnable() {
++        wait = placed = 0;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (wait > 0) wait--;
++        if (!FoeModule.ready(mc) || wait > 0 || p.onGround() || p.getAbilities().flying || p.isFallFlying() || p.isPassenger() || p.isInWater()) return;
++        if (p.fallDistance < 4 || smash(p)) return;
++        Vec3 from = p.position(), to = from.add(0, -3, 0);
++        var hit = mc.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p));
++        if (hit.getType() == HitResult.Type.MISS || p.getEyeY() - hit.getLocation().y > p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE) || !mc.level.getFluidState(hit.getBlockPos()).isEmpty()) return;
++        BlockPos at = hit.getBlockPos().above();
++        for (String want : SOFT) {
++            int slot = FoeModule.slot(p, s -> Inv.path(s).equals(want));
++            boolean solid = !want.equals("cobweb");
++            if (slot < 0 || solid && p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(at)) || !Place.canReplace(mc.level, at)) continue;
++            if (Turns.quick(this, Turns.SAVE, mc, slot, () -> FoeModule.click(mc, at.below(), net.minecraft.core.Direction.UP, net.minecraft.world.InteractionHand.MAIN_HAND))) {
++                placed++;
++                wait = 10;
++            }
++            return;
++        }
++    }
++
++    /** Mace bilan tushib urish ketyapti: zarba yiqilishni o'zi bekor qiladi. */
++    private static boolean smash(LocalPlayer p) {
++        return dev.visudo.core.Modules.get("mace-pvp") instanceof MacePvpModule m && m.isEnabled() && m.diving();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoCobwebModule.java b/src/client/java/dev/visudo/client/modules/AutoCobwebModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a2f4d40601d5dbb03b2da7788d2219954d1918a
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoCobwebModule.java
+@@ -0,0 +1,49 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.IntSetting;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.phys.Vec3;
++
++/** Nishonning oyog'iga o'rgimchak to'ri qo'yib, sekinlatadi. Harakat tomoniga qarab, u bosadigan katakka qo'yadi. */
++public final class AutoCobwebModule extends FoeModule {
++    private final IntSetting delay = add(new IntSetting("delay", "Ikki to'r orasidagi tik.", 12, 2, 100));
++    private int wait, placed;
++
++    public AutoCobwebModule() {
++        super("auto-cobweb", "Nishonning oyog'i ostiga o'rgimchak to'ri qo'yib, sekinlatadi.", 4.5, 6);
++    }
++
++    public int placed() {
++        return placed;
++    }
++
++    @Override
++    protected void onEnable() {
++        wait = placed = 0;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (wait-- > 0 || !ready(mc) || Fight.isBusy()) return;
++        LocalPlayer p = mc.player;
++        int web = slot(p, s -> s.is(Items.COBWEB));
++        LivingEntity foe = web < 0 ? null : target(mc, true);
++        if (foe == null || mc.level.getBlockState(foe.blockPosition()).is(Blocks.COBWEB)) return;
++        Vec3 v = speed(foe);
++        for (int k = 3; k >= 0; k--) {
++            BlockPos at = BlockPos.containing(foe.getX() + v.x * k, foe.getY() + 0.1, foe.getZ() + v.z * k);
++            if (!Place.possible(mc, at) || at.distToCenterSqr(p.getX(), at.getY() + 0.5, p.getZ()) < 1.6) continue;
++            if (Turns.quick(this, Turns.GUARD, mc, web, () -> Place.place(mc, at))) {
++                placed++;
++                wait = delay.get();
++            }
++            return;
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoCrossbowModule.java b/src/client/java/dev/visudo/client/modules/AutoCrossbowModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3910a8f7472a7f3a01f4c2e70b0c95958fe3c01f
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoCrossbowModule.java
+@@ -0,0 +1,98 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Claims.Part;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.tags.ItemTags;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.CrossbowItem;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++
++/** Hotbardagi hamma arbaletni oldindan o'qlab qo'yadi, raqib ko'ringanda navbat bilan otadi. */
++public final class AutoCrossbowModule extends FoeModule {
++    private final Place.Hand hand = new Place.Hand(Turns.ATTACK - 1);
++    private boolean loading, aimed;
++    private int shots, ticks, wait;
++
++    public AutoCrossbowModule() {
++        super("auto-crossbow", "Arbaletlarni o'zi o'qlaydi va raqib ko'ringanda navbat bilan otadi.", 30, 48);
++    }
++
++    public int shots() {
++        return shots;
++    }
++
++    @Override
++    protected void onEnable() {
++        loading = false;
++        shots = wait = 0;
++    }
++
++    private void stop(Minecraft mc) {
++        if (loading) Turns.key(this, mc.options.keyUse, false);
++        loading = false;
++        if (Turns.away(hand)) hand.restore(mc.player);
++    }
++
++    @Override
++    protected void onDisable() {
++        stop(Minecraft.getInstance());
++    }
++
++    private static boolean loaded(ItemStack s) {
++        return s.is(Items.CROSSBOW) && CrossbowItem.isCharged(s);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (wait > 0) wait--;
++        if (!ready(mc) || Fight.isBusy()) {
++            stop(mc);
++            return;
++        }
++        if (loading) {
++            ItemStack now = p.getMainHandItem();
++            if (!hand.free() || !now.is(Items.CROSSBOW) || ++ticks > 60) {
++                stop(mc);
++                return;
++            }
++            if (loaded(now)) { // o'qlanganini server aytadi: shungacha ushlab turiladi
++                Turns.key(this, mc.options.keyUse, false);
++                if (p.isUsingItem()) mc.gameMode.releaseUsingItem(p);
++                stop(mc);
++                wait = 2;
++            } else {
++                Turns.key(this, mc.options.keyUse, true);
++            }
++            return;
++        }
++        if (wait > 0 || p.isUsingItem()) return;
++        int full = slot(p, AutoCrossbowModule::loaded);
++        LivingEntity foe = full < 0 ? null : target(mc, true);
++        double[] aim = foe == null ? null : lead(p, foe, 3.15, 0.05);
++        if (aim != null && Turns.take(hand, Turns.ATTACK - 1, 1, Part.HAND, Part.LOOK)) {
++            // arbalet bosh qaragan tomonga otadi: avval buriladi, server buni ko'rgach keyingi tickda otadi
++            boolean set = aimed && Math.abs(net.minecraft.util.Mth.wrapDegrees((float) aim[0] - p.getYRot())) < 2 && Math.abs(aim[1] - p.getXRot()) < 2;
++            aimed = turn(p, aim[0], aim[1], 60) < 0.5;
++            if (set && Turns.quick(hand, Turns.ATTACK - 1, mc, full, () -> useAt(mc, aim[0], aim[1], InteractionHand.MAIN_HAND))) {
++                shots++;
++                wait = 3;
++                aimed = false;
++            }
++            return;
++        }
++        int empty = slot(p, s -> s.is(Items.CROSSBOW) && !CrossbowItem.isCharged(s));
++        if (empty < 0 || PilotHands.count(p, s -> s.is(ItemTags.ARROWS)) == 0 && !p.getAbilities().instabuild) {
++            if (Turns.away(hand)) hand.restore(p);
++            return;
++        }
++        if (!hand.select(p, empty)) return;
++        loading = true;
++        ticks = 0;
++        Turns.key(this, mc.options.keyUse, true);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoDropModule.java b/src/client/java/dev/visudo/client/modules/AutoDropModule.java
+index 9d4823318761bc5d8bc1054f61aa2ca029e2642f..2d71f5a08cebe2a401b6497b95d55ad2f7dd3f5c 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoDropModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoDropModule.java
+@@ -22,7 +22,7 @@ public final class AutoDropModule extends Module {
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (wait-- > 0 || !Inv.ready(mc)) return;
++        if (wait-- > 0 || !Inv.ready(mc) || !Turns.open(this, Turns.IDLE, dev.visudo.core.Claims.Part.BAG)) return;
+         wait = 5;
+         for (int slot = Inv.BAG_FIRST; slot < Inv.BAG_END; slot++) {
+             if (junk(Inv.stack(mc.player, slot))) {
+diff --git a/src/client/java/dev/visudo/client/modules/AutoEatModule.java b/src/client/java/dev/visudo/client/modules/AutoEatModule.java
+index 56dfc6a4d502652d2fb6790069c236d3aab5861b..68bf99a9a804b1dace006c3833ee5881c5b80170 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoEatModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoEatModule.java
+@@ -14,7 +14,6 @@ import net.minecraft.world.item.Items;
+ public final class AutoEatModule extends Module {
+     private final IntSetting hunger = add(new IntSetting("hunger", "Ochlik shu darajaga tushganda yeydi (20 = to'q).", 14, 1, 19));
+     private boolean eating;
+-    private int previousSlot;
+     private int eatingTicks;
+ 
+     public AutoEatModule() {
+@@ -31,24 +30,26 @@ public final class AutoEatModule extends Module {
+         }
+         if (eating) {
+             eatingTicks++;
++            Fight.busy();
++            Turns.take(this, Turns.FOOD, 2, dev.visudo.core.Claims.Part.HAND);
+             boolean done = (eatingTicks > 3 && !p.isUsingItem()) || p.getFoodData().getFoodLevel() >= 20 || eatingTicks > 100;
+             if (done) stop(mc);
+-            else mc.options.keyUse.setDown(true);
++            else Turns.key(this, mc.options.keyUse, true);
+             return;
+         }
+-        if (p.getFoodData().getFoodLevel() > hunger.get()) return;
++        if (p.getFoodData().getFoodLevel() > hunger.get() || p.isUsingItem() || Fight.isBusy()) return;
+         int slot = bestFood(p);
+         if (slot < 0) return;
+-        previousSlot = p.getInventory().getSelectedSlot();
+-        p.getInventory().setSelectedSlot(slot);
++        if (!Turns.select(this, Turns.FOOD, p, slot, 2)) return;
++        Fight.busy();
+         eating = true;
+         eatingTicks = 0;
+-        mc.options.keyUse.setDown(true);
++        Turns.key(this, mc.options.keyUse, true);
+     }
+ 
+     private void stop(Minecraft mc) {
+-        mc.options.keyUse.setDown(false);
+-        if (mc.player != null) mc.player.getInventory().setSelectedSlot(previousSlot);
++        Turns.key(this, mc.options.keyUse, false);
++        Turns.restore(this, mc.player);
+         eating = false;
+     }
+ 
+diff --git a/src/client/java/dev/visudo/client/modules/AutoFarmModule.java b/src/client/java/dev/visudo/client/modules/AutoFarmModule.java
+index 2575cf627c5da2e9dca45520d67db3d0697ab0e4..c0b9cb7d805662e0a1ca3c5f0c03d1f96ba64d04 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoFarmModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoFarmModule.java
+@@ -48,12 +48,11 @@ public final class AutoFarmModule extends Module {
+         for (int i = 0; i < 9; i++) {
+             ItemStack s = p.getInventory().getItem(i);
+             if (s.is(Items.WHEAT_SEEDS) || s.is(Items.CARROT) || s.is(Items.POTATO) || s.is(Items.BEETROOT_SEEDS)) {
+-                int old = p.getInventory().getSelectedSlot();
+-                p.getInventory().setSelectedSlot(i);
+                 Vec3 hit = new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+-                mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(hit, Direction.UP, pos.below(), false));
+-                p.getInventory().setSelectedSlot(old);
+-                return true;
++                return Turns.quick(AutoFarmModule.class, Turns.WORK, mc, i, () -> {
++                    mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(hit, Direction.UP, pos.below(), false));
++                    return true;
++                });
+             }
+         }
+         return false;
+diff --git a/src/client/java/dev/visudo/client/modules/AutoGappleModule.java b/src/client/java/dev/visudo/client/modules/AutoGappleModule.java
+index 12f9bef8aaca9628e94f3e5b632e490ac17d15c5..b630f4f830eaff651be083b56a78f89db98fa0f5 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoGappleModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoGappleModule.java
+@@ -5,56 +5,71 @@ import dev.visudo.core.IntSetting;
+ import dev.visudo.core.Module;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.effect.MobEffects;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ 
+-/** Eats a golden apple from the hotbar when health falls to the set level, then goes back to the old slot. */
++/**
++ * Eats a golden apple when health gets low, also one from the bag. The enchanted one is kept for real trouble. While it
++ * eats, the other combat modules leave the hand alone.
++ */
+ public final class AutoGappleModule extends Module {
+     private final IntSetting health = add(new IntSetting("health", "Jon shu darajaga tushganda oltin olma yeydi (20 = to'la).", 10, 1, 19));
++    private final IntSetting strong = add(new IntSetting("sehrli-olma", "Jon shundan kam bo'lsa, sehrli oltin olmani yeydi (0 = tegmaydi).", 5, 0, 19));
++    private final HotbarFetch hand = new HotbarFetch(Turns.SAVE);
+     private boolean eating;
+-    private int previousSlot;
+-    private int eatingTicks;
++    private int ticks, wait;
+ 
+     public AutoGappleModule() {
+-        super("auto-gapple", "Jon kamayganda oltin olma yeydi.", Category.COMBAT);
++        super("auto-gapple", "Jon kamayganda oltin olma yeydi (sumkadagisini ham oladi).", Category.COMBAT);
++    }
++
++    /** Hozir yeyaptimi (sinov uchun ham). */
++    public boolean eating() {
++        return eating;
+     }
+ 
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (p == null || mc.gameMode == null || mc.screen != null) {
++        if (wait > 0) wait--;
++        if (p == null || mc.gameMode == null || !p.isAlive() || mc.screen != null) {
+             if (eating) stop(mc);
+             return;
+         }
+         if (eating) {
+-            eatingTicks++;
+-            if ((eatingTicks > 3 && !p.isUsingItem()) || eatingTicks > 40) stop(mc);
+-            else mc.options.keyUse.setDown(true);
++            Fight.busy();
++            if (++ticks > 4 && !p.isUsingItem() || ticks > 50) stop(mc);
++            else Turns.key(this, mc.options.keyUse, true);
+             return;
+         }
+-        if (p.getHealth() > health.get() || p.isUsingItem()) return;
+-        for (int i = 0; i < 9; i++) {
+-            ItemStack s = p.getInventory().getItem(i);
+-            if (s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE)) {
+-                previousSlot = p.getInventory().getSelectedSlot();
+-                p.getInventory().setSelectedSlot(i);
+-                eating = true;
+-                eatingTicks = 0;
+-                mc.options.keyUse.setDown(true);
+-                return;
+-            }
+-        }
++        hand.restore(mc);
++        boolean last = strong.get() > 0 && p.getHealth() <= strong.get() && take(mc, true);
++        if (!last && (p.getHealth() > health.get() || wait > 0 || p.hasEffect(MobEffects.REGENERATION) && p.getAbsorptionAmount() > 0 || !take(mc, false))) return;
++        eating = true;
++        ticks = 0;
++        Fight.busy();
++        Turns.key(this, mc.options.keyUse, true);
++    }
++
++    private boolean take(Minecraft mc, boolean enchanted) {
++        if (MobShieldModule.raisedByUs()) MobShieldModule.lower(mc, 4);
++        if (mc.player.isUsingItem()) return false;
++        return hand.take(mc, (ItemStack s) -> s.is(enchanted ? Items.ENCHANTED_GOLDEN_APPLE : Items.GOLDEN_APPLE));
+     }
+ 
+     private void stop(Minecraft mc) {
+-        mc.options.keyUse.setDown(false);
+-        if (mc.player != null) mc.player.getInventory().setSelectedSlot(previousSlot);
++        Turns.key(this, mc.options.keyUse, false);
+         eating = false;
++        wait = 10;
++        hand.restore(mc);
+     }
+ 
+     @Override
+     protected void onDisable() {
+-        if (eating) stop(Minecraft.getInstance());
++        Minecraft mc = Minecraft.getInstance();
++        if (eating) stop(mc);
++        hand.restore(mc);
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoLadderModule.java b/src/client/java/dev/visudo/client/modules/AutoLadderModule.java
+index 01690498c7eef5be72f87d37d8200a5073b864a3..223c30ae19c28d63f7bdc197e1918737aab843a0 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoLadderModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoLadderModule.java
+@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
+  * you: in the cell of your feet and in the one below. Clicks like a player does, then puts things back.
+  */
+ public final class AutoLadderModule extends Module {
+-    private final HotbarFetch fetch = new HotbarFetch();
++    private final HotbarFetch fetch = new HotbarFetch(Turns.WORK);
+ 
+     public AutoLadderModule() {
+         super("auto-ladder", "Chuqurga tushayotganda devorga narvon qo'yadi.", Category.WORLD);
+diff --git a/src/client/java/dev/visudo/client/modules/AutoLavaModule.java b/src/client/java/dev/visudo/client/modules/AutoLavaModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a29d5a1a4b36a919f30620408f3bd5288326f8b9
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoLavaModule.java
+@@ -0,0 +1,74 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.IntSetting;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.phys.Vec3;
++
++/** Nishonning oyog'iga lava quyadi va bir ozdan keyin chelakka qaytarib oladi. O'zingizga yaqin joyga quymaydi. */
++public final class AutoLavaModule extends FoeModule {
++    private final IntSetting keep = add(new IntSetting("ticks", "Lava necha tick turadi, keyin qaytarib olinadi.", 12, 4, 60));
++    private BlockPos lava;
++    private int left, wait, poured, taken;
++
++    public AutoLavaModule() {
++        super("auto-lava", "Nishonning oyog'iga lava quyib, keyin chelakka qaytarib oladi.", 4, 5);
++    }
++
++    public int poured() {
++        return poured;
++    }
++
++    public int taken() {
++        return taken;
++    }
++
++    @Override
++    protected void onEnable() {
++        lava = null;
++        wait = poured = taken = 0;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (wait > 0) wait--;
++        if (!ready(mc)) return;
++        LocalPlayer p = mc.player;
++        if (lava != null) {
++            if (left-- > 0) return;
++            int empty = slot(p, s -> s.is(Items.BUCKET));
++            if (!mc.level.getFluidState(lava).isSource() || empty < 0 || left < -60) {
++                lava = null;
++                return;
++            }
++            Vec3 c = Vec3.atCenterOf(lava).add(0, 0.2, 0);
++            if (aimed(mc, empty, c)) {
++                taken++;
++                lava = null;
++                wait = 20;
++            }
++            return;
++        }
++        int full = slot(p, s -> s.is(Items.LAVA_BUCKET));
++        LivingEntity foe = wait > 0 || full < 0 || Fight.isBusy() ? null : target(mc, true);
++        if (foe == null || foe.fireImmune() || distance(p, foe) < 1.8 || foe.isInWater()) return;
++        BlockPos at = foe.blockPosition();
++        if (!Place.canReplace(mc.level, at) || !mc.level.getFluidState(at).isEmpty() || mc.level.getBlockState(at.below()).getCollisionShape(mc.level, at.below()).isEmpty()) return;
++        if (aimed(mc, full, Vec3.atBottomCenterOf(at))) {
++            lava = at;
++            left = keep.get();
++            poured++;
++        }
++    }
++
++    private boolean aimed(Minecraft mc, int slot, Vec3 at) {
++        Vec3 d = at.subtract(mc.player.getEyePosition());
++        return Turns.quick(this, Turns.GUARD, mc, slot, () -> useAt(mc, Fight.yaw(d.x, d.z), Fight.pitch(d.x, d.y, d.z), InteractionHand.MAIN_HAND));
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoMilkModule.java b/src/client/java/dev/visudo/client/modules/AutoMilkModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..2decc5426b1685621094777bcedff5fc22fe1a16
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoMilkModule.java
+@@ -0,0 +1,79 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.IntSetting;
++import dev.visudo.core.Module;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.effect.MobEffectCategory;
++import net.minecraft.world.effect.MobEffectInstance;
++import net.minecraft.world.item.Items;
++
++/** Zahar, so'lish, sekinlik va boshqa yomon effekt tushsa, sut ichadi. Foydali effektlar ko'p bo'lsa, ularni ham o'chirmaslik uchun kutadi. */
++public final class AutoMilkModule extends Module {
++    private final IntSetting least = add(new IntSetting("soniya", "Yomon effekt kamida shuncha soniya qolganda ichadi.", 4, 1, 60));
++    private final HotbarFetch hand = new HotbarFetch(Turns.FOOD);
++    private boolean drinking;
++    private int ticks, wait, drunk;
++
++    public AutoMilkModule() {
++        super("auto-milk", "Zahar, so'lish yoki sekinlik tushsa, sut ichadi.", Category.COMBAT);
++    }
++
++    public int drunk() {
++        return drunk;
++    }
++
++    private boolean sick(LocalPlayer p) {
++        int bad = 0, good = 0;
++        for (MobEffectInstance e : p.getActiveEffects()) {
++            if (e.getDuration() < least.get() * 20 && !e.isInfiniteDuration()) continue;
++            if (e.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) bad++;
++            else if (e.getEffect().value().getCategory() == MobEffectCategory.BENEFICIAL) good++;
++        }
++        return bad > 0 && bad >= good;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (wait > 0) wait--;
++        if (!FoeModule.ready(mc)) {
++            if (drinking) stop(mc);
++            return;
++        }
++        if (drinking) {
++            Fight.busy();
++            Turns.take(hand, Turns.FOOD, 2, dev.visudo.core.Claims.Part.HAND);
++            if (++ticks > 4 && !p.isUsingItem() || ticks > 50) {
++                if (!sick(p)) drunk++;
++                stop(mc);
++            } else {
++                Turns.key(this, mc.options.keyUse, true);
++            }
++            return;
++        }
++        if (wait > 0 || Fight.isBusy() || !sick(p)) return;
++        if (MobShieldModule.raisedByUs()) MobShieldModule.lower(mc, 4);
++        if (p.isUsingItem() || !hand.take(mc, s -> s.is(Items.MILK_BUCKET))) return;
++        drinking = true;
++        ticks = 0;
++        Fight.busy();
++        Turns.key(this, mc.options.keyUse, true);
++    }
++
++    private void stop(Minecraft mc) {
++        Turns.key(this, mc.options.keyUse, false);
++        drinking = false;
++        wait = 20;
++        hand.restore(mc);
++    }
++
++    @Override
++    protected void onDisable() {
++        Minecraft mc = Minecraft.getInstance();
++        if (drinking) stop(mc);
++        hand.restore(mc);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoPearlModule.java b/src/client/java/dev/visudo/client/modules/AutoPearlModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b88d508f3d03cdfcde249d6bdd3011f2e0375fc
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoPearlModule.java
+@@ -0,0 +1,65 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.IntSetting;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.phys.Vec3;
++
++/** Jon kamayganda raqibdan eng uzoqqa olib boradigan joyga ender marvaridi otadi. Marvarid 5 zarar beradi: bunga jon yetmasa va totem bo'lmasa otmaydi. */
++public final class AutoPearlModule extends FoeModule {
++    private final IntSetting health = add(new IntSetting("health", "Jon shundan kam bo'lsa qochadi.", 8, 1, 19));
++    private int wait, thrown;
++
++    public AutoPearlModule() {
++        super("auto-pearl", "Jon kamayganda ender marvaridi otib, raqibdan uzoqlashadi.", 10, 24);
++        group("Qochish", health);
++    }
++
++    public int thrown() {
++        return thrown;
++    }
++
++    @Override
++    protected void onEnable() {
++        wait = thrown = 0;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (wait > 0) wait--;
++        if (wait > 0 || !ready(mc)) return;
++        LocalPlayer p = mc.player;
++        if (p.getHealth() > health.get()) return;
++        boolean totem = p.getOffhandItem().is(Items.TOTEM_OF_UNDYING) || p.getMainHandItem().is(Items.TOTEM_OF_UNDYING);
++        if (Bang.health(p) <= 5.5 && !totem) return;
++        int pearl = slot(p, s -> s.is(Items.ENDER_PEARL));
++        LivingEntity foe = pearl < 0 || p.getCooldowns().isOnCooldown(p.getInventory().getItem(pearl)) ? null : target(mc, false);
++        if (foe == null) return;
++        float away = Fight.yaw(p.getX() - foe.getX(), p.getZ() - foe.getZ());
++        double[] best = null;
++        double far = distance(p, foe) + 8;
++        for (int side = -60; side <= 60; side += 15) {
++            for (int pitch = -45; pitch <= 0; pitch += 9) {
++                Vec3 to = PilotPearl.landing(p, away + side, pitch);
++                if (to == null) continue;
++                double d = to.distanceTo(foe.position()) - Math.abs(side) * 0.05;
++                if (d <= far) continue;
++                far = d;
++                best = new double[] {away + side, pitch};
++            }
++        }
++        if (best == null) {
++            wait = 5;
++            return;
++        }
++        double[] aim = best;
++        if (Turns.quick(this, Turns.SAVE, mc, pearl, () -> useAt(mc, aim[0], aim[1], InteractionHand.MAIN_HAND))) {
++            thrown++;
++            wait = 80;
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoPotionModule.java b/src/client/java/dev/visudo/client/modules/AutoPotionModule.java
+index 6312e4ca31554b2cc0b96b100c62a1c63fe53347..34cb75de11469efc19c7fc5cb0df86ff6471e39b 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoPotionModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoPotionModule.java
+@@ -1,49 +1,74 @@
+ package dev.visudo.client.modules;
+ 
++import dev.visudo.core.BoolSetting;
+ import dev.visudo.core.Category;
+ import dev.visudo.core.IntSetting;
+ import dev.visudo.core.Module;
++import java.util.function.Predicate;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.Holder;
+ import net.minecraft.core.component.DataComponents;
+ import net.minecraft.world.InteractionHand;
++import net.minecraft.world.effect.MobEffect;
++import net.minecraft.world.effect.MobEffectInstance;
++import net.minecraft.world.effect.MobEffects;
++import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.alchemy.PotionContents;
+-import net.minecraft.world.item.alchemy.Potions;
+ 
+-/** Throws a splash healing potion from the hotbar at the player's own feet when health is low. */
++/** Throws splash potions at your own feet: healing when health is low, and strength, speed and fire resistance when a fight is near. */
+ public final class AutoPotionModule extends Module {
+-    private final IntSetting health = add(new IntSetting("health", "Jon shu darajaga tushganda dori otadi (20 = to'la).", 10, 1, 19));
++    private final IntSetting health = add(new IntSetting("health", "Jon shu darajaga tushganda shifo dorisini otadi (20 = to'la).", 10, 1, 19));
++    private final BoolSetting buffs = add(new BoolSetting("jang-dorilari", "Dushman yaqin bo'lsa, tugagan kuch, tezlik va olovga chidamlilik dorisini yangilaydi.", true));
+     private int wait;
+ 
+     public AutoPotionModule() {
+-        super("auto-potion", "Jon kamayganda shifo dorisini (splash) otadi.", Category.COMBAT);
++        super("auto-potion", "Jon kamayganda shifo, jang oldidan kuch va tezlik dorisini (splash) otadi.", Category.COMBAT);
+     }
+ 
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (wait-- > 0 || p == null || mc.gameMode == null || mc.screen != null || p.isUsingItem() || p.getHealth() > health.get()) return;
+-        for (int i = 0; i < 9; i++) {
+-            if (healing(p.getInventory().getItem(i))) {
+-                int old = p.getInventory().getSelectedSlot();
+-                float pitch = p.getXRot();
+-                p.getInventory().setSelectedSlot(i);
+-                p.setXRot(90);
+-                mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+-                p.setXRot(pitch);
+-                p.getInventory().setSelectedSlot(old);
+-                wait = 20;
+-                return;
+-            }
++        if (wait > 0) {
++            wait--;
++            return;
+         }
++        if (p == null || mc.level == null || mc.gameMode == null || mc.screen != null || !p.isAlive() || Fight.isBusy()) return;
++        if (p.getHealth() <= health.get() && toss(mc, p, MobEffects.INSTANT_HEALTH)) return;
++        if (!buffs.get() || !p.onGround() || !enemyNear(mc, p)) return;
++        if (missing(p, MobEffects.STRENGTH) && toss(mc, p, MobEffects.STRENGTH)) return;
++        if (missing(p, MobEffects.SPEED) && toss(mc, p, MobEffects.SPEED)) return;
++        if (p.isOnFire() && missing(p, MobEffects.FIRE_RESISTANCE)) toss(mc, p, MobEffects.FIRE_RESISTANCE);
++    }
++
++    private static boolean missing(LocalPlayer p, Holder<MobEffect> e) {
++        MobEffectInstance have = p.getEffect(e);
++        return have == null || have.getDuration() < 60 && !have.isInfiniteDuration();
+     }
+ 
+-    private static boolean healing(ItemStack s) {
+-        if (!s.is(Items.SPLASH_POTION)) return false;
+-        PotionContents c = s.get(DataComponents.POTION_CONTENTS);
+-        return c != null && (c.is(Potions.HEALING) || c.is(Potions.STRONG_HEALING));
++    private static boolean enemyNear(Minecraft mc, LocalPlayer p) {
++        for (Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(12))) if (Fight.wanted(p, e, true, true, false, false) && p.hasLineOfSight(e)) return true;
++        return false;
++    }
++
++    private boolean toss(Minecraft mc, LocalPlayer p, Holder<MobEffect> effect) {
++        Predicate<ItemStack> want = s -> {
++            PotionContents c = s.is(Items.SPLASH_POTION) ? s.get(DataComponents.POTION_CONTENTS) : null;
++            if (c == null) return false;
++            for (MobEffectInstance i : c.getAllEffects()) if (i.getEffect().equals(effect)) return true;
++            return false;
++        };
++        for (int i = 0; i < 9; i++) {
++            if (!want.test(p.getInventory().getItem(i))) continue;
++            boolean done = Turns.quick(this, Turns.SAVE, mc, i, () -> FoeModule.useAt(mc, p.getYRot(), 90, InteractionHand.MAIN_HAND));
++            if (!done) return false;
++            Fight.busy();
++            wait = 12;
++            return true;
++        }
++        return false;
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoRefillModule.java b/src/client/java/dev/visudo/client/modules/AutoRefillModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5220180c412d89837b5bc9dda65352fd97f49a1d
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoRefillModule.java
+@@ -0,0 +1,66 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.Module;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.inventory.ClickType;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++
++/** Hotbardagi jang buyumi butunlay tugasa (totem, olma, kristal, marvarid, dori), o'sha katakka sumkadan xuddi shunday yangisini qo'yadi. */
++public final class AutoRefillModule extends Module {
++    private final Item[] had = new Item[9];
++    private final int[] empty = new int[9];
++    private int filled;
++
++    public AutoRefillModule() {
++        super("auto-refill", "Hotbardagi jang buyumi tugasa, o'sha katakka sumkadan yangisini qo'yadi.", Category.COMBAT);
++    }
++
++    public int filled() {
++        return filled;
++    }
++
++    @Override
++    protected void onEnable() {
++        java.util.Arrays.fill(had, null);
++        java.util.Arrays.fill(empty, 0);
++        filled = 0;
++    }
++
++    private static boolean fight(ItemStack s) {
++        return s.is(Items.TOTEM_OF_UNDYING) || s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE) || s.is(Items.END_CRYSTAL) || s.is(Items.ENDER_PEARL) || s.is(Items.WIND_CHARGE)
++            || s.is(Items.SPLASH_POTION) || s.is(Items.OBSIDIAN) || s.is(Items.EXPERIENCE_BOTTLE) || s.is(Items.COBWEB) || s.is(Items.RESPAWN_ANCHOR) || s.is(Items.GLOWSTONE)
++            || s.is(Items.TNT_MINECART) || s.is(net.minecraft.tags.ItemTags.BEDS) || s.is(net.minecraft.tags.ItemTags.RAILS);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (p == null || !p.isAlive()) {
++            java.util.Arrays.fill(had, null);
++            return;
++        }
++        boolean can = Inv.ready(mc) && Turns.open(this, Turns.IDLE, Part.BAG);
++        for (int i = 0; i < 9; i++) {
++            ItemStack s = p.getInventory().getItem(i);
++            if (!s.isEmpty()) {
++                had[i] = fight(s) ? s.getItem() : null;
++                empty[i] = 0;
++                continue;
++            }
++            if (had[i] == null || ++empty[i] < 3 || !can) continue; // ikki tick kutadi: boshqa modul buyumni vaqtincha olgan bo'lishi mumkin
++            if (empty[i] > 100) had[i] = null;
++            for (int slot = Inv.BAG_FIRST; slot < Inv.BAG_END; slot++) {
++                if (!Inv.stack(p, slot).is(had[i])) continue;
++                mc.gameMode.handleInventoryMouseClick(p.inventoryMenu.containerId, slot, i, ClickType.SWAP, p);
++                filled++;
++                return;
++            }
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/AutoReplenishModule.java b/src/client/java/dev/visudo/client/modules/AutoReplenishModule.java
+index 91298fe4b34846d4b5524d3e9d7f5a8f503c91b9..f1f87975e9c0372460719e4d5dc2e97ca7817c17 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoReplenishModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoReplenishModule.java
+@@ -27,7 +27,7 @@ public final class AutoReplenishModule extends Module {
+         if (--timer > 0) return;
+         timer = delay.get();
+         Minecraft mc = Minecraft.getInstance();
+-        if (!Inv.ready(mc)) return;
++        if (!Inv.ready(mc) || !Turns.open(this, Turns.IDLE, dev.visudo.core.Claims.Part.BAG)) return;
+         LocalPlayer p = mc.player;
+         for (int slot = Inv.HOTBAR_FIRST; slot < Inv.HOTBAR_END; slot++) {
+             ItemStack st = Inv.stack(p, slot);
+diff --git a/src/client/java/dev/visudo/client/modules/AutoToolModule.java b/src/client/java/dev/visudo/client/modules/AutoToolModule.java
+index 65281eb6fed09dec86b4d9d7ffe8611f8b37e47e..aba7d82bc5016018b7a80725658b5f3dcca3696d 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoToolModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoToolModule.java
+@@ -11,8 +11,6 @@ import net.minecraft.world.phys.HitResult;
+ 
+ /** While you dig a block, picks the fastest tool from the hotbar; puts the old slot back when you stop. */
+ public final class AutoToolModule extends Module {
+-    private int previousSlot = -1;
+-
+     public AutoToolModule() {
+         super("auto-tool", "Blokni qazishda eng tez asbobni o'zi tanlaydi.", Category.PLAYER);
+     }
+@@ -41,20 +39,16 @@ public final class AutoToolModule extends Module {
+             }
+         }
+         if (best != current) {
+-            if (previousSlot < 0) previousSlot = current;
+-            p.getInventory().setSelectedSlot(best);
++            Turns.select(this, Turns.WORK, p, best, 2);
+         }
+     }
+ 
+     private void restore(LocalPlayer p) {
+-        if (previousSlot >= 0) p.getInventory().setSelectedSlot(previousSlot);
+-        previousSlot = -1;
++        if (Turns.away(this)) Turns.restore(this, p);
+     }
+ 
+     @Override
+     protected void onDisable() {
+-        LocalPlayer p = Minecraft.getInstance().player;
+-        if (p != null) restore(p);
+-        previousSlot = -1;
++        restore(Minecraft.getInstance().player);
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoTorchModule.java b/src/client/java/dev/visudo/client/modules/AutoTorchModule.java
+index aa7f23a20a922c1e9de92729f73ca46404c0bcbe..ab61a148fa31f5917df829bc2686038b2d430590 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoTorchModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoTorchModule.java
+@@ -33,11 +33,11 @@ public final class AutoTorchModule extends Module {
+         if (mc.level.getBrightness(LightLayer.BLOCK, pos) >= light.get()) return;
+         for (int i = 0; i < 9; i++) {
+             if (p.getInventory().getItem(i).is(Items.TORCH)) {
+-                int old = p.getInventory().getSelectedSlot();
+-                p.getInventory().setSelectedSlot(i);
+                 Vec3 hit = new Vec3(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+-                mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(hit, Direction.UP, floor, false));
+-                p.getInventory().setSelectedSlot(old);
++                if (!Turns.quick(this, Turns.WORK, mc, i, () -> {
++                    mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(hit, Direction.UP, floor, false));
++                    return true;
++                })) return;
+                 wait = 20;
+                 return;
+             }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoTotemModule.java b/src/client/java/dev/visudo/client/modules/AutoTotemModule.java
+index f4c1c06fd6bdf03bc063b654faca531e44e64c8c..2fc09a2073e0f2c0346ded21ba6c00e1650bf113 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoTotemModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoTotemModule.java
+@@ -1,27 +1,75 @@
+ package dev.visudo.client.modules;
+ 
+ import dev.visudo.core.Category;
++import dev.visudo.core.ChoiceSetting;
++import dev.visudo.core.DoubleSetting;
+ import dev.visudo.core.Module;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+ 
+-/** Puts a totem from the inventory into the off hand whenever the off hand has none. */
++/**
++ * Keeps a totem of undying in the off hand. A shield or end crystals there are left in place while your health is fine:
++ * the totem takes their place when it gets low, or when a fall would kill you, and they come back afterwards.
++ */
+ public final class AutoTotemModule extends Module {
+     private static final int OFFHAND = 45;
++    private static final String SMART = "xavf tug'ilganda", ALWAYS = "doim";
++    private final ChoiceSetting when = add(new ChoiceSetting("qachon", "Ikkinchi qo'lda qalqon yoki kristal bo'lsa, totem uni qachon almashtiradi.", SMART, SMART, ALWAYS));
++    private final DoubleSetting health = add(new DoubleSetting("health", "Jon shundan kam bo'lsa, xavf deb hisoblaydi.", 10, 1, 19));
++    /** Totem o'rniga qo'yilgan buyum turgan katak; xavf o'tgach qaytariladi. */
++    private int kept = -1;
+ 
+     public AutoTotemModule() {
+-        super("auto-totem", "Offhand'da totem bo'lmasa, inventardan qo'yadi.", Category.COMBAT);
++        super("auto-totem", "Ikkinchi qo'lga totem qo'yadi. Qalqon, kristal va olmani faqat xavf paytida almashtiradi.", Category.COMBAT);
++        showIf(() -> when.get().equals(SMART), health);
++    }
++
++    private boolean danger(LocalPlayer p) {
++        double hp = p.getHealth() + p.getAbsorptionAmount();
++        return hp <= health.get() || p.fallDistance - 3 >= hp - 2 && !p.isFallFlying();
++    }
++
++    private static boolean useful(ItemStack s) {
++        return s.is(Items.SHIELD) || s.is(Items.END_CRYSTAL) || s.is(Items.GOLDEN_APPLE);
++    }
++
++    /** Xavf bo'lganda o'zi qaytarib qo'yadimi: unda xavf yo'q paytda totemni olib qo'ysa bo'ladi. */
++    static boolean smart() {
++        return dev.visudo.core.Modules.get("auto-totem") instanceof AutoTotemModule m && m.isEnabled() && m.when.get().equals(SMART);
++    }
++
++    /** Ikkinchi qo'l hozir totemga kerakmi: boshqa modul unga tegmaydi. */
++    static boolean holds(LocalPlayer p) {
++        return dev.visudo.core.Modules.get("auto-totem") instanceof AutoTotemModule m && m.isEnabled() && (m.when.get().equals(ALWAYS) || m.danger(p));
++    }
++
++    @Override
++    protected void onEnable() {
++        kept = -1;
+     }
+ 
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (!Inv.ready(mc)) return;
+         LocalPlayer p = mc.player;
+-        if (Inv.stack(p, OFFHAND).is(Items.TOTEM_OF_UNDYING)) return;
++        if (p == null) return;
++        boolean smart = when.get().equals(SMART), danger = danger(p);
++        if (danger && MobShieldModule.raisedByUs()) MobShieldModule.lower(mc, 4); // qalqon ko'tarilgan paytda almashtirib bo'lmaydi
++        if (!Inv.ready(mc) || !Turns.open(this, danger ? Turns.SAVE + 1 : Turns.IDLE, dev.visudo.core.Claims.Part.BAG)) return;
++        ItemStack off = Inv.stack(p, OFFHAND);
++        if (off.is(Items.TOTEM_OF_UNDYING)) {
++            if (smart && !danger && kept >= 0 && p.getHealth() + p.getAbsorptionAmount() >= Math.min(p.getMaxHealth(), health.get() + 4)) {
++                if (useful(Inv.stack(p, kept))) Inv.exchange(mc, kept, OFFHAND);
++                kept = -1;
++            }
++            return;
++        }
++        if (smart && !danger && (useful(off) || OffhandModule.provides(p))) return;
+         for (int slot = Inv.BAG_FIRST; slot < Inv.HOTBAR_END; slot++) {
+             if (Inv.stack(p, slot).is(Items.TOTEM_OF_UNDYING)) {
++                if (useful(off)) kept = slot;
+                 Inv.exchange(mc, slot, OFFHAND);
+                 return;
+             }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoWalkModule.java b/src/client/java/dev/visudo/client/modules/AutoWalkModule.java
+index 15572a884237b0335a1e5f2e4d069fd13df211e7..99086fa7acbe465bca1eb866d069c38b62607806 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoWalkModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoWalkModule.java
+@@ -13,11 +13,12 @@ public final class AutoWalkModule extends Module {
+     @Override
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (mc.player != null && mc.screen == null) mc.options.keyUp.setDown(true);
++        if (mc.player != null && mc.screen == null && Turns.open(this, Turns.IDLE, dev.visudo.core.Claims.Part.MOVE)) Turns.key(this, mc.options.keyUp, true);
++        else Turns.key(this, mc.options.keyUp, false);
+     }
+ 
+     @Override
+     protected void onDisable() {
+-        Minecraft.getInstance().options.keyUp.setDown(false);
++        Turns.key(this, Minecraft.getInstance().options.keyUp, false);
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoWaterModule.java b/src/client/java/dev/visudo/client/modules/AutoWaterModule.java
+index 4884b3b79578ee9bb50cf11a7ce0747cad9e7241..8108b2803430dc66c5ebe888535ac8efcc2b153e 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoWaterModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoWaterModule.java
+@@ -19,7 +19,7 @@ public final class AutoWaterModule extends Module {
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (cooldown > 0) cooldown--;
++        if (cooldown > 0 && --cooldown == 0 && Turns.away(this)) Turns.restore(this, p);
+         if (p == null || mc.gameMode == null || mc.screen != null || cooldown > 0) return;
+         if (p.onGround() || p.getAbilities().flying || p.isFallFlying() || p.fallDistance < 4) return;
+         boolean near = false;
+@@ -29,7 +29,7 @@ public final class AutoWaterModule extends Module {
+         if (!near) return;
+         for (int i = 0; i < 9; i++) {
+             if (p.getInventory().getItem(i).is(Items.WATER_BUCKET)) {
+-                p.getInventory().setSelectedSlot(i);
++                if (!Turns.select(this, Turns.SAVE, p, i, 10) || !Turns.take(this, Turns.SAVE, 2, dev.visudo.core.Claims.Part.LOOK)) return;
+                 p.setXRot(90);
+                 mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+                 cooldown = 10;
+diff --git a/src/client/java/dev/visudo/client/modules/AutoWeaponModule.java b/src/client/java/dev/visudo/client/modules/AutoWeaponModule.java
+index 813e782122cc239775ac3ddbb0543a8d10afd204..05d9ef8bf5890a924278ac29aee2c73cc62320e3 100644
+--- a/src/client/java/dev/visudo/client/modules/AutoWeaponModule.java
++++ b/src/client/java/dev/visudo/client/modules/AutoWeaponModule.java
+@@ -19,26 +19,10 @@ public final class AutoWeaponModule extends Module {
+     protected void onTick() {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+-        if (p == null || mc.screen != null || p.isUsingItem() || !mc.options.keyAttack.isDown()) return;
++        if (p == null || mc.screen != null || p.isUsingItem() || Fight.isBusy() || !mc.options.keyAttack.isDown()) return;
+         if (!(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof LivingEntity target)) return;
+         boolean shield = target.isBlocking();
+-        int best = -1, bestScore = 0;
+-        for (int i = 0; i < 9; i++) {
+-            int score = score(p.getInventory().getItem(i), shield);
+-            if (score > bestScore) {
+-                bestScore = score;
+-                best = i;
+-            }
+-        }
+-        if (best >= 0) p.getInventory().setSelectedSlot(best);
+-    }
+-
+-    private static int score(ItemStack s, boolean shield) {
+-        boolean sword = s.is(ItemTags.SWORDS), axe = s.is(ItemTags.AXES);
+-        if (!sword && !axe) return 0;
+-        String id = Inv.path(s);
+-        int material = id.startsWith("netherite") ? 6 : id.startsWith("diamond") ? 5 : id.startsWith("iron") ? 4
+-            : id.startsWith("copper") ? 3 : id.startsWith("stone") ? 2 : 1;
+-        return material + ((shield ? axe : sword) ? 10 : 0);
++        int best = Fight.weapon(p, shield);
++        if (best >= 0 && Turns.take(this, Turns.ATTACK, 0, dev.visudo.core.Claims.Part.HAND) && p.getInventory().getSelectedSlot() != best) p.getInventory().setSelectedSlot(best);
+     }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/AutoXpModule.java b/src/client/java/dev/visudo/client/modules/AutoXpModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..96fd1a3411a8e590c34b9ae49e22c5f79864ecb5
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/AutoXpModule.java
+@@ -0,0 +1,67 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.IntSetting;
++import dev.visudo.core.Module;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.EquipmentSlot;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.item.enchantment.EnchantmentHelper;
++import net.minecraft.world.item.enchantment.Enchantments;
++
++/** Mending sehri bor zirh eskirsa, oyoq ostiga tajriba shishasi otib tuzatadi. Mending bo'lmasa shisha sarflamaydi. */
++public final class AutoXpModule extends Module {
++    private final IntSetting from = add(new IntSetting("foiz", "Zirh shuncha foizdan past bo'lsa tuzata boshlaydi.", 40, 5, 95));
++    private final IntSetting to = add(new IntSetting("gacha", "Shuncha foizga yetguncha tuzatadi.", 85, 10, 100));
++    private boolean mending;
++    private int wait, thrown;
++
++    public AutoXpModule() {
++        super("auto-xp", "Mending'li zirh eskirsa, tajriba shishasi otib tuzatadi.", Category.COMBAT);
++    }
++
++    public int thrown() {
++        return thrown;
++    }
++
++    @Override
++    protected void onEnable() {
++        mending = false;
++        wait = thrown = 0;
++    }
++
++    /** Eng eskirgan, Mending'li zirhning holati (0..1); bunday zirh bo'lmasa 1. */
++    private static double worst(LocalPlayer p) {
++        var mend = p.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.MENDING);
++        if (mend.isEmpty()) return 1;
++        double low = 1;
++        for (EquipmentSlot s : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
++            ItemStack it = p.getItemBySlot(s);
++            if (!it.isEmpty() && EnchantmentHelper.getItemEnchantmentLevel(mend.get(), it) > 0) low = Math.min(low, Inv.durability(it));
++        }
++        return low;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        if (wait-- > 0 || !FoeModule.ready(mc) || Fight.isBusy()) return;
++        LocalPlayer p = mc.player;
++        double now = worst(p) * 100;
++        if (!mending && now >= from.get() || mending && now >= Math.max(to.get(), from.get())) {
++            mending = false;
++            wait = 10;
++            return;
++        }
++        mending = true;
++        int slot = FoeModule.slot(p, s -> s.is(Items.EXPERIENCE_BOTTLE));
++        if (slot < 0 || !p.onGround() || !Turns.open(this, Turns.WORK, Part.HAND)) return;
++        if (Turns.quick(this, Turns.WORK, mc, slot, () -> FoeModule.useAt(mc, p.getYRot(), 90, InteractionHand.MAIN_HAND))) thrown++;
++        wait = 2;
++    }
++}
