@@ -1,0 +1,1329 @@
+diff --git a/src/client/java/dev/visudo/client/modules/PilotBoat.java b/src/client/java/dev/visudo/client/modules/PilotBoat.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..86fed9b5740416ffd862464b1a1abb38d20cbd92
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotBoat.java
+@@ -0,0 +1,324 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Pathfinder.Node;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.tags.ItemTags;
++import net.minecraft.util.Mth;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
++import net.minecraft.world.inventory.ClickType;
++import net.minecraft.world.inventory.CraftingMenu;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Uzoq suv yo'li uchun qayiq: bo'lmasa yog'ochdan yasaydi, suvga tushiradi, haydaydi va qirg'oqda qaytarib oladi. */
++final class PilotBoat {
++    private static final int IDLE = 0, PLANKS = 1, TABLE = 2, PUT = 3, OPEN = 4, BOAT = 5, CLEAN = 6;
++    private int craft = IDLE, step, waited, crossed, off, slow, pickUp;
++    private String wood = "";
++    private boolean ownTable;
++    private BlockPos table;
++    private long noBoatUntil;
++
++    static boolean has(LocalPlayer p) {
++        return PilotHands.count(p, s -> s.is(ItemTags.BOATS)) > 0;
++    }
++
++    private static String type(ItemStack s) {
++        String id = Inv.path(s);
++        for (String end : new String[] {"_planks", "_log", "_stem", "_wood"}) if (id.endsWith(end)) return id.substring(0, id.length() - end.length()).replace("stripped_", "");
++        return "";
++    }
++
++    private static int planks(LocalPlayer p, String wood) {
++        return PilotHands.count(p, s -> s.is(ItemTags.PLANKS) && type(s).equals(wood));
++    }
++
++    private static int logs(LocalPlayer p, String wood) {
++        return PilotHands.count(p, s -> s.is(ItemTags.LOGS_THAT_BURN) && type(s).equals(wood));
++    }
++
++    private static String enough(LocalPlayer p) {
++        int need = PilotHands.count(p, s -> s.is(Items.CRAFTING_TABLE)) > 0 ? 5 : 9;
++        for (int i = 0; i < 36; i++) {
++            String w = type(p.getInventory().getItem(i));
++            if (!w.isEmpty() && !w.equals("bamboo") && !w.equals("crimson") && !w.equals("warped") && planks(p, w) + 4 * logs(p, w) >= need) return w;
++        }
++        return "";
++    }
++
++    /** Qayiq bor yoki yasasa bo'ladi. */
++    boolean possible(LocalPlayer p, long now) {
++        return now >= noBoatUntil && (has(p) || !enough(p).isEmpty());
++    }
++
++    /** Qayiq suvga qo'yildi, endi o'tirish kerak. */
++    boolean launching(Minecraft mc) {
++        return crossed > 0 && near(mc, mc.player, 4.5) != null;
++    }
++
++    boolean crafting() {
++        return craft != IDLE;
++    }
++
++    void giveUp(long now, int ticks) {
++        noBoatUntil = now + ticks;
++        craft = IDLE;
++    }
++
++    private void next(int state) {
++        craft = state;
++        step = waited = 0;
++    }
++
++    private static void click(Minecraft mc, int slot, int button, ClickType type) {
++        mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId, slot, button, type, mc.player);
++    }
++
++    /** Ochiq oynadagi katakni topadi (0 dan boshlab to'r kataklari hisobga olinmaydi). */
++    private static int find(LocalPlayer p, int from, java.util.function.Predicate<ItemStack> want) {
++        var m = p.containerMenu;
++        for (int i = from; i < m.slots.size(); i++) if (want.test(m.getSlot(i).getItem())) return i;
++        return -1;
++    }
++
++    /** Bitta to'plamdan kataklarga bittadan qo'yadi va qolganini qaytaradi. */
++    private static void spread(Minecraft mc, int from, int[] cells) {
++        click(mc, from, 0, ClickType.PICKUP);
++        for (int c : cells) click(mc, c, 1, ClickType.PICKUP);
++        click(mc, from, 0, ClickType.PICKUP);
++    }
++
++    /** Yasash ishining bir qadami. 1 - qayiq tayyor, 0 - davom etmoqda, -1 - bo'lmadi. */
++    int build(Minecraft mc, PilotHands hands, long now) {
++        LocalPlayer p = mc.player;
++        if (craft == IDLE) {
++            if (has(p)) return 1;
++            wood = enough(p);
++            if (wood.isEmpty() || !p.onGround()) return wood.isEmpty() ? -1 : 0;
++            ownTable = false;
++            table = null;
++            next(PLANKS);
++        }
++        if (++waited > 100) {
++            if (p.containerMenu != p.inventoryMenu) p.closeContainer();
++            giveUp(now, 2400);
++            return -1;
++        }
++        if (waited % 4 != 0) return 0; // server javobi uchun
++        switch (craft) {
++            case PLANKS -> {
++                int need = PilotHands.count(p, s -> s.is(Items.CRAFTING_TABLE)) > 0 ? 5 : 9;
++                if (step == 0) {
++                    if (planks(p, wood) >= need) {
++                        next(TABLE);
++                        break;
++                    }
++                    if (!Inv.ready(mc)) break;
++                    int log = find(p, 9, s -> s.is(ItemTags.LOGS_THAT_BURN) && type(s).equals(wood));
++                    if (log < 0) return fail(mc, now);
++                    int n = Math.min(p.containerMenu.getSlot(log).getItem().getCount(), (need - planks(p, wood) + 3) / 4);
++                    int[] cells = new int[n];
++                    java.util.Arrays.fill(cells, 1);
++                    spread(mc, log, cells);
++                    step = 1;
++                } else if (!p.containerMenu.getSlot(0).getItem().isEmpty()) {
++                    click(mc, 0, 0, ClickType.QUICK_MOVE);
++                    step = 0;
++                }
++            }
++            case TABLE -> {
++                if (PilotHands.count(p, s -> s.is(Items.CRAFTING_TABLE)) > 0) {
++                    next(PUT);
++                } else if (step == 0) {
++                    if (!Inv.ready(mc)) break;
++                    int plank = stack(p, 9, 4);
++                    if (plank < 0) return fail(mc, now);
++                    spread(mc, plank, new int[] {1, 2, 3, 4});
++                    step = 1;
++                } else if (p.containerMenu.getSlot(0).getItem().is(Items.CRAFTING_TABLE)) {
++                    click(mc, 0, 0, ClickType.QUICK_MOVE);
++                }
++            }
++            case PUT -> {
++                if (table != null && mc.level.getBlockState(table).is(Blocks.CRAFTING_TABLE)) {
++                    next(OPEN);
++                    break;
++                }
++                table = null;
++                for (Direction d : Direction.Plane.HORIZONTAL) {
++                    for (int k = 2; k >= 1 && table == null; k--) {
++                        BlockPos q = p.blockPosition().relative(d, k);
++                        if (mc.level.isEmptyBlock(q) && !mc.level.getBlockState(q.below()).getCollisionShape(mc.level, q.below()).isEmpty() && Place.possible(mc, q)) table = q;
++                    }
++                }
++                if (table == null || !hands.take(mc, s -> s.is(Items.CRAFTING_TABLE))) break;
++                if (Place.place(mc, table)) ownTable = true;
++            }
++            case OPEN -> {
++                if (p.containerMenu instanceof CraftingMenu) next(BOAT);
++                else if (waited % 12 == 0) mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(table), Direction.UP, table, false));
++            }
++            case BOAT -> {
++                if (!(p.containerMenu instanceof CraftingMenu)) return fail(mc, now);
++                if (step == 0) {
++                    int plank = stack(p, 10, 5);
++                    if (plank < 0) return fail(mc, now);
++                    spread(mc, plank, new int[] {1, 3, 4, 5, 6});
++                    step = 1;
++                } else if (step == 1 && p.containerMenu.getSlot(0).getItem().is(ItemTags.BOATS)) {
++                    click(mc, 0, 0, ClickType.QUICK_MOVE);
++                    step = 2;
++                } else if (step == 2) {
++                    p.closeContainer();
++                    next(CLEAN);
++                }
++            }
++            case CLEAN -> {
++                waited++; // har tickda kovlash uchun quyida
++            }
++            default -> {
++            }
++        }
++        return 0;
++    }
++
++    /** Dastgohni qaytarib oladi; har tickda chaqiriladi. True - hali kovlamoqda. */
++    boolean clean(Minecraft mc, PilotHands hands) {
++        if (craft != CLEAN) return false;
++        if (table == null || !ownTable) craft = IDLE;
++        else if (hands.dig(mc, table) != 0) {
++            craft = IDLE;
++            pickUp = 60; // tushgan dastgohni ham olamiz
++        }
++        return craft == CLEAN;
++    }
++
++    private int stack(LocalPlayer p, int from, int n) {
++        return find(p, from, s -> s.is(ItemTags.PLANKS) && type(s).equals(wood) && s.getCount() >= n);
++    }
++
++    private int fail(Minecraft mc, long now) {
++        if (mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
++        giveUp(now, 2400);
++        return -1;
++    }
++
++    // ---- haydash ----
++
++    static AbstractBoat riding(LocalPlayer p) {
++        return p.getVehicle() instanceof AbstractBoat b ? b : null;
++    }
++
++    /** Yaqin suvga qayiq qo'yadi va o'tiradi. True - qayiqda. */
++    boolean launch(Minecraft mc, PilotHands hands, Node water, long now) {
++        LocalPlayer p = mc.player;
++        if (riding(p) != null) {
++            crossed = off = slow = 0;
++            return true;
++        }
++        if (++crossed > 120) {
++            crossed = 0;
++            giveUp(now, 600);
++            return false;
++        }
++        AbstractBoat near = near(mc, p, 4.5);
++        if (near != null) {
++            PilotHands.look(p, near.position());
++            if (crossed % 5 == 0) mc.gameMode.interact(p, near, InteractionHand.MAIN_HAND);
++            return false;
++        }
++        Vec3 at = new Vec3(water.x() + 0.5, water.y() + 0.9, water.z() + 0.5);
++        double left = Fight.face(p, at, 90);
++        if (left < 5 && crossed % 8 == 0 && has(p) && hands.take(mc, s -> s.is(ItemTags.BOATS))) {
++            mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
++            p.swing(InteractionHand.MAIN_HAND);
++        }
++        return false;
++    }
++
++    private static AbstractBoat near(Minecraft mc, LocalPlayer p, double r) {
++        List<AbstractBoat> all = new ArrayList<>(mc.level.getEntitiesOfClass(AbstractBoat.class, p.getBoundingBox().inflate(r), b -> b.isAlive() && b.getPassengers().isEmpty()));
++        all.sort(Comparator.comparingDouble(b -> b.distanceToSqr(p)));
++        return all.isEmpty() ? null : all.get(0);
++    }
++
++    /** Qayiqni nuqtaga qarab haydaydi. False - tiqilib qoldi, tushish kerak. */
++    boolean drive(Minecraft mc, AbstractBoat b, double x, double z) {
++        double dx = x - b.getX(), dz = z - b.getZ();
++        float want = (float) Math.toDegrees(Math.atan2(-dx, dz)), diff = Mth.wrapDegrees(want - b.getYRot());
++        var o = mc.options;
++        Pilot.press(o.keyLeft, diff < -6);
++        Pilot.press(o.keyRight, diff > 6);
++        Pilot.press(o.keyUp, Math.abs(diff) < 50);
++        Pilot.press(o.keyDown, false);
++        Pilot.press(o.keyJump, false);
++        Pilot.press(o.keySprint, false);
++        mc.player.setYRot(mc.player.getYRot() + Mth.clamp(Mth.wrapDegrees(b.getYRot() - mc.player.getYRot()), -20, 20));
++        double v = Math.hypot(b.getX() - b.xo, b.getZ() - b.zo);
++        slow = v < 0.02 && Math.abs(diff) < 50 ? slow + 1 : Math.max(0, slow - 2);
++        return slow < 50;
++    }
++
++    /** Qayiqdan tushadi. True - tushdi. */
++    boolean leave(Minecraft mc) {
++        if (riding(mc.player) == null) {
++            if (off > 0) Pilot.press(mc.options.keyShift, false);
++            off = crossed = 0;
++            pickUp = 80;
++            return true;
++        }
++        off++;
++        Pilot.press(mc.options.keyLeft, false);
++        Pilot.press(mc.options.keyRight, false);
++        Pilot.press(mc.options.keyUp, false);
++        Pilot.press(mc.options.keyShift, true);
++        return false;
++    }
++
++    /** Tushgandan keyin qayiqni sindirib oladi. True - hali olmoqda. */
++    boolean collect(Minecraft mc) {
++        if (off > 0) { // hozirgina tushdik
++            leave(mc);
++        }
++        if (pickUp <= 0) return false;
++        pickUp--;
++        LocalPlayer p = mc.player;
++        AbstractBoat b = near(mc, p, 3.5);
++        if (b == null) {
++            for (Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(4))) {
++                if (e instanceof net.minecraft.world.entity.item.ItemEntity i && (i.getItem().is(ItemTags.BOATS) || i.getItem().is(Items.CRAFTING_TABLE)) && !mc.level.getFluidState(i.blockPosition()).is(FluidTags.LAVA)) {
++                    PilotHands.look(p, i.position());
++                    Pilot.press(mc.options.keyUp, true);
++                    Pilot.press(mc.options.keyJump, p.isInWater());
++                    return true;
++                }
++            }
++            pickUp = Math.min(pickUp, 6);
++            return pickUp > 0;
++        }
++        PilotHands.look(p, b.position());
++        if (pickUp % 3 == 0) {
++            mc.gameMode.attack(p, b);
++            p.swing(InteractionHand.MAIN_HAND);
++        }
++        return true;
++    }
++
++    void reset(Minecraft mc) {
++        craft = IDLE;
++        crossed = off = slow = pickUp = 0;
++        noBoatUntil = 0;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/PilotBuild.java b/src/client/java/dev/visudo/client/modules/PilotBuild.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ef3ff4855016fec2ea5eb465d100c44f917eb2f
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotBuild.java
+@@ -0,0 +1,217 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.BuildPlan;
++import dev.visudo.client.Chat;
++import dev.visudo.client.Natural;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.function.Predicate;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.item.BlockItem;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.level.BlockGetter;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++
++/** Avtopilot chizmani o'zi quradi: joyni tozalaydi, bloklarni pastdan tepaga to'g'ri tomonga qaratib qo'yadi, yetmagan tabiiy blokni yig'ib keladi. */
++final class PilotBuild implements BuildPlan.Builder {
++    final BuildPlan plan;
++    /** Yo'lda qo'yilgan vaqtinchalik bloklar: oxirida yig'ishtiriladi. */
++    final List<BlockPos> laid = new ArrayList<>();
++    private final Exact exact = new Exact();
++    private final java.util.Map<Integer, Integer> tries = new java.util.HashMap<>();
++    private int piece = -1, since, waitAt;
++    private BlockPos dig;
++    /** Hozir boriladigan joy va unga necha blok yaqinlashish kerakligi; null - joyida ishlayapti. */
++    BlockPos go;
++    int near;
++    /** Yig'ib kelinadigan blok yoki null. */
++    PilotFarm need;
++    int built;
++    String now = "qurmoqda";
++
++    PilotBuild(BuildPlan plan) {
++        this.plan = plan;
++    }
++
++    @Override
++    public BlockGetter world() {
++        return Minecraft.getInstance().level;
++    }
++
++    @Override
++    public boolean loaded(BlockPos p) {
++        return Minecraft.getInstance().level.hasChunkAt(p);
++    }
++
++    @Override
++    public boolean has(Item i) {
++        return PilotHands.count(Minecraft.getInstance().player, s -> s.is(i)) > 0;
++    }
++
++    @Override
++    public Vec3 at() {
++        return Minecraft.getInstance().player.position();
++    }
++
++    /** 1 - hammasi tugadi, 0 - shu tick band, -1 - {@link #go} ga yurish kerak. */
++    int step(Minecraft mc, LocalPlayer p, PilotHands hands, int t) {
++        go = null;
++        if (t % 20 == 0) built = plan.built(this);
++        if (dig == null && piece < 0 && t >= waitAt) {
++            dig = plan.clutter(this);
++            if (dig == null) {
++                piece = plan.next(this, 0, t);
++                since = t;
++                if (piece == -2) {
++                    piece = -1;
++                    return sweep(mc, p, hands, t);
++                }
++                if (piece < 0) {
++                    waitAt = t + 10;
++                    shortage(p, t);
++                }
++            }
++        }
++        if (dig != null) {
++            now = "joyni tozalayapti";
++            int r = remove(mc, p, hands, dig);
++            if (r == 1 || r == -2) {
++                if (r == -2) plan.leave(dig);
++                dig = null;
++            }
++            return r == -1 ? -1 : 0;
++        }
++        if (piece < 0) return 0;
++        if (plan.done(this, piece)) {
++            piece = -1;
++            return 0;
++        }
++        if (t - since > 300) return refuse(t);
++        BlockPos at = plan.at(piece);
++        BlockState want = plan.piece(piece).state(), there = mc.level.getBlockState(at);
++        now = plan.name + " qurmoqda";
++        boolean solid = !want.getCollisionShape(mc.level, at).isEmpty(), inside = solid && p.getBoundingBox().intersects(new AABB(at));
++        if (inside) { // o'zi shu katakda turibdi: yon tomonga chiqadi
++            Vec3 away = p.position().subtract(Vec3.atCenterOf(at));
++            int dx = Math.abs(away.x) >= Math.abs(away.z) ? away.x >= 0 ? 2 : -2 : 0, dz = dx == 0 ? away.z >= 0 ? 2 : -2 : 0;
++            if (t - since > 160) {
++                int s = dx;
++                dx = -dz;
++                dz = s;
++            }
++            go = at.offset(dx, 0, dz);
++            near = 0;
++            return -1;
++        }
++        double reach = Breaking.reach(p);
++        if (Breaking.distSq(p, at) > reach * reach || !p.onGround() && !p.isInWater()) {
++            go = at;
++            near = t - since > 50 ? 1 : 2; // ikki blokdan qo'l yetmasa, yonigacha boradi
++            return -1;
++        }
++        Pilot.release(mc);
++        boolean second = BuildPlan.twice(want) && there.is(want.getBlock());
++        if (!second && !there.canBeReplaced()) {
++            if (!Natural.block(there) && !laid.contains(at)) return refuse(t);
++            return hands.dig(mc, at) < 0 ? refuse(t) : 0;
++        }
++        Item it = plan.piece(piece).item();
++        if (!hands.take(mc, s -> s.is(it))) {
++            if (!has(it)) {
++                plan.release(piece);
++                piece = -1;
++            }
++            return 0;
++        }
++        if (hands.waiting()) return 0;
++        if (second) {
++            var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(at), net.minecraft.core.Direction.UP, at, false);
++            mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit);
++            p.swing(InteractionHand.MAIN_HAND);
++            hands.pause(4);
++            return 0;
++        }
++        int r = exact.place(mc, at, want, tries.getOrDefault(piece, 0) >= 3);
++        if (r == 1) hands.pause(4);
++        if (r < 0) {
++            tries.merge(piece, 1, Integer::sum);
++            return refuse(t);
++        }
++        return 0;
++    }
++
++    private int refuse(int t) {
++        plan.refuse(piece, t);
++        piece = -1;
++        return 0;
++    }
++
++    /** 1 - olindi, 0 - kovlayapti, -1 - yaqinroq borish kerak, -2 - bo'lmadi. */
++    private int remove(Minecraft mc, LocalPlayer p, PilotHands hands, BlockPos at) {
++        if (mc.level.getBlockState(at).canBeReplaced()) return 1;
++        double reach = Breaking.reach(p);
++        if (Breaking.distSq(p, at) > reach * reach || !p.onGround() && !p.isInWater()) {
++            go = at;
++            near = 2;
++            return -1;
++        }
++        Pilot.release(mc);
++        int r = hands.dig(mc, at);
++        return r < 0 ? -2 : r;
++    }
++
++    private int sweepAt;
++
++    /** Bino tugadi: vaqtinchalik ustun va ko'priklarni olib tashlaydi. */
++    private int sweep(Minecraft mc, LocalPlayer p, PilotHands hands, int t) {
++        now = "havozalarni yig'ishtiryapti";
++        if (sweepAt == 0) sweepAt = t;
++        laid.removeIf(b -> plan.has(b) || !Natural.junk(mc.level.getBlockState(b)));
++        if (laid.isEmpty() || t - sweepAt > 2400) return 1;
++        BlockPos top = laid.get(0);
++        for (BlockPos b : laid) if (b.getY() > top.getY() || b.getY() == top.getY() && b.distToCenterSqr(p.position()) < top.distToCenterSqr(p.position())) top = b;
++        int r = remove(mc, p, hands, top);
++        if (r == -2) laid.remove(top);
++        return r == -1 ? -1 : 0;
++    }
++
++    private int told = -9999;
++
++    private void shortage(LocalPlayer p, int t) {
++        if (plan.missing.isEmpty()) return;
++        for (var e : plan.missing.entrySet()) {
++            Predicate<BlockState> from = source(e.getKey());
++            if (from == null) continue;
++            need = new PilotFarm(from, e.getKey(), Math.min(128, e.getValue()), true);
++            for (BlockPos b : plan.cells()) need.skip(b);
++            return;
++        }
++        now = "yetishmaydi: " + plan.lacking();
++        if (t - told > 1200) {
++            told = t;
++            Chat.info("Qurish uchun yetishmaydi: " + plan.lacking() + ". Sumkaga solsangiz davom etaman.");
++        }
++    }
++
++    /** Shu buyum tabiatdagi qaysi blokdan olinadi; yasaladigan narsa bo'lsa null. */
++    static Predicate<BlockState> source(String item) {
++        if (item.equals("cobblestone")) return s -> s.is(Blocks.STONE) || s.is(Blocks.COBBLESTONE);
++        if (item.equals("cobbled_deepslate")) return s -> s.is(Blocks.DEEPSLATE);
++        if (item.equals("dirt")) return s -> s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK);
++        if (item.equals("stone") || item.equals("grass_block") || item.contains("glass") || item.endsWith("ice") || item.endsWith("_ore")) return null; // oddiy asbob bilan o'zi tushmaydi
++        Item i = BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(item)).orElse(null);
++        return i instanceof BlockItem b && Natural.block(b.getBlock().defaultBlockState()) ? s -> s.is(b.getBlock()) : null;
++    }
++
++    static boolean present(ClientLevel lv, BlockPos p) {
++        return !lv.getBlockState(p).canBeReplaced();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/PilotEgg.java b/src/client/java/dev/visudo/client/modules/PilotEgg.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5f3eb3c4cc647d3637e7a29b1c68fb851370011
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotEgg.java
+@@ -0,0 +1,82 @@
++package dev.visudo.client.modules;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.SlabBlock;
++import net.minecraft.world.level.block.state.BlockState;
++
++/**
++ * Ajdaho tuxumi: urilsa boshqa joyga ko'chib ketadi, shuning uchun u kovlanmaydi. Ikki blok ostiga mash'ala (yoki yarim blok) qo'yiladi, keyin
++ * ostidagi blok olinadi: tuxum mash'alaga tushib, buyumga aylanadi. Bedrok ustida turgan bo'lsa, avval bir marta uriladi va yumshoqroq joyga ko'chadi.
++ */
++final class PilotEgg {
++    /** Turiladigan chuqurcha (tuxumdan ikki blok pastda, yon tomonda); null - tuxumni urib ko'chirish kerak. */
++    BlockPos stand;
++    private BlockPos egg;
++
++    static boolean is(BlockState s) {
++        return s.is(Blocks.DRAGON_EGG);
++    }
++
++    /** Tuxum ostiga qo'ysa bo'ladigan, to'liq blok bo'lmagan narsa. */
++    static boolean prop(ItemStack s) {
++        return s.is(Items.TORCH) || s.is(Items.SOUL_TORCH) || s.is(Items.REDSTONE_TORCH) || s.getItem() instanceof net.minecraft.world.item.BlockItem b && b.getBlock() instanceof SlabBlock;
++    }
++
++    private static boolean soft(ClientLevel lv, BlockPos p) {
++        BlockState s = lv.getBlockState(p);
++        return s.getFluidState().isEmpty() && (s.canBeReplaced() || PilotHands.natural(s));
++    }
++
++    private static boolean holds(ClientLevel lv, BlockPos p) {
++        return lv.getBlockState(p).isFaceSturdy(lv, p, Direction.UP);
++    }
++
++    private static boolean ready(ClientLevel lv, BlockPos p) {
++        BlockState s = lv.getBlockState(p);
++        return !s.canBeReplaced() && !s.isCollisionShapeFullBlock(lv, p);
++    }
++
++    /** Joyni tekshiradi va turadigan chuqurchani tanlaydi. */
++    void look(ClientLevel lv, LocalPlayer p, BlockPos at) {
++        if (at.equals(egg)) return;
++        egg = at.immutable();
++        stand = null;
++        BlockPos under = at.below(), low = at.below(2);
++        if (!PilotHands.natural(lv.getBlockState(under)) || !soft(lv, low) && !ready(lv, low) || !holds(lv, at.below(3))) return;
++        double best = 1e9;
++        for (Direction d : Direction.Plane.HORIZONTAL) {
++            BlockPos q = low.relative(d);
++            if (!soft(lv, q) || !soft(lv, q.above()) || !soft(lv, q.above(2)) || !holds(lv, q.below())) continue;
++            double c = q.distToCenterSqr(p.position());
++            if (c < best) {
++                best = c;
++                stand = q;
++            }
++        }
++    }
++
++    /** Chuqurchada turib ishlaydi. 1 - tuxum tushdi, 0 - ishlayapti, -1 - mash'ala yo'q yoki bo'lmadi. */
++    int work(Minecraft mc, PilotHands hands) {
++        ClientLevel lv = mc.level;
++        BlockPos under = egg.below(), low = egg.below(2);
++        if (ready(lv, low)) return hands.dig(mc, under);
++        if (!lv.getBlockState(low).canBeReplaced()) return Math.min(0, hands.dig(mc, low));
++        if (PilotHands.count(mc.player, PilotEgg::prop) == 0) return -1;
++        if (hands.waiting() || !hands.take(mc, PilotEgg::prop)) return 0;
++        PilotHands.look(mc.player, net.minecraft.world.phys.Vec3.atBottomCenterOf(low));
++        if (Place.place(mc, low)) hands.pause(6);
++        return 0;
++    }
++
++    void forget() {
++        egg = null;
++        stand = null;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/PilotFarm.java b/src/client/java/dev/visudo/client/modules/PilotFarm.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..28750482cdf1d57603824d1e8d2ddf2045e04f88
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotFarm.java
+@@ -0,0 +1,122 @@
++package dev.visudo.client.modules;
++
++import java.util.HashSet;
++import java.util.Set;
++import java.util.function.Predicate;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.LevelChunk;
++import net.minecraft.world.level.chunk.LevelChunkSection;
++
++/** Kerakli blokni topish: yuklangan chunklardan eng yaqinini tanlaydi va nechta qolganini eslab turadi. */
++final class PilotFarm {
++    final Predicate<BlockState> want;
++    final String name;
++    /** Ko'prik uchun yig'ilsa, tugagach asosiy safar davom etadi. */
++    final boolean supply;
++    final int total;
++    int done;
++    BlockPos current;
++    private final Set<BlockPos> bad = new HashSet<>();
++    private java.util.Set<net.minecraft.world.item.Item> own = Set.of();
++    private int spiral, first;
++
++    PilotFarm(Predicate<BlockState> want, String name, int total, boolean supply) {
++        this.want = want;
++        this.name = name;
++        this.total = total;
++        this.supply = supply;
++    }
++
++    /** Blokning o'zi buyum bo'lib tushsa (yog'och, obsidian), sumkadagisi sanaladi; aks holda (ruda) sindirilgan bloklar. */
++    PilotFarm items(java.util.Set<net.minecraft.world.item.Item> own, LocalPlayer p) {
++        this.own = own;
++        first = PilotHands.count(p, s -> own.contains(s.getItem()));
++        return this;
++    }
++
++    private int got(LocalPlayer p) {
++        return own.isEmpty() ? 0 : PilotHands.count(p, s -> own.contains(s.getItem())) - first;
++    }
++
++    int have(LocalPlayer p) {
++        int got = got(p);
++        return Math.min(total, got > 0 ? got : done);
++    }
++
++    boolean enough(LocalPlayer p) {
++        int got = got(p);
++        return done >= total && (got <= 0 || got >= total || done >= total * 3 / 2 + 8);
++    }
++
++    void skip(BlockPos p) {
++        bad.add(p.immutable());
++        if (p.equals(current)) current = null;
++    }
++
++    private static boolean lava(ClientLevel lv, BlockPos p) {
++        for (Direction d : Direction.values()) if (lv.getFluidState(p.relative(d)).is(FluidTags.LAVA)) return true;
++        return false;
++    }
++
++    /** Eng yaqin mos blok yoki null. Balandlik farqi qimmatroq hisoblanadi. */
++    BlockPos nearest(ClientLevel lv, LocalPlayer p, int chunks) {
++        int cx = p.blockPosition().getX() >> 4, cz = p.blockPosition().getZ() >> 4;
++        BlockPos best = null;
++        double low = Double.MAX_VALUE;
++        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
++        for (int r = 0; r <= chunks; r++) {
++            if (best != null && low < Math.pow((r - 1) * 16.0, 2)) break;
++            for (int dx = -r; dx <= r; dx++) {
++                for (int dz = -r; dz <= r; dz++) {
++                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r || !lv.hasChunk(cx + dx, cz + dz)) continue;
++                    LevelChunk c = lv.getChunk(cx + dx, cz + dz);
++                    LevelChunkSection[] secs = c.getSections();
++                    for (int s = 0; s < secs.length; s++) {
++                        if (secs[s].hasOnlyAir() || !secs[s].maybeHas(want)) continue;
++                        int by = c.getSectionYFromSectionIndex(s) << 4;
++                        double off = Math.max(0, Math.max(by - p.getY(), p.getY() - by - 16));
++                        if (4 * off * off >= low) continue;
++                        for (int i = 0; i < 4096; i++) {
++                            int lx = i & 15, lz = i >> 4 & 15, ly = i >> 8;
++                            if (!want.test(secs[s].getBlockState(lx, ly, lz))) continue;
++                            q.set((cx + dx << 4) + lx, by + ly, (cz + dz << 4) + lz);
++                            double ddy = q.getY() - p.getY(), d = q.distToCenterSqr(p.getX(), p.getY(), p.getZ()) + 3 * ddy * ddy;
++                            if (ddy < -0.5 && Math.abs(q.getX() + 0.5 - p.getX()) < 0.8 && Math.abs(q.getZ() + 0.5 - p.getZ()) < 0.8) d += 30; // oyog'imiz ostini o'yib qo'ymaymiz
++                            if (d >= low || bad.contains(q) || lava(lv, q)) continue;
++                            low = d;
++                            best = q.immutable();
++                        }
++                    }
++                }
++            }
++        }
++        return best;
++    }
++
++    /** Ostida bo'shliq bor blok ustida turib uni sindirsak, yiqilib tushamiz. */
++    static boolean holdsUs(ClientLevel lv, LocalPlayer p, BlockPos at) {
++        if (at.getY() >= p.getY() || Math.abs(at.getX() + 0.5 - p.getX()) > 0.9 || Math.abs(at.getZ() + 0.5 - p.getZ()) > 0.9) return false;
++        for (int k = 1; k <= 3; k++) if (!lv.getBlockState(at.below(k)).getCollisionShape(lv, at.below(k)).isEmpty()) return false;
++        return true;
++    }
++
++    /** Yaqinda yo'q: qidirish uchun navbatdagi nuqta (kvadrat spiral, 96 blokdan). */
++    BlockPos explore(BlockPos home) {
++        int n = ++spiral, side = 1, x = 0, z = 0, dir = 0, left = 1, turns = 0;
++        while (n-- > 0) {
++            x += dir == 0 ? 1 : dir == 2 ? -1 : 0;
++            z += dir == 1 ? 1 : dir == 3 ? -1 : 0;
++            if (--left == 0) {
++                dir = (dir + 1) % 4;
++                if (++turns % 2 == 0) side++;
++                left = side;
++            }
++        }
++        return new BlockPos(home.getX() + x * 96, home.getY(), home.getZ() + z * 96);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/PilotGuard.java b/src/client/java/dev/visudo/client/modules/PilotGuard.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ebdf15b1ee8958521482136dfff48f9098ae4812
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotGuard.java
+@@ -0,0 +1,183 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Targeting;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.ai.attributes.Attributes;
++import net.minecraft.world.entity.monster.Creeper;
++import net.minecraft.world.entity.monster.RangedAttackMob;
++import net.minecraft.world.level.levelgen.Heightmap;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Yo'ldagi moblar: atrofda (16 blok) ikkitagacha yovuz mob yoki bitta creeper bo'lsa urishadi, ko'p bo'lsa qochadi.
++ * Tinch turgan betaraf moblarga tegmaydi, o'yinchilar bilan urishmaydi.
++ */
++final class PilotGuard {
++    static final int CALM = 0, FIGHT = 1, FLEE = 2;
++    private static final double SIGHT = 16;
++    private final List<LivingEntity> foes = new ArrayList<>();
++    private final Place.Hand hand = new Place.Hand(Turns.PILOT);
++    private LivingEntity target;
++    private final java.util.Set<Integer> ignored = new java.util.HashSet<>();
++    private int creepers, back, wins, clock, chase;
++
++    List<LivingEntity> foes() {
++        return foes;
++    }
++
++    List<Vec3> places() {
++        List<Vec3> out = new ArrayList<>();
++        for (LivingEntity e : foes) if (e.isAlive() && e != target) out.add(e.position());
++        return out;
++    }
++
++    int wins() {
++        return wins;
++    }
++
++    LivingEntity target() {
++        return target;
++    }
++
++    /** Atrofni ko'radi va nima qilishni aytadi. */
++    int judge(Minecraft mc, int fightUpTo, double lowHealth) {
++        LocalPlayer p = mc.player;
++        foes.clear();
++        creepers = 0;
++        if (++clock % 400 == 0) ignored.clear();
++        for (Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(SIGHT, 7, SIGHT))) {
++            if (!Fight.wanted(p, e, false, true, false, false) || !(e instanceof LivingEntity l)) continue;
++            if (e.distanceTo(p) > 5 && !p.hasLineOfSight(e)) continue;
++            if (ignored.contains(e.getId()) && e.distanceTo(p) > 4) continue;
++            foes.add(l);
++            if (e instanceof Creeper) creepers++;
++        }
++        if (target != null && !target.isAlive()) {
++            if (target.isDeadOrDying()) wins++;
++            target = null;
++        }
++        if (foes.isEmpty()) return CALM;
++        double near = 99;
++        LivingEntity first = null;
++        for (LivingEntity e : foes) {
++            double d = e.distanceTo(p);
++            if (d < near) {
++                near = d;
++                first = e;
++            }
++        }
++        if (creepers >= 2 || foes.size() > fightUpTo || lowHealth > 0 && p.getHealth() <= lowHealth) return near < 12 ? FLEE : CALM;
++        boolean shooter = first instanceof RangedAttackMob;
++        double from = shooter ? 13 : Fight.weapon(p, false) >= 0 ? 10 : 5; // qurol bo'lsa o'zi borib uradi
++        if (near > from || first.isInWater() && p.isInWater()) return CALM; // o'zi kelmasa, yo'limizdan qolmaymiz
++        if (first != target) chase = 0;
++        target = first;
++        if (++chase > 160) { // yetib bo'lmayapti: qo'yib yuboramiz
++            ignored.add(first.getId());
++            target = null;
++            return CALM;
++        }
++        return FIGHT;
++    }
++
++    /** Qochadigan joy yo'q: eng yaqiniga qarshi turadi. */
++    void corner(LocalPlayer p) {
++        double near = 99;
++        for (LivingEntity e : foes) {
++            if (e.distanceTo(p) >= near) continue;
++            near = e.distanceTo(p);
++            target = e;
++        }
++    }
++
++    void aim(LivingEntity e) {
++        target = e;
++    }
++
++    double nearest(LocalPlayer p) {
++        double near = 99;
++        for (LivingEntity e : foes) near = Math.min(near, e.distanceTo(p));
++        return near;
++    }
++
++    /** Bitta zarba qadami. Harakat tugmalarini o'zi bosadi. */
++    void fight(Minecraft mc) {
++        LocalPlayer p = mc.player;
++        LivingEntity e = target;
++        if (e == null || Fight.isBusy()) return;
++        int slot = Fight.weapon(p, e.isBlocking());
++        boolean mine = slot < 0 ? hand.free() : hand.select(p, slot);
++        double off = Turns.take(hand, Turns.PILOT, 1, dev.visudo.core.Claims.Part.LOOK) ? Fight.face(p, e.getBoundingBox().getCenter(), 45) : 180; // jang moduli urayotgan bo'lsa, faqat yuramiz
++        double reach = p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE), d = Fight.distance(p.getEyePosition(), e.getBoundingBox());
++        boolean ready = Targeting.ready(p.getAttackStrengthScale(0.5f), 0.92);
++        var o = mc.options;
++        boolean creeper = e instanceof Creeper;
++        if (back > 0) back--;
++        boolean away = creeper && (back > 0 || !ready && d < 4.5 || ((Creeper) e).getSwellDir() > 0 && d < 3.5 && !ready) && ground(p, e.position(), -1);
++        boolean toward = !away && d > (creeper ? reach - 0.2 : reach - 0.8) && ground(p, e.position(), 1);
++        Pilot.press(o.keyUp, toward);
++        Pilot.press(o.keyDown, away);
++        Pilot.press(o.keySprint, toward && d > 4);
++        Pilot.press(o.keyJump, p.isInWater() || p.horizontalCollision && p.onGround());
++        Pilot.press(o.keyLeft, false);
++        Pilot.press(o.keyRight, false);
++        if (mine && d <= reach && off < 14 && ready && p.hasLineOfSight(e)) {
++            mc.gameMode.attack(p, e);
++            p.swing(InteractionHand.MAIN_HAND);
++            if (creeper) back = 14;
++        }
++    }
++
++    /** Shu tomonga bir qadam yursa, jarga tushib ketmaydimi. */
++    private static boolean ground(LocalPlayer p, Vec3 at, int sign) {
++        double dx = (at.x - p.getX()) * sign, dz = (at.z - p.getZ()) * sign, n = Math.max(0.01, Math.hypot(dx, dz));
++        BlockPos q = BlockPos.containing(p.getX() + dx / n, p.getY() + 0.1, p.getZ() + dz / n);
++        for (int k = 1; k <= 3; k++) {
++            var s = p.level().getBlockState(q.below(k));
++            if (PilotTerrain.harmful(s) || !s.getFluidState().isEmpty() && s.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) return false;
++            if (!s.getCollisionShape(p.level(), q.below(k)).isEmpty() || !s.getFluidState().isEmpty()) return true;
++        }
++        return false;
++    }
++
++    /** Qochish uchun nuqta: moblardan uzoqroq, iloji bo'lsa manzil tomonda. */
++    BlockPos refuge(LocalPlayer p, double goalX, double goalZ) {
++        BlockPos best = null;
++        double top = -1e9;
++        double gx = goalX - p.getX(), gz = goalZ - p.getZ(), gn = Math.max(1, Math.hypot(gx, gz));
++        for (int a = 0; a < 16; a++) {
++            double dx = Math.cos(a * Math.PI / 8), dz = Math.sin(a * Math.PI / 8), x = p.getX() + dx * 20, z = p.getZ() + dz * 20;
++            BlockPos q = BlockPos.containing(x, p.getY(), z);
++            if (!p.level().hasChunkAt(q)) continue;
++            int y = dev.visudo.client.army.Heights.above(p.level(), Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, q.getX(), q.getZ());
++            double close = 40;
++            for (LivingEntity e : foes) for (int k = 1; k <= 4; k++) close = Math.min(close, Math.hypot(e.getX() - p.getX() - dx * 5 * k, e.getZ() - p.getZ() - dz * 5 * k));
++            double score = close + 6 * (dx * gx + dz * gz) / gn - (p.level().dimensionType().hasCeiling() ? 0 : 0.7 * Math.abs(y - p.getY()));
++            if (!p.level().getFluidState(q.atY(y - 1)).isEmpty()) score -= 6;
++            if (score > top) {
++                top = score;
++                best = q.atY(y);
++            }
++        }
++        return best;
++    }
++
++    void release(LocalPlayer p) {
++        target = null;
++        back = 0;
++        hand.restore(p);
++    }
++
++    void reset(LocalPlayer p) {
++        release(p);
++        foes.clear();
++        wins = 0;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/PilotHands.java b/src/client/java/dev/visudo/client/modules/PilotHands.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..04f47a02236a97146f14c2e1acdef3a7909d5b74
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotHands.java
+@@ -0,0 +1,236 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.Natural;
++import java.util.function.Predicate;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.core.component.DataComponents;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.food.FoodProperties;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Autopilotning qo'llari: asbob tanlash, kovlash, blok qo'yish, eshik ochish va ovqatlanish. */
++final class PilotHands {
++    private final HotbarFetch hand = new HotbarFetch(Turns.PILOT);
++    private BlockPos digging;
++    private int digTicks, wait, eating;
++    private boolean held;
++
++    static boolean natural(BlockState s) {
++        return Natural.block(s);
++    }
++
++    static boolean junk(BlockState s) {
++        return Natural.junk(s);
++    }
++
++    static String id(Block b) {
++        return Natural.id(b);
++    }
++
++    private static boolean building(ItemStack s) {
++        return Natural.filler(s);
++    }
++
++    static int blocks(LocalPlayer p) {
++        int n = 0;
++        for (int i = 0; i < 36; i++) if (building(p.getInventory().getItem(i))) n += p.getInventory().getItem(i).getCount();
++        return n;
++    }
++
++    static int count(LocalPlayer p, Predicate<ItemStack> want) {
++        int n = 0;
++        for (int i = 0; i < 36; i++) if (want.test(p.getInventory().getItem(i))) n += p.getInventory().getItem(i).getCount();
++        return n;
++    }
++
++    /** Sumkadagi shu blokka eng tez asbob yoki bo'sh qo'l. To'g'ri asbob (tushum beradigani) birinchi o'rinda. */
++    private static ItemStack tool(LocalPlayer p, BlockState s) {
++        ItemStack best = ItemStack.EMPTY;
++        double score = 1;
++        for (int i = 0; i < 36; i++) {
++            ItemStack it = p.getInventory().getItem(i);
++            if (it.isEmpty() || it.isDamageableItem() && it.getMaxDamage() - it.getDamageValue() < 4) continue;
++            double v = it.getDestroySpeed(s) + (s.requiresCorrectToolForDrops() && it.isCorrectToolForDrops(s) ? 100 : 0);
++            if (v > score) {
++                score = v;
++                best = it;
++            }
++        }
++        return best;
++    }
++
++    /** Sumkadagi asbob bilan bu blokdan narsa tushadimi. */
++    static boolean yields(LocalPlayer p, BlockState s) {
++        return !s.requiresCorrectToolForDrops() || tool(p, s).isCorrectToolForDrops(s);
++    }
++
++    /** Blokni sindirish taxminan necha tick oladi. */
++    double digTicks(BlockState s, ClientLevel level, BlockPos pos) {
++        LocalPlayer p = Minecraft.getInstance().player;
++        double hard = s.getDestroySpeed(level, pos);
++        if (p == null || hard < 0) return 1000;
++        ItemStack t = tool(p, s);
++        double speed = Math.max(1, t.isEmpty() ? 1 : t.getDestroySpeed(s)) / Math.max(0.05, hard) / (!s.requiresCorrectToolForDrops() || t.isCorrectToolForDrops(s) ? 30 : 100);
++        return speed >= 1 ? 1 : Math.ceil(1 / speed) + 5;
++    }
++
++    /** Ko'zdan blokkacha to'siq bormi: birinchi uchragan blokni qaytaradi (o'zi bo'lsa o'zini). */
++    static BlockPos firstOnTheWay(LocalPlayer p, BlockPos at) {
++        BlockHitResult h = p.level().clip(new ClipContext(p.getEyePosition(), Vec3.atCenterOf(at), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
++        return h.getType() == HitResult.Type.MISS ? at : h.getBlockPos();
++    }
++
++    static void look(LocalPlayer p, Vec3 at) {
++        if (Turns.take(PilotHands.class, Turns.PILOT, 1, dev.visudo.core.Claims.Part.LOOK)) Fight.face(p, at, 60);
++    }
++
++    /** Blokni kovlaydi. 1 - tayyor (endi yo'q), 0 - kovlanmoqda, -1 - bo'lmadi. */
++    int dig(Minecraft mc, BlockPos at) {
++        LocalPlayer p = mc.player;
++        BlockState s = mc.level.getBlockState(at);
++        if (s.isAir() || s.getCollisionShape(mc.level, at).isEmpty() && s.canBeReplaced()) {
++            digging = null;
++            return 1;
++        }
++        if (!Breaking.breakable(mc.level, at)) return -1;
++        if (!at.equals(digging)) {
++            digging = at.immutable();
++            digTicks = 0;
++        }
++        if (Fight.isBusy() || !hand.free()) return 0;
++        ItemStack want = tool(p, s);
++        if (!want.isEmpty() && !ItemStack.isSameItemSameComponents(p.getMainHandItem(), want)) take(mc, it -> ItemStack.isSameItemSameComponents(it, want));
++        look(p, Vec3.atCenterOf(at));
++        Breaking.dig(mc, at);
++        return ++digTicks > digTicks(s, mc.level, at) * 6 + 100 ? -1 : 0;
++    }
++
++    /** Oyoq ostiga yoki yo'lga blok qo'yadi. 1 - qo'yildi yoki bor, 0 - kutilmoqda, -1 - blok yo'q yoki joyi yo'q. */
++    int place(Minecraft mc, BlockPos at) {
++        if (!Place.canReplace(mc.level, at)) return 1;
++        if (wait > 0 || !hand.free()) return 0;
++        if (blocks(mc.player) == 0) return -1;
++        if (!Place.possible(mc, at)) return 0;
++        if (!take(mc, PilotHands::building)) return mc.screen != null || !hand.free() ? 0 : -1;
++        look(mc.player, Vec3.atCenterOf(at));
++        if (Place.place(mc, at)) {
++            wait = 3;
++            return 1;
++        }
++        return 0;
++    }
++
++    /** Yopiq eshik yoki darvozani ochadi; ochiq bo'lsa true. */
++    boolean open(Minecraft mc, BlockPos at) {
++        BlockState s = mc.level.getBlockState(at);
++        if (!PilotTerrain.openable(s) || s.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN)) return true;
++        if (wait > 0 || !hand.free()) return false;
++        look(mc.player, Vec3.atCenterOf(at));
++        toggle(mc, at);
++        return false;
++    }
++
++    /** Eshik tutqichini bir marta bosadi. */
++    void toggle(Minecraft mc, BlockPos at) {
++        mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false));
++        mc.player.swing(InteractionHand.MAIN_HAND);
++        wait = 6;
++    }
++
++    /** Sumkadan ham oladi: avval olingan boshqa narsa joyiga qaytariladi. */
++    boolean take(Minecraft mc, Predicate<ItemStack> want) {
++        if (hand.take(mc, want)) return true;
++        hand.restore(mc);
++        return hand.take(mc, want);
++    }
++
++    /** Bo'sh qo'lga o'tadi (otga minish, tugma bosish uchun). */
++    boolean empty(LocalPlayer p) {
++        for (int i = 0; i < 9; i++) {
++            if (!p.getInventory().getItem(i).isEmpty()) continue;
++            return Turns.select(hand, Turns.PILOT, p, i, 2);
++        }
++        return true;
++    }
++
++    void giveBack(Minecraft mc) {
++        hand.restore(mc);
++    }
++
++    void tick() {
++        if (wait > 0) wait--;
++    }
++
++    void pause(int ticks) {
++        wait = Math.max(wait, ticks);
++    }
++
++    /** Qo'l hozir bo'shmi: muhimroq modul ishlatmayapti. */
++    boolean free() {
++        return hand.free();
++    }
++
++    boolean waiting() {
++        return wait > 0;
++    }
++
++    private static boolean food(ItemStack s) {
++        FoodProperties f = s.get(DataComponents.FOOD);
++        return f != null && f.nutrition() >= 2 && !s.is(Items.ROTTEN_FLESH) && !s.is(Items.SPIDER_EYE) && !s.is(Items.PUFFERFISH) && !s.is(Items.POISONOUS_POTATO)
++            && !s.is(Items.CHORUS_FRUIT) && !s.is(Items.SUSPICIOUS_STEW) && !s.is(Items.ENCHANTED_GOLDEN_APPLE) && !(s.is(Items.CHICKEN));
++    }
++
++    static boolean hasFood(LocalPlayer p) {
++        return count(p, PilotHands::food) > 0;
++    }
++
++    boolean eating() {
++        return held;
++    }
++
++    /** Ovqat yeydi. True - hali yeyapti. */
++    boolean eat(Minecraft mc) {
++        LocalPlayer p = mc.player;
++        if (held) {
++            Fight.busy();
++            if (++eating > 5 && !p.isUsingItem() || eating > 60) {
++                stopEating(mc);
++                return false;
++            }
++            Turns.key(this, mc.options.keyUse, true);
++            if (!p.isUsingItem()) mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
++            return true;
++        }
++        if (Fight.isBusy() || !take(mc, PilotHands::food)) return false;
++        held = true;
++        eating = 0;
++        Fight.busy();
++        Turns.key(this, mc.options.keyUse, true);
++        return true;
++    }
++
++    void stopEating(Minecraft mc) {
++        if (!held) return;
++        held = false;
++        Turns.key(this, mc.options.keyUse, false);
++        hand.restore(mc);
++    }
++
++    void reset(Minecraft mc) {
++        stopEating(mc);
++        if (digging != null && mc.gameMode != null) mc.gameMode.stopDestroyBlock();
++        digging = null;
++        hand.restore(mc);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/PilotPearl.java b/src/client/java/dev/visudo/client/modules/PilotPearl.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..af65945914d3a0da984d8212ae82dd0336d2b2e6
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/PilotPearl.java
+@@ -0,0 +1,123 @@
++package dev.visudo.client.modules;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.ClipContext;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.levelgen.Heightmap;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.HitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Ender marvaridi: jardan o'tish va End darvozasiga kirish. Avval parvoz hisoblanadi, tushadigan joyi ma'lum bo'lsagina otiladi. */
++final class PilotPearl {
++    private int cooling, aiming;
++    private Vec3 aim;
++
++    static int count(LocalPlayer p) {
++        return PilotHands.count(p, s -> s.is(Items.ENDER_PEARL));
++    }
++
++    /** Shu burchakda otilsa qayerga tegadi; bo'shliqqa ketsa null. */
++    private static BlockHitResult land(LocalPlayer p, float yaw, float pitch) {
++        double ry = Math.toRadians(yaw), rp = Math.toRadians(pitch);
++        Vec3 v = new Vec3(-Math.sin(ry) * Math.cos(rp), -Math.sin(rp), Math.cos(ry) * Math.cos(rp)).scale(1.5), at = p.getEyePosition().add(0, -0.1, 0);
++        for (int t = 0; t < 120; t++) {
++            v = new Vec3(v.x * 0.99, (v.y - 0.03) * 0.99, v.z * 0.99);
++            Vec3 to = at.add(v);
++            BlockHitResult h = p.level().clip(new ClipContext(at, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p));
++            if (h.getType() == HitResult.Type.BLOCK) return h;
++            at = to;
++            if (at.y < p.level().getMinY() || !p.level().hasChunkAt(BlockPos.containing(at))) return null;
++        }
++        return null;
++    }
++
++    /** Shu burchakda otilgan marvarid olib boradigan xavfsiz joy yoki null. */
++    static Vec3 landing(LocalPlayer p, float yaw, float pitch) {
++        BlockHitResult h = land(p, yaw, pitch);
++        if (h == null || h.getDirection() != net.minecraft.core.Direction.UP || !p.level().getFluidState(h.getBlockPos()).isEmpty()) return null;
++        return PilotTerrain.harmful(p.level().getBlockState(h.getBlockPos())) ? null : h.getLocation();
++    }
++
++    /** Manzil tomonda jar ortidagi yerni topadi. Topilsa nishonga oladi va true qaytaradi. */
++    boolean plan(LocalPlayer p, double gx, double gz) {
++        if (cooling > 0 || count(p) == 0) return false;
++        double far = Math.hypot(gx - p.getX(), gz - p.getZ());
++        float yaw = Fight.yaw(gx - p.getX(), gz - p.getZ());
++        double best = 6;
++        aim = null;
++        for (int side = -24; side <= 24; side += 6) {
++            for (float pitch = -50; pitch <= 20; pitch += 3) {
++                BlockHitResult h = land(p, yaw + side, pitch);
++                if (h == null || h.getDirection() != net.minecraft.core.Direction.UP || !p.level().getFluidState(h.getBlockPos()).isEmpty()) continue;
++                BlockPos b = h.getBlockPos();
++                int solid = 0; // chetiga emas, kengroq joyga
++                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (!p.level().getBlockState(b.offset(dx, 0, dz)).getCollisionShape(p.level(), b).isEmpty()) solid++;
++                if (solid < 7 || PilotTerrain.harmful(p.level().getBlockState(b))) continue;
++                double gain = far - Math.hypot(gx - b.getX() - 0.5, gz - b.getZ() - 0.5);
++                if (gain > best) {
++                    best = gain;
++                    aim = new Vec3(yaw + side, pitch, 0);
++                }
++            }
++        }
++        aiming = 0;
++        return aim != null;
++    }
++
++    /** Nishonga qarab otadi. True - hali band. */
++    boolean toss(Minecraft mc, PilotHands hands) {
++        if (cooling > 0) cooling--;
++        if (aim == null) return cooling > 60; // tushishini kutamiz
++        LocalPlayer p = mc.player;
++        p.setYRot((float) aim.x);
++        p.setXRot((float) aim.y);
++        if (++aiming > 3 && hands.take(mc, s -> s.is(Items.ENDER_PEARL))) {
++            mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
++            aim = null;
++            cooling = 110;
++        } else if (aiming > 30) {
++            aim = null;
++        }
++        return true;
++    }
++
++    /** End darvozasiga to'g'ri otish. */
++    boolean gate(LocalPlayer p, BlockPos at) {
++        if (cooling > 0 || count(p) == 0) return false;
++        Vec3 c = Vec3.atCenterOf(at);
++        float yaw = Fight.yaw(c.x - p.getX(), c.z - p.getZ());
++        double flat = Math.hypot(c.x - p.getX(), c.z - p.getZ()), low = 0.45;
++        for (float pitch = -89; pitch <= 30; pitch += 0.5f) {
++            double rp = Math.toRadians(pitch), vx = 1.5 * Math.cos(rp), vy = -1.5 * Math.sin(rp), x = 0, y = p.getEyeY() - 0.1;
++            for (int t = 0; t < 60 && x < flat + 1; t++) {
++                vx *= 0.99;
++                vy = (vy - 0.03) * 0.99;
++                for (int k = 0; k < 4; k++) {
++                    x += vx / 4;
++                    y += vy / 4;
++                    double miss = Math.hypot(x - flat, y - c.y);
++                    if (miss < low) {
++                        low = miss;
++                        aim = new Vec3(yaw, pitch, 0);
++                    }
++                }
++            }
++        }
++        aiming = 0;
++        return aim != null;
++    }
++
++    static boolean overVoid(Level lv, int x, int z) {
++        return lv.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) <= lv.getMinY() + 1;
++    }
++
++    void reset() {
++        aim = null;
++        cooling = aiming = 0;
++    }
++}
