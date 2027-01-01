@@ -1,0 +1,924 @@
+diff --git a/AI-HANDOFF.md b/AI-HANDOFF.md
+index a2ce39aa62b6d9a9e008e6ad40dd733bbcf77f34..447d2a43969721251cd9e03e19ce6ce765af2b58 100644
+--- a/AI-HANDOFF.md
++++ b/AI-HANDOFF.md
+@@ -4,6 +4,28 @@ For any AI (or person) working on this repository. Add your own entry at the top
+ 
+ ## Log
+ 
++### Claude (chat), branch `ai/pvp-autopilot`, third part: PvP modules together, bots that gear up, autopilot that builds
++
++- Anything that uses the hand, the view, the movement keys or the bag goes through `Turns` (ranks in `core/Claims`). Never set the selected slot or a key directly: `Turns.select/quick/key`, and give it back. `StressGameTest` fails when a key or a claim stays held.
++- The server only knows the rotation from the last movement packet. Modules that need a real direction turn one tick earlier (`Exact`, crossbow); `FoeModule.useAt` nudges the yaw afterwards because a use packet leaves a stale rotation.
++- `BuildPlan` is shared by the autopilot and the offline bots: next piece, who takes it, what is missing, clutter inside the building, double slabs. Both only ask it through `BuildPlan.Builder`.
++- `NetSight` is a snapshot for background work: read nothing live from the bot inside it. `NetWorld.chunks` is a concurrent map for this reason.
++- `NetBrain.work`: a step counts as reached only when its floor is there and the bot stands at that height; otherwise it jumps for ever. `shun` holds steps that did not work out.
++- In the vanilla server crops planted in the same tick as the air above them break again (light): `OfflineBotsGameTest.chores` waits first.
++- `versions/1.21.10/.../Spears.java` is the version without spears; `Spears.EXIST` tells modules.
++- Two instances of the real-server test need different `-Dvisudo.port` and more than 8 GB of memory.
++
++### Claude (chat), branch `ai/pvp-autopilot`, second part: menus, skins, site, all versions
++
++- Write code for 1.21.11 only. Other versions are made from it by `versions/port.py` in a copy (never in the repository itself). After a change run `versions/build.sh`; a rule that no longer matches
++  prints `TOPILMADI` with the file and the old text: fix the rule, not the code. 26.x starts from 26.4 and goes back (`26.3.py`, `26.2.py`, `26.1.py`); 1.21.x goes back from 1.21.11 (`1.21.10.py` ... `1.21.1.py`), each file
++  adds only its own step. `restore('X.java')` starts again from the 1.21.11 file. Ready files are in `versions/<v>/src`.
++- Mixins are only checked when the game runs: run at least `MenuGameTest`, `MapGameTest` and `RtsGameTest` on every version that changed. 26.3 and newer need `SDL_VIDEO_FORCE_EGL=1` under Xvfb.
++- 26.4: key and mouse numbers are SDL ones. `dev.visudo.client.GLFW` turns them back into the old numbers, because key binds in the config are stored that way. A client may send one position packet per tick, and the answer to a teleport counts as one.
++- `Bomb`, `Archer`, `Rescue`, `Battle`: dragon with beds, bow and pearls; crowds. The full speedrun from an empty bag still fails more often than it works: the time goes into finding lava for the portal, the fortress and pearls.
++- `MenuSkin` draws the game's widgets; `SkinSites` (core, unit tested) knows the skin sites; `LauncherLink` reads the launcher's folder and never its keys.
++- Site: `models.js` (models exported by `MobExport`), `world.js` (caves, whole map from `SeedTiles`). `NetSite` serves the same page for `offline-bots`.
++
+ ### Claude (chat), branch `ai/army-schematic`, fifth part: seed from sightings, themes, menu pages
+ 
+ - `Atlas` is the shared notebook (server thread; heavy work on its own low-priority thread, results come back through `inbox`). `Relics`
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index be6ca6388ce06225654b6d60b2705a656c3ed548..243dbc89552e78d392f48c1dcf8f85b51c9bee77 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,6 +1,19 @@
+ # Changelog
+ 
+-## Unreleased
++## 0.3.0
++- New PvP modules: `lunge-fly`, `instinct`, `pearl-wind`, `anchor-aura`, `bed-aura`, `tnt-minecart`, `auto-cobweb`, `auto-lava`, `hole-fill`, `self-trap`, `anti-web`, `auto-milk`, `auto-xp`, `auto-pearl`, `pearl-tracker`, `pearl-chase`, `shield-bait`, `sprint-reset`, `offhand`, `auto-refill`, `kit-saver`, `auto-clutch`, `edge-guard`, `bow-aim`, `auto-crossbow`, `elytra-mace`, `totem-counter`, `crystal-damage`, `enemy-gear`, `pvp-log`, `pvp-trainer`. `mace-pvp` dives with the spear.
++- Modules share the hands, the view, the legs and the bag by rank (`core/Claims`, `modules/Turns`), so any set of them can be on together. `StressGameTest` runs all of them at once and random mixes.
++- `autopilot`: builds a blueprint (`PilotBuild`, `Exact`), takes a dragon egg (`PilotEgg`), pillars up by a number, lends itself the safety modules for the trip.
++- `offline-bots`: crafting and smelting through real windows (`NetCraft`), gear from nothing (`NetGear`), building together (`BuildPlan`), shield, bow, golden apples, farming, storing, patrol (`NetChores`), digging and bridging, searches off the game thread (`NetSight`).
++- HUD cards that do not fit in a column go on in the next one and never overlap (`core/Shelf`).
++- Jars for Minecraft 1.21 to 26.4.1 from one source (`versions/`): rules per version, adapter classes, a build script and a short real-game tour for versions without Fabric game tests.
++- New modules: `qomondon` (commander mode), `sid-daftari` (seed diary), `minimap` with a big map, `menyu-dizayni` (the game's menus in the mod's theme), `skinlar` (skins, capes, elytra from launchers and sites). `xray` now really hides the other blocks.
++- Resource packs screen: installed packs, four packs made by the mod, search and install from Modrinth.
++- `autopilot`: swims, uses boats (makes one), doors, ladders, portals, horses, elytra and ender pearls, digs, bridges and fetches more blocks, fights one or two mobs and runs from more, keeps going with a menu or the chat open, gathers a chosen block by number; its way, the blocks to dig, distance and time are drawn.
++- PvP modules: shield, critical hits, totem, golden apple, potions, crystal support, mace; shared friends list; they leave the hands alone while you eat or have a menu open.
++- `army`: beds, bow and ender pearls in the dragon fight, crystals shared by the team, totems, splash potions, end crystals (off by default), crowds; units called one by one no longer stand in each other.
++- Army site: real mob models, textures and player skins, free flight and caves, the whole world map once the seed is known, your own resource pack; also works for `offline-bots` without the army.
++- `offline-bots` explain a whitelist refusal and tell which command adds them.
+ - New module `seed-map` and order `scout`: units recognise structures by sight, keep them in one file per world, work out the world seed (`core/SeedCracker`, unit tested) and from it the stronghold, the fortress and other places. Card, compass marks, a "Sid" tab and marks on the web map. The speedrun goes straight to the fortress and the stronghold when the seed is known, and digs directly to the portal room and the blaze spawners (`SeedMap.rooms`).
+ - Units get into places under water (`Sink`): breathe in, dive, dig three blocks down, close the hole above the head. In a flooded cave without a surface they make such an air pocket to breathe.
+ - Themes: eleven palettes, own colours, theme codes, light theme, automatic theme by dimension or time of day, smooth change; the menu, the HUD cards, the compass, the keys and the web page all follow (`menu/Theme`, `menu/Design`).
+diff --git a/README.md b/README.md
+index 20172eea48bc86a22ec466a759ffade67c2a74b4..330068e5c6f11dc1e2cd43ae0dd045679e4b2264 100644
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # visudo
+ 
+-Client mod for Minecraft 1.21.11 (Fabric). Single-player and own servers only. Author: MQAH.
++Client mod for Minecraft 1.21 to 26.4 (Fabric), one jar per version, see [Versions](#versions). Single-player and own servers only. Author: MQAH.
+ 
+ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+ 
+@@ -16,6 +16,15 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
+ | Combat | `kill-aura` | Turns towards and hits creatures near you at the right moment of the attack cooldown. Reach never exceeds the game's own; needs line of sight; leaves tamed pets and armor stands alone |
+ | Combat | `crystal-aura` | End crystal fighting for crystal PvP: places crystals on obsidian/bedrock and breaks them where they hurt the target most. Damage is worked out like the game does (distance, blocks in the way, difficulty, armor, toughness, protection); skips a crystal that would hurt you more than `max-self` or leave you at a heart; always takes a kill; `face-place` for low targets; offhand or hotbar. Normal reach, no turning |
+ | Combat | `surround` | Puts a block (obsidian first) on each of the four sides of your feet and puts back a broken one |
++| Combat | `lunge-fly` | Flies with the spear's lunge and wind charges, swapping between them very fast: ahead, after a foe or away from one. Needs a spear with Lunge (1.21.11 and newer) and uses up hunger; about 18 blocks a second with a wooden spear in the test |
++| Combat | `instinct` | Steps round the nearest foe and hits from behind, where a shield does not block; breaks a raised shield with an axe; stays out of reach between hits. It lowers the damage you take, it cannot rule it out |
++| Combat | `pearl-wind` | One press: throws an ender pearl up and a wind charge after it, so the pearl lands you in the air (12 to 20 blocks up in the test, 16 of 16) |
++| Combat | `anchor-aura`, `bed-aura`, `tnt-minecart` | Explosives: respawn anchors outside the Nether, beds in the Nether and the End, a TNT minecart under a Flame arrow. Each works out your own damage first and leaves it when it is too much |
++| Combat | `auto-cobweb`, `auto-lava`, `hole-fill`, `self-trap` | Cobwebs or lava at the foe's feet (the lava is taken back), obsidian in holes near you, and a closed obsidian box round yourself |
++| Combat | `anti-web`, `auto-milk`, `auto-xp`, `auto-pearl`, `auto-clutch`, `edge-guard` | Getting out of trouble: cuts cobwebs, drinks milk, repairs Mending armour, throws a pearl away from the foe at low health, puts a soft block under a fall, pushes back when a hit sends you towards an edge |
++| Combat | `shield-bait`, `sprint-reset`, `pearl-chase`, `bow-aim`, `auto-crossbow`, `elytra-mace` | Attack helpers: drops the shield and steps back before an axe hits, starts sprinting again after each hit, follows a foe's pearl, aims a bow with lead, loads and shoots crossbows in turn, dives with the elytra and hits with the mace |
++| Combat | `offhand`, `auto-refill`, `kit-saver` | The right thing in the off hand (works together with `auto-totem`), fresh stacks in the hotbar, and a saved bag layout put back with one button |
++| Combat | `pearl-tracker`, `totem-counter`, `crystal-damage`, `enemy-gear`, `pvp-log`, `pvp-trainer` | Cards: where a pearl lands, totems used by each player, damage of a crystal to you and the foe, the foe's gear with the best way to fight it, a fight log file, and a trainer that measures your own hits and gives one piece of advice |
+ | Render | `fullbright`, `zoom` | See in the dark, zoom the view |
+ | Render | `coordinates` | Card with XYZ, facing and Nether/Overworld conversion |
+ | Render | `stats` | Card with FPS, speed, real clock and tool durability |
+@@ -33,12 +42,18 @@ Written from scratch: no code from Meteor Client or Horizon. See [CHANGELOG.md](
+ | World | `ore-finder` | Ores around you on a card and on the compass bar (reads loaded blocks only; no x-ray drawing) |
+ | World | `nuker` | Digs the blocks around you nearest first, with ordinary dig steps |
+ | World | `vein-miner` | Dig one ore or trunk, the connected rest is dug too while you hold the button |
+-| Botlar | `autopilot` | Walks you to a point, a saved place, a distance ahead, after a player or an animal, or round a patrol, with A* routes and the movement keys. Everything is on buttons in the module's page (go, queue, follow, patrol, pause, save place); nothing has to be typed |
++| Botlar | `autopilot` | Walks you to a point, a saved place, a distance ahead, after a player or an animal, or round a patrol, with A* routes and the movement keys. Everything is on buttons in the module's page (go, queue, follow, patrol, pause, save place); nothing has to be typed. It swims, climbs, digs, bridges, pillars up, uses boats, horses, elytra and portals, gathers any block by number (a dragon egg too: a torch goes under it first), and builds a `blueprint` with your own hands: clears the place, turns stairs and doors the right way, fetches missing stone, earth and wood, and takes its scaffolding down. The way, the blocks to dig and the blocks to place are drawn. On a trip it switches on `auto-totem`, `auto-shield`, `auto-gapple`, `auto-water` and `auto-clutch` and puts them back afterwards |
+ | Botlar | `build-saver` | Frames a building (found automatically from the block you look at, or set by two corners) and saves it to `visudo/schematics/<name>.schem` with chest contents and sign text |
+ | Botlar | `blueprint` | Shows a saved building as a frame in the world, turns it by 90 degrees, and sends workers to build it there, also in another world |
+ | Botlar | `bodyguard` | A squad that stays with you and fights every mob that threatens you; fallen guards are replaced. Never attacks players |
+ | Botlar | `body-swap` | You step into a unit's body and play as it (its place, bag, health, effects), jump from unit to unit with the arrow keys, and come back; your own body is kept safe meanwhile |
+-| Botlar | `offline-bots` | Up to 10 players with offline accounts join the server you are on, through the ordinary login, so they also work on a vanilla server without the mod. They follow, guard you from mobs, eat, hunt, wear armour, gather the block you look at and bring it to you. See [Offline bots](#offline-bots) |
++| Botlar | `qomondon` | Commander mode: the camera goes up, units are chosen with a box and ordered with the mouse as in a strategy game (attack, stop, guard, patrol, level ground, build); your own character can be ordered too |
++| Botlar | `sid-daftari` | Seed diary: notes structures and biomes while you travel (nothing to switch on), one file per world; shows the seed only when it is certain and copies it with a button; `offline-bots` can explore for it |
++| Render | `minimap` | Round or square minimap with mobs, units, players and places, a cave layer, and a big map (with the whole world once the seed is known) |
++| Render | `xray` | Only the chosen blocks are drawn, in full light (also with Sodium); block list with a picker |
++| Render | `menyu-dizayni` | The game's own menus, lists and buttons in the mod's theme and colours; follows the Visudo Launcher |
++| Render | `skinlar` | Skins, capes and elytra from SKLauncher, TLauncher, Ely.by, LittleSkin, Mojang, the Visudo Launcher, CustomSkinLoader folders and your own files, with a fitting room; client side only |
++| Botlar | `offline-bots` | Up to 10 players with offline accounts join the server you are on, through the ordinary login, so they also work on a vanilla server without the mod. They follow, guard you from mobs with sword, shield and bow, eat, hunt, gather and mine, make their own gear from nothing, build a blueprint together, farm, patrol, fill chests and look for the seed. See [Offline bots](#offline-bots) |
+ | Botlar | `seed-map` | Bots scout an area, recognise ships, portals, villages, temples and mineshafts by sight, work out the world seed from them, and the card then shows the nearest stronghold, fortress and other places. See [Seed map](#seed-map) |
+ | Autopilot | `army` | A controllable bot army (soldiers, archers, workers) in the style of an RTS: select units, give orders, start building and mining missions. Controlled from the game (a stick wand and `/visudo army ...`) and from a web page on your own computer. Single player only, see [Army](#army) |
+ | Misc | `watermark` | Logo badge in the corner |
+@@ -74,8 +89,13 @@ The `offline-bots` module opens ordinary connections from your computer to the s
+ - Settings: how many (`soni`, 1 to 10), the name (`ismi`), guard (`himoya`), and `ruxsatim-bor` ("I have permission"), which has to be on for any server that is not on your own network. Buttons: follow, stay, gather the block I look at, bring me the things.
+ - They need a server with `online-mode=false`. Where the server checks accounts, asks for `/login`, has a whitelist or a ban, the bots leave and say why; there is no way round any of that, on purpose. They do not hide what they are: the client name sent to the server is the real one (`fabric`).
+ - They join one at a time and come back after a kick or a restart of the server (after 5, 15, 45, 120 and 300 seconds), except after a ban, whitelist, account check or a kick that says bots are not allowed.
+-- They fight mobs only, never players. They gather only blocks they can see, and look around for them when there are none in view. They follow, guard, gather and give; building, farming and the speedrun are for `army` units, which live on a server with the mod.
+-- Tested against the real vanilla 1.21.11 server in a natural world with 3 bots (`OfflineBotsGameTest`, `-Dvisudo.vanilla=<server.jar>`): join, follow, gather and deliver, guard, eat, return after death and a kick, leave. Not tested: Paper and other server software, proxies, protocol translators.
++- They fight mobs only, never players. They gather only blocks they can see, and look around for them when there are none in view. 
++- *Gear up* (`jihozlanish`): each bot starts from nothing: wood, a crafting table, stone tools, food, a furnace, iron, a shield and full iron armour (diamond with `olmosgacha`). They craft and smelt by clicking in the real windows, mine staircases and tunnels at the height of the ore, take their table along and keep spare pickaxes. It takes long, as it would for a player.
++- *Build* (`blueprint` module, `offline-botlar-bilan-qurish`): all bots build one schematic together from the blocks in their bags. Give them the blocks first or throw them down next to them; the card says what is missing.
++- *Farm* (`dehqonchilik`), *store* (`sandiqqa-taxlash`), *patrol* (`patrul`), *seed search* (`sid-qidirish`).
++- Route and block searches run on two background threads, so the game does not stutter with ten bots.
++- The speedrun, units of several kinds and missions are still only for `army` units, which live on a server with the mod.
++- Tested against the real vanilla 1.21.11 server in a natural world with 3 bots (`OfflineBotsGameTest`, `-Dvisudo.vanilla=<server.jar>`): join, follow, gather and deliver, guard, shield and bow, eat, build a house, farm and store, return after death and a kick, seed search, leave. Not tested: Paper and other server software, proxies, protocol translators.
+ 
+ ## Army
+ 
+@@ -149,6 +169,21 @@ Materials come from your inventory (a double slab costs two, a door or bed one i
+ 
+ The army scheduler comes from the author's earlier Agent Hub project; the parts for running command line tools and driving browsers were left out on purpose.
+ 
++## Versions
++
++The code is written for 1.21.11. `versions/` holds what is different elsewhere: `port.py` changes a copy of the project, one rules file per step away from 1.21.11, and says `TOPILMADI` when a rule no longer matches the code. `versions/build.sh <folder>` builds a jar for every line of `versions/list.txt`.
++
++| Jar | Minecraft | How it was tested |
++| --- | --- | --- |
++| `mc1.21.11` | 1.21.11 | everything, the main version; also three offline bots from nothing to full iron on the vanilla server |
++| `mc26.4`, `mc26.3`, `mc26.2`, `mc26.1` | 26.4 and 26.4.1, 26.3.x, 26.2.x, 26.1.x | all PvP modules, all modules on together, the autopilot's gathering, egg and building, x-ray; offline bots building and farming on the vanilla server (26.4.1); menu, commander, map and site before the last changes |
++| `mc1.21.9-1.21.10`, `mc1.21.6-1.21.8`, `mc1.21.5`, `mc1.21.4` | as named | the same set. No spears in these versions, so `lunge-fly` says so and stays off |
++| `mc1.21.2-1.21.3`, `mc1.21-1.21.1` | as named | a tour of the real game (`versions/smoke`): menu, map, commander, x-ray, a walk, offline bots, all modules on together; there are no Fabric game tests for these versions |
++
++1.20 and older are not made: items, networking and drawing work differently there.
++
++From 26.4 the server no longer sends the shortened seed, so the seed diary needs more biomes before it is certain, and a new server has its whitelist on: add the bots with `/whitelist add <name>` or turn it off.
++
+ ## Build
+ `gradle build` (Gradle 9.8+, JDK 21+). The jar is in `build/libs/`. GitHub Actions builds every push, runs the unit tests and a real-client game test (singleplayer world, screenshots), and publishes the result to the `ci` branch.
+ 
+diff --git a/TASKS.md b/TASKS.md
+index 8bae0ebb175f20d9a82281aa9862545ef5bc823c..48369a8dcfb86ef8f5a34112f3e2189753e68d69 100644
+--- a/TASKS.md
++++ b/TASKS.md
+@@ -25,4 +25,4 @@ Vazifa olish: `AGENTS.md`, 3-band. Yo'nalishlar fayllar kam to'qnashadigan qilib
+ 
+ ## Qilinmaydi (Claude tavsiyasi)
+ 
+-Bot harakatini odamnikiga o'xshatib anti-cheat dan yashirish va haqiqiy o'yinchilarga qarshi avtomatik PvP zanjirlari.
++Bot harakatini odamnikiga o'xshatib anti-cheat dan yashirish. Army va offline botlar o'yinchilarga hujum qilmaydi (PvP modullari faqat egasining o'z qo'li bilan ishlaydi).
+diff --git a/gradle.properties b/gradle.properties
+index 87e53464352eeb6824007018af1d111f46c2f802..7a2f1be1ea36a974dd5180279b6434165ae3bb0c 100644
+--- a/gradle.properties
++++ b/gradle.properties
+@@ -9,6 +9,6 @@ loom_version=1.19-SNAPSHOT
+ fabric_api_version=0.141.7+1.21.11
+ 
+ # Mod
+-mod_version=0.1.0
++mod_version=0.3.0
+ maven_group=dev.visudo
+ archives_base_name=visudo
+diff --git a/src/client/java/dev/visudo/client/BuildPlan.java b/src/client/java/dev/visudo/client/BuildPlan.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f73a15e935735b2ce217a7a07536372d5774e94d
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/BuildPlan.java
+@@ -0,0 +1,195 @@
++package dev.visudo.client;
++
++import dev.visudo.client.army.Blueprints.Piece;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.TreeMap;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.level.BlockGetter;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.minecraft.world.level.block.state.properties.Half;
++import net.minecraft.world.level.block.state.properties.SlabType;
++import net.minecraft.world.phys.Vec3;
++
++/** Qurilayotgan chizma: keyingi blok qaysi, kim qo'yyapti va nima yetishmayapti. Offline botlar (hammasiga bitta) va avtopilot shundan foydalanadi. */
++public final class BuildPlan {
++    /** Quruvchi: ko'rayotgan olami, sumkasi va turgan joyi. */
++    public interface Builder {
++        BlockGetter world();
++
++        boolean loaded(BlockPos p);
++
++        boolean has(Item i);
++
++        Vec3 at();
++    }
++
++    public final String name;
++    final BlockPos corner;
++    private final List<Piece> pieces;
++    /** Blok raqami -> {bot raqami, qachongacha}. */
++    private final Map<Integer, int[]> taken = new HashMap<>();
++    private final Map<Integer, Integer> refused = new HashMap<>();
++    private int from;
++    private final Set<BlockPos> cells = new HashSet<>(), stuck = new HashSet<>();
++    private boolean tidy;
++    public final Map<String, Integer> missing = new TreeMap<>();
++
++    public BuildPlan(String name, BlockPos corner, List<Piece> pieces) {
++        this.name = name;
++        this.corner = corner;
++        this.pieces = pieces;
++    }
++
++    public int size() {
++        return pieces.size();
++    }
++
++    public Piece piece(int i) {
++        return pieces.get(i);
++    }
++
++    public BlockPos at(int i) {
++        return corner.offset(pieces.get(i).at());
++    }
++
++    public boolean done(Builder w, int i) {
++        BlockPos p = at(i);
++        if (!w.loaded(p)) return false;
++        BlockState s = w.world().getBlockState(p), want = pieces.get(i).state();
++        return s.is(want.getBlock()) && (!twice(want) || twice(s));
++    }
++
++    /** Qurilgan bloklar soni (shu bot ko'rayotgan olam bo'yicha). */
++    public int built(Builder w) {
++        int n = 0;
++        for (int i = 0; i < pieces.size(); i++) if (done(w, i)) n++;
++        return n;
++    }
++
++    /**
++     * Keyingi blok: eng pastki tugamagan qavatdan, shu botda buyumi bor, boshqa bot olmagan va yaqinrog'i. -1 - hozir qila oladigani yo'q,
++     * -2 - bino tugadi.
++     */
++    public int next(Builder b, int who, int now) {
++        int layer = Integer.MIN_VALUE, best = -1;
++        double near = 1e9;
++        missing.clear();
++        boolean left = false;
++        while (from < pieces.size() && done(b, from)) from++;
++        for (int i = from; i < pieces.size(); i++) {
++            Piece p = pieces.get(i);
++            if (done(b, i)) continue;
++            left = true;
++            if (layer == Integer.MIN_VALUE) layer = p.at().getY();
++            if (p.at().getY() > layer + 1 && best >= 0) break;
++            if (!b.has(p.item())) {
++                missing.merge(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(p.item()).getPath(), p.cost(), Integer::sum);
++                continue;
++            }
++            int[] t = taken.get(i);
++            if (t != null && t[0] != who && t[1] > now || refused.getOrDefault(i, 0) > now) continue;
++            BlockPos at = at(i);
++            boolean held = false;
++            for (Direction d : Direction.values()) {
++                BlockState n = b.world().getBlockState(at.relative(d));
++                held |= !n.isAir() && !n.canBeReplaced() && n.getFluidState().isEmpty();
++            }
++            if (!held) continue; // hali suyanadigan qo'shnisi yo'q
++            double d = at.distToCenterSqr(b.at()) + (p.at().getY() - layer) * 400;
++            if (d < near) {
++                near = d;
++                best = i;
++            }
++        }
++        if (best >= 0) taken.put(best, new int[] {who, now + 200});
++        return left ? best : -2;
++    }
++
++    /** Ikki qavat yarim blok: birinchisining ustiga yana bittasi qo'yiladi. */
++    public static boolean twice(BlockState s) {
++        return s.hasProperty(BlockStateProperties.SLAB_TYPE) && s.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE;
++    }
++
++    /** Bino turadigan hajm ichidagi ortiqcha tabiiy blok (tepalik, daraxt), eng tepasidan boshlab; yo'q bo'lsa null. */
++    public BlockPos clutter(Builder b) {
++        if (tidy) return null;
++        has(corner);
++        int x1 = Integer.MAX_VALUE, y1 = x1, z1 = x1, x2 = Integer.MIN_VALUE, y2 = x2, z2 = x2;
++        for (BlockPos p : cells) {
++            x1 = Math.min(x1, p.getX());
++            y1 = Math.min(y1, p.getY());
++            z1 = Math.min(z1, p.getZ());
++            x2 = Math.max(x2, p.getX());
++            y2 = Math.max(y2, p.getY());
++            z2 = Math.max(z2, p.getZ());
++        }
++        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
++        BlockPos best = null;
++        for (int y = y2; y >= y1 && best == null; y--) {
++            for (int x = x1; x <= x2; x++) {
++                for (int z = z1; z <= z2; z++) {
++                    q.set(x, y, z);
++                    if (!b.loaded(q) || cells.contains(q) || stuck.contains(q) || !Natural.block(b.world().getBlockState(q))) continue;
++                    if (best == null || q.distToCenterSqr(b.at()) < best.distToCenterSqr(b.at())) best = q.immutable();
++                }
++            }
++        }
++        if (best == null) tidy = true;
++        return best;
++    }
++
++    /** Bu ortiqcha blokni olib bo'lmadi. */
++    public void leave(BlockPos p) {
++        stuck.add(p);
++    }
++
++    public Set<BlockPos> cells() {
++        has(corner);
++        return cells;
++    }
++
++    /** Shu katak binoning bir qismimi (havoza yig'ishtirilganda tegilmaydi). */
++    public boolean has(BlockPos p) {
++        if (cells.isEmpty()) for (int i = 0; i < pieces.size(); i++) cells.add(at(i));
++        return cells.contains(p);
++    }
++
++    /** Qo'yib bo'lmadi: birozdan keyin yana uriniladi. */
++    public void refuse(int i, int now) {
++        refused.put(i, now + 60);
++        taken.remove(i);
++    }
++
++    public void release(int i) {
++        taken.remove(i);
++    }
++
++    /** Blok to'g'ri tomonga qarab tushishi uchun qaysi tomonga qarab turish kerak (gradus) yoki NaN. */
++    public static float yaw(BlockState s) {
++        Direction f = s.hasProperty(BlockStateProperties.HORIZONTAL_FACING) ? s.getValue(BlockStateProperties.HORIZONTAL_FACING) : null;
++        if (f == null) return Float.NaN;
++        // zina, eshik, karavot, panjara darvoza o'yinchi qaragan tomonga qaraydi; pech, sandiq va boshqalari - o'yinchining o'ziga
++        boolean same = s.hasProperty(BlockStateProperties.STAIRS_SHAPE) || s.hasProperty(BlockStateProperties.DOOR_HINGE) || s.hasProperty(BlockStateProperties.BED_PART) || s.hasProperty(BlockStateProperties.IN_WALL);
++        return (same ? f : f.getOpposite()).toYRot();
++    }
++
++    public static boolean high(BlockState s) {
++        return s.hasProperty(BlockStateProperties.HALF) && s.getValue(BlockStateProperties.HALF) == Half.TOP || s.hasProperty(BlockStateProperties.SLAB_TYPE) && s.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.TOP;
++    }
++
++    public String lacking() {
++        List<String> out = new ArrayList<>();
++        missing.forEach((k, v) -> {
++            if (out.size() < 4) out.add(k + " " + v);
++        });
++        return String.join(", ", out) + (missing.size() > 4 ? " va yana " + (missing.size() - 4) + " tur" : "");
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/Natural.java b/src/client/java/dev/visudo/client/Natural.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..824f7527b39522d87e910631a6b273c4c81a1ff6
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/Natural.java
+@@ -0,0 +1,44 @@
++package dev.visudo.client;
++
++import java.util.Set;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.world.item.BlockItem;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.FallingBlock;
++import net.minecraft.world.level.block.state.BlockState;
++
++/** Qaysi blok tabiiy va qaysi biri arzon to'ldiruvchi: avtopilot ham, offline botlar ham shunga qaraydi. */
++public final class Natural {
++    private static final Set<String> NATURAL = Set.of("stone", "granite", "diorite", "andesite", "deepslate", "tuff", "calcite", "dripstone_block",
++        "dirt", "coarse_dirt", "rooted_dirt", "grass_block", "podzol", "mycelium", "mud", "clay", "gravel", "sand", "red_sand", "sandstone", "red_sandstone", "snow", "snow_block",
++        "ice", "packed_ice", "blue_ice", "terracotta", "netherrack", "basalt", "blackstone", "soul_sand", "soul_soil", "crimson_nylium", "warped_nylium", "glowstone",
++        "nether_wart_block", "warped_wart_block", "shroomlight", "end_stone", "chorus_plant", "chorus_flower", "moss_block", "pale_moss_block", "pumpkin", "melon",
++        "bamboo", "cobblestone", "cobbled_deepslate", "obsidian", "smooth_basalt", "amethyst_block", "bee_nest", "mushroom_stem", "brown_mushroom_block", "red_mushroom_block",
++        "white_terracotta", "orange_terracotta", "yellow_terracotta", "brown_terracotta", "red_terracotta", "light_gray_terracotta", "mangrove_roots", "muddy_mangrove_roots", "azalea", "flowering_azalea");
++    /** Ko'prikka ketadigan arzon bloklar. */
++    private static final Set<String> JUNK = Set.of("dirt", "coarse_dirt", "cobblestone", "cobbled_deepslate", "stone", "deepslate", "granite", "diorite",
++        "andesite", "tuff", "netherrack", "blackstone", "basalt", "end_stone", "sandstone", "red_sandstone", "calcite", "mud", "moss_block", "terracotta", "soul_soil", "grass_block");
++
++    private Natural() {
++    }
++
++    public static String id(Block b) {
++        return BuiltInRegistries.BLOCK.getKey(b).getPath();
++    }
++
++    /** Tabiatda uchraydigan blok: odam qurgan narsaga botlar va avtopilot yo'l ochish uchun tegmaydi. */
++    public static boolean block(BlockState s) {
++        String id = id(s.getBlock());
++        return NATURAL.contains(id) || id.endsWith("_ore") || id.endsWith("_leaves") || (id.endsWith("_log") || id.endsWith("_stem")) && !id.startsWith("stripped_") || id.startsWith("infested_");
++    }
++
++    public static boolean junk(BlockState s) {
++        return JUNK.contains(id(s.getBlock()));
++    }
++
++    /** Ko'prik va ustunga ishlatsa bo'ladigan arzon blok. */
++    public static boolean filler(ItemStack s) {
++        return s.getItem() instanceof BlockItem b && JUNK.contains(id(b.getBlock())) && !(b.getBlock() instanceof FallingBlock);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/SeedLog.java b/src/client/java/dev/visudo/client/SeedLog.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..467073885d5ef4b5b9deedaddfdc8e393b74a3d3
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/SeedLog.java
+@@ -0,0 +1,67 @@
++package dev.visudo.client;
++
++import dev.visudo.client.army.SeedBook;
++import dev.visudo.core.Notices;
++import java.nio.file.Path;
++import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
++import net.fabricmc.loader.api.FabricLoader;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.chunk.LevelChunkSection;
++
++/** Har bir dunyo yoki server uchun sayohat daftari: modul yoqilmagan bo'lsa ham orqa fonda yuritiladi. */
++public final class SeedLog {
++    private static SeedBook book;
++    /** Kim aytgan bo'lsa ham xabar shu yerdan chiqadi; modul o'chirib qo'yishi mumkin. */
++    public static volatile boolean enabled = true, chatty = true;
++
++    private SeedLog() {
++    }
++
++    public static SeedBook book() {
++        return book;
++    }
++
++    static void init() {
++        ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> seen(level.dimension() == Level.NETHER, level.dimension() == Level.END, chunk.getPos().x, chunk.getPos().z, chunk.getSections(), level.getMinY(), "Siz"));
++    }
++
++    static void open(String world) {
++        close();
++        Path home = FabricLoader.getInstance().getGameDir().resolve("visudo");
++        book = new SeedBook(home.resolve("sid").resolve(world + ".json"), home.resolve("kesh"), s -> {
++            if (chatty) Chat.info(s);
++        });
++        SeedBook b = book;
++        b.whenFound(() -> {
++            Notices.add("Sid topildi: " + b.seed() + ". Nusxalash: Sid daftari moduli", false);
++            Chat.info("Sid topildi: " + b.seed() + " (Sid daftari modulida nusxalash tugmasi bor)");
++        });
++    }
++
++    static void close() {
++        if (book != null) book.close();
++        book = null;
++    }
++
++    /** O'yinchi yoki offline bot yangi chunk oldi. */
++    public static void seen(boolean nether, boolean end, int cx, int cz, LevelChunkSection[] secs, int bottom, String by) {
++        if (book != null && enabled && !end) book.chunk(nether, cx, cz, secs, bottom, by);
++    }
++
++    static void tick(Minecraft mc) {
++        ClientLevel lv = mc.level;
++        if (book == null || lv == null || mc.player == null) return;
++        boolean nether = lv.dimension() == Level.NETHER;
++        if (lv.dimension() == Level.OVERWORLD) {
++            book.hash(lv.getBiomeManager().biomeZoomSeed);
++            if (enabled && mc.player.tickCount % 40 == 0 && mc.player.getY() > 55) {
++                var at = mc.player.blockPosition();
++                book.biome(at.getX(), at.getY(), at.getZ(), lv.getBiome(at).unwrapKey().map(k -> k.identifier().getPath()).orElse(""));
++            }
++        }
++        double k = nether ? 8 : 1;
++        book.tick(mc.player.getX() * k, mc.player.getZ() * k);
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/VisudoClient.java b/src/client/java/dev/visudo/client/VisudoClient.java
+index 23566bf4df157c26d8b257310d475158ee9fcfa6..dc0cdb799a11a96afcc9fef0227c0ea8eba4869d 100644
+--- a/src/client/java/dev/visudo/client/VisudoClient.java
++++ b/src/client/java/dev/visudo/client/VisudoClient.java
+@@ -66,6 +66,15 @@ public class VisudoClient implements ClientModInitializer {
+         }
+     }
+ 
++    /** Bosh menyu va pauza oynasining yuqori o'ng burchagidagi tugmalar. */
++    private static void addButtons(Minecraft mc, net.minecraft.client.gui.screens.Screen screen, int width) {
++        if (!(screen instanceof net.minecraft.client.gui.screens.TitleScreen) && !(screen instanceof net.minecraft.client.gui.screens.PauseScreen)) return;
++        if (!(Modules.get("menyu-dizayni") instanceof dev.visudo.client.modules.MenuStyleModule m) || !m.isEnabled() || !m.buttons()) return;
++        var list = net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen);
++        list.add(net.minecraft.client.gui.components.Button.builder(net.minecraft.network.chat.Component.literal("Visudo"), b -> mc.setScreen(new MenuScreen())).bounds(width - 150, 5, 56, 20).build());
++        list.add(net.minecraft.client.gui.components.Button.builder(net.minecraft.network.chat.Component.literal("Resurs paklar"), b -> mc.setScreen(new dev.visudo.client.packs.PacksScreen(screen))).bounds(width - 90, 5, 84, 20).build());
++    }
++
+     static Path configFile() {
+         return FabricLoader.getInstance().getConfigDir().resolve("visudo.json");
+     }
+@@ -102,6 +111,8 @@ public class VisudoClient implements ClientModInitializer {
+     private static void joinedWorld(Minecraft mc) {
+         Path f = FabricLoader.getInstance().getGameDir().resolve("visudo").resolve("waypoints").resolve(worldKey(mc) + ".json");
+         waypointFile = f;
++        SeedLog.open(worldKey(mc));
++        dev.visudo.client.map.WorldMap.open(worldKey(mc));
+         try {
+             Waypoints.shared().clear();
+             Waypoints.shared().load(f);
+@@ -111,6 +122,8 @@ public class VisudoClient implements ClientModInitializer {
+     }
+ 
+     private static void leftWorld() {
++        SeedLog.close();
++        dev.visudo.client.map.WorldMap.close();
+         saveWaypoints();
+         waypointFile = null;
+         Waypoints.shared().clear();
+@@ -149,11 +162,23 @@ public class VisudoClient implements ClientModInitializer {
+         if (design != null) {
+             design.clipboard(() -> Minecraft.getInstance().keyboardHandler.getClipboard(), s -> Minecraft.getInstance().keyboardHandler.setClipboard(s));
+             ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+-                if (mc.level == null) design.surroundings("", false);
++                if (mc.level == null) { // bosh menyuda HUD chizilmaydi, mavzu shu yerda yangilanadi
++                    design.surroundings("", false);
++                    design.apply(System.currentTimeMillis());
++                }
+                 else design.surroundings(mc.level.dimension() == net.minecraft.world.level.Level.NETHER ? "nether" : mc.level.dimension() == net.minecraft.world.level.Level.END ? "end" : "overworld",
+                     Math.floorMod(mc.level.getDayTime(), 24000L) >= 13000 && Math.floorMod(mc.level.getDayTime(), 24000L) < 23000);
+             });
+         }
++        // yangi modul: eski sozlamalar faylida u yo'q bo'lsa, yoqilgan holda boshlanadi
++        String saved = "";
++        try {
++            if (Files.exists(configFile())) saved = Files.readString(configFile());
++        } catch (IOException e) {
++            Game.LOG.warn("Config not read", e);
++        }
++        dev.visudo.core.Module style = Modules.get("menyu-dizayni");
++        if (style != null && !saved.contains("\"menyu-dizayni\"")) Modules.setEnabled(style, true);
+         boolean firstRun = !Files.exists(configFile());
+         try {
+             Config.load(configFile());
+@@ -163,6 +188,7 @@ public class VisudoClient implements ClientModInitializer {
+         if (firstRun) {
+             dev.visudo.core.Module watermark = Modules.get("watermark");
+             if (watermark != null) Modules.setEnabled(watermark, true);
++            dev.visudo.client.modules.MenuStyleModule.fromLauncher(true); // launcherda rang tanlangan bo'lsa, mod ham o'shanda ochiladi
+         }
+         try {
+             Macros.shared().load(macroFile());
+@@ -171,6 +197,7 @@ public class VisudoClient implements ClientModInitializer {
+         }
+         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+             Identifier.fromNamespaceAndPath("visudo", "overlays"), Hud::render);
++        dev.visudo.core.BlocksSetting.picker(st -> Minecraft.getInstance().setScreen(new dev.visudo.client.gui.BlockPickScreen(st, Minecraft.getInstance().screen)));
+         dev.visudo.client.modules.WaypointsModule.onListChanged = VisudoClient::saveWaypoints;
+         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> joinedWorld(client));
+         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+@@ -182,12 +209,20 @@ public class VisudoClient implements ClientModInitializer {
+             dev.visudo.client.army.ClientArmy.stop();
+         });
+         dev.visudo.client.army.ClientArmy.init();
++        SeedLog.init();
++        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, sw, sh) -> addButtons(mc, screen, sw));
++        dev.visudo.client.map.WorldMap.init();
+         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.army.Wand::tick);
+         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.ALLOW_GAME.register(dev.visudo.client.army.ClientArmy::allowChat);
+         Modules.onChange(VisudoClient::saveConfig);
+         ClientTickEvents.START_CLIENT_TICK.register(dev.visudo.client.modules.FreecamModule::beforeTick);
+         ClientTickEvents.END_CLIENT_TICK.register(client -> {
++            dev.visudo.client.modules.Turns.tick(client);
+             Modules.tick();
++            if (Modules.get("sid-daftari") instanceof dev.visudo.client.modules.SeedLogModule log) log.sync();
++            SeedLog.tick(client);
++            if (Modules.get("menyu-dizayni") instanceof dev.visudo.client.modules.MenuStyleModule st) st.sync();
++            dev.visudo.client.map.WorldMap.tick(client, !(Modules.get("minimap") instanceof dev.visudo.client.modules.MinimapModule m) || m.caves());
+             pollBinds(client);
+             openMenuIfAsked(client);
+         });
+@@ -201,6 +236,8 @@ public class VisudoClient implements ClientModInitializer {
+             dev.visudo.client.army.ClientArmy.stop();
+             saveConfig();
+             saveWaypoints();
++            SeedLog.close();
++            dev.visudo.client.map.WorldMap.close();
+         });
+         Game.LOG.info("visudo {} loaded: {} modules", FabricLoader.getInstance().getModContainer("visudo")
+             .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("?"), Modules.all().size());
+diff --git a/src/client/java/dev/visudo/client/Xray.java b/src/client/java/dev/visudo/client/Xray.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..40950f03e0f9889d69d3e52e9857e219b22fda26
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/Xray.java
+@@ -0,0 +1,51 @@
++package dev.visudo.client;
++
++import java.util.Set;
++import net.minecraft.client.Minecraft;
++import net.minecraft.world.level.block.Block;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++
++/**
++ * Meteor uslubidagi x-ray: chunk rasmi yig'ilayotganda tanlanmagan bloklar havo deb ko'rsatiladi, tanlanganlari to'liq yorug'likda turadi.
++ * Dunyoning o'zi va serverga ketadigan narsalar o'zgarmaydi.
++ */
++public final class Xray {
++    private static volatile Set<Block> shown = Set.of();
++    private static volatile boolean on, water;
++    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
++
++    private Xray() {
++    }
++
++    public static boolean on() {
++        return on;
++    }
++
++    /** Yoqadi yoki ro'yxatni almashtiradi: hamma chunklar qayta chiziladi. */
++    public static void show(Set<Block> blocks, boolean fluids) {
++        shown = Set.copyOf(blocks);
++        water = fluids;
++        on = true;
++        redraw();
++    }
++
++    public static void hide() {
++        if (!on) return;
++        on = false;
++        redraw();
++    }
++
++    private static void redraw() {
++        Minecraft mc = Minecraft.getInstance();
++        mc.smartCull = !on; // yer ostida turganda uzoqdagi bo'limlar yashirilib qolmasin
++        if (mc.level != null) mc.levelRenderer.allChanged();
++    }
++
++    /** Chunk yig'uvchi oqim shu blokni so'ragandagi javob. */
++    public static BlockState see(BlockState s) {
++        if (!on || shown.contains(s.getBlock())) return s;
++        if (!s.getFluidState().isEmpty() && (s.is(Blocks.LAVA) || water && s.is(Blocks.WATER))) return s;
++        return AIR;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/army/ArmyView.java b/src/client/java/dev/visudo/client/army/ArmyView.java
+index 7a82d152e87c235185c042499b17ea44747b961d..3df85099d38a5a70745e8ed254da4e3c7471c062 100644
+--- a/src/client/java/dev/visudo/client/army/ArmyView.java
++++ b/src/client/java/dev/visudo/client/army/ArmyView.java
+@@ -60,6 +60,23 @@ public final class ArmyView {
+         return out;
+     }
+ 
++    /** Botning joyi va (yurayotgan bo'lsa) boradigan joyi; {@code moving} false bo'lsa oxirgi ikkitasi ma'nosiz. */
++    public record Spot(String id, String name, String role, String label, int hp, int max, double x, double y, double z, boolean moving, double tx, double tz) {
++    }
++
++    public static List<Spot> spots() {
++        List<Spot> out = new ArrayList<>();
++        JsonArray a = state().getAsJsonArray("units");
++        if (a == null) return out;
++        for (JsonElement e : a) {
++            JsonObject o = e.getAsJsonObject();
++            boolean moving = o.has("tx");
++            out.add(new Spot(o.get("id").getAsString(), o.get("name").getAsString(), o.get("role").getAsString(), o.get("label").getAsString(), o.get("hp").getAsInt(), o.get("max").getAsInt(),
++                o.get("x").getAsDouble(), o.get("y").getAsDouble(), o.get("z").getAsDouble(), moving, moving ? o.get("tx").getAsDouble() : 0, moving ? o.get("tz").getAsDouble() : 0));
++        }
++        return out;
++    }
++
+     /** Egasi hozir qaysi botning tanasida; o'z tanasida bo'lsa "". */
+     public static String body() {
+         JsonElement e = state().get("body");
+diff --git a/src/client/java/dev/visudo/client/army/ClientArmy.java b/src/client/java/dev/visudo/client/army/ClientArmy.java
+index 9a54d7a8a44d6398bda49da7e8091e8a0ff0b2de..7a16405424ca72b7c5c21c9abe5039366e4bb56b 100644
+--- a/src/client/java/dev/visudo/client/army/ClientArmy.java
++++ b/src/client/java/dev/visudo/client/army/ClientArmy.java
+@@ -66,6 +66,11 @@ public final class ClientArmy {
+             return ArmyModule.autoGather();
+         }
+ 
++        @Override
++        public boolean crystals() {
++            return ArmyModule.crystals();
++        }
++
+         @Override
+         public String kit() {
+             return ArmyModule.kit();
+@@ -115,6 +120,7 @@ public final class ClientArmy {
+         MinecraftServer s = mc.getSingleplayerServer();
+         if (s != null) {
+             remote = false;
++            ArmyHub.stopWeb(); // offline botlar sayti ochiq bo'lsa, o'rnini armiyaniki egallaydi
+             ArmyHub.setHost(HOST);
+             String err = ArmyHub.start(s, mc.player.getUUID());
+             if (err != null) return err;
+@@ -156,6 +162,21 @@ public final class ClientArmy {
+         }
+     }
+ 
++    /** Armiya yoqilmagan bo'lsa ham saytni boshqa manba bilan ochadi (offline botlar). Armiya sayti ochiq bo'lsa, unga tegmaydi. */
++    public static void openSite(dev.visudo.web.ArmyApi.Backend b, boolean announce) {
++        if (active()) return;
++        ArmyHub.setHost(HOST);
++        ArmyHub.startWeb(announce, b);
++    }
++
++    public static void closeSite() {
++        if (!active()) ArmyHub.stopWeb();
++    }
++
++    public static byte[] siteResource(String path) {
++        return resource(path);
++    }
++
+     /** Opens the web page (for whichever army is running). */
+     public static void openWeb() {
+         RemoteBackend rb = backend;
+@@ -200,6 +221,7 @@ public final class ClientArmy {
+ 
+     /** A game resource (blockstate, model, texture) from the loaded resource packs. {@code path} is assets/&lt;namespace&gt;/&lt;file&gt;. */
+     static byte[] resource(String path) {
++        if (path.startsWith("visudo/")) return MobExport.get(path);
+         String[] p = path.split("/", 3);
+         if (p.length < 3 || !p[0].equals("assets")) return null;
+         Identifier id;
+diff --git a/src/client/java/dev/visudo/client/army/MobExport.java b/src/client/java/dev/visudo/client/army/MobExport.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d66eb86d250fdff46bf38b97677cedfbe540a5c2
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/army/MobExport.java
+@@ -0,0 +1,179 @@
++package dev.visudo.client.army;
++
++import com.google.gson.JsonArray;
++import com.google.gson.JsonObject;
++import com.mojang.blaze3d.vertex.PoseStack;
++import java.awt.image.BufferedImage;
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.ExecutionException;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
++import javax.imageio.ImageIO;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.model.geom.ModelLayers;
++import net.minecraft.client.model.geom.ModelPart;
++import net.minecraft.client.multiplayer.PlayerInfo;
++import net.minecraft.client.renderer.entity.LivingEntityRenderer;
++import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
++import net.minecraft.client.renderer.texture.DynamicTexture;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.EntitySpawnReason;
++import net.minecraft.world.entity.LivingEntity;
++import org.joml.Vector3f;
++
++/**
++ * Sayt uchun jonzotlarning haqiqiy modeli va rasmi (qaysi resurs pak yoqilgan bo'lsa, o'shaniki) hamda o'yinchilarning skini. Har biri
++ * so'ralganda bir marta tayyorlanadi, keyin xotiradan beriladi.
++ */
++final class MobExport {
++    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("visudo");
++    private static final Map<String, byte[]> READY = new ConcurrentHashMap<>();
++    private static final Map<String, Long> SKIN_AT = new ConcurrentHashMap<>();
++    private static final byte[] NONE = new byte[0];
++    private static volatile Object packs;
++
++    private MobExport() {
++    }
++
++    /** {@code path}: visudo/mob/zombie.json yoki visudo/skin/Nom.png. Tarmoq oqimida chaqiriladi. */
++    static byte[] get(String path) {
++        Minecraft mc = Minecraft.getInstance();
++        Object now = mc.options.resourcePacks.hashCode();
++        if (!now.equals(packs)) {
++            packs = now;
++            READY.clear();
++        }
++        boolean skin = path.startsWith("visudo/skin/");
++        byte[] have = READY.get(path);
++        if (have != null && (!skin || System.currentTimeMillis() - SKIN_AT.getOrDefault(path, 0L) < 15_000)) return have == NONE ? null : have;
++        String name = path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
++        try {
++            byte[] b = mc.submit(() -> skin ? skin(mc, name) : model(mc, name)).get(4, TimeUnit.SECONDS);
++            READY.put(path, b == null ? NONE : b);
++            SKIN_AT.put(path, System.currentTimeMillis());
++            return b;
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            return null;
++        } catch (ExecutionException | TimeoutException e) {
++            READY.put(path, NONE);
++            LOG.warn("Sayt uchun {} tayyorlanmadi", path, e);
++            return null;
++        }
++    }
++
++    private static byte[] skin(Minecraft mc, String name) {
++        if (mc.getConnection() == null) return null;
++        PlayerInfo p = mc.getConnection().getPlayerInfo(name);
++        if (p == null) return null;
++        Identifier id = p.getSkin().body().texturePath();
++        return mc.getTextureManager().getTexture(id) instanceof DynamicTexture t && t.getPixels() != null ? png(t) : null; // oddiy Stiv bo'lsa, sayt o'ziniki bilan chizadi
++    }
++
++    private static byte[] png(DynamicTexture t) {
++        var n = t.getPixels();
++        BufferedImage i = new BufferedImage(n.getWidth(), n.getHeight(), BufferedImage.TYPE_INT_ARGB);
++        for (int y = 0; y < n.getHeight(); y++) for (int x = 0; x < n.getWidth(); x++) i.setRGB(x, y, n.getPixel(x, y));
++        ByteArrayOutputStream b = new ByteArrayOutputStream();
++        try {
++            ImageIO.write(i, "png", b);
++        } catch (IOException e) {
++            return null;
++        }
++        return b.toByteArray();
++    }
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private static LivingEntityRenderer renderer(Minecraft mc, LivingEntity e) {
++        return e != null && mc.getEntityRenderDispatcher().getRenderer(e) instanceof LivingEntityRenderer r ? r : null;
++    }
++
++    private static LivingEntity create(Minecraft mc, String name) {
++        if (mc.level == null) return null;
++        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.withDefaultNamespace(name)).orElse(null);
++        Entity e = type == null ? null : type.create(mc.level, EntitySpawnReason.LOAD);
++        if (e != null) e.setId(Integer.MIN_VALUE); // yangi versiyalarda raqamsiz jonzot chizilmaydi
++        return e instanceof LivingEntity l ? l : null;
++    }
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private static byte[] model(Minecraft mc, String name) {
++        ModelPart root;
++        PoseStack ps = new PoseStack();
++        float height = 1.8f;
++        String texture = "";
++        if (name.equals("player") || name.equals("player_slim")) {
++            root = mc.getEntityModels().bakeLayer(name.equals("player") ? ModelLayers.PLAYER : ModelLayers.PLAYER_SLIM);
++            ps.scale(0.9375f, 0.9375f, 0.9375f);
++        } else {
++            LivingEntity e = create(mc, name);
++            LivingEntityRenderer r = renderer(mc, e);
++            if (r == null) return null;
++            LivingEntityRenderState s = (LivingEntityRenderState) r.createRenderState(e, 1f);
++            s.walkAnimationSpeed = 0;
++            r.getModel().setupAnim(s);
++            root = r.getModel().root();
++            height = e.getBbHeight();
++            r.scale(s, ps);
++            Identifier id = r.getTextureLocation(s);
++            texture = "assets/" + id.getNamespace() + "/" + id.getPath();
++        }
++        JsonObject o = new JsonObject();
++        o.addProperty("h", height);
++        JsonArray groups = new JsonArray();
++        groups.add(group(root, ps, texture));
++        if (name.equals("sheep")) groups.add(group(mc.getEntityModels().bakeLayer(ModelLayers.SHEEP_WOOL), ps, "assets/minecraft/textures/entity/sheep/sheep_wool.png"));
++        o.add("groups", groups);
++        return o.toString().getBytes(StandardCharsets.UTF_8);
++    }
++
++    /** Model qismlari: nomi, burilish nuqtasi va to'rtburchaklari (x, y, z, u, v). Yer - y=0, oldi - z musbat. */
++    private static JsonObject group(ModelPart root, PoseStack outer, String texture) {
++        Map<String, JsonObject> parts = new LinkedHashMap<>();
++        PoseStack ps = new PoseStack();
++        ps.mulPose(new org.joml.Matrix4f().rotationY((float) Math.PI).scale(-1, -1, 1).mul(outer.last().pose()).translate(0, -1.501f, 0));
++        root.visit(ps, (pose, path, index, cube) -> {
++            JsonObject part = parts.computeIfAbsent(path, k -> {
++                JsonObject j = new JsonObject();
++                j.addProperty("n", k);
++                Vector3f v = pose.pose().transformPosition(new Vector3f());
++                JsonArray a = new JsonArray();
++                a.add(r3(v.x));
++                a.add(r3(v.y));
++                a.add(r3(v.z));
++                j.add("p", a);
++                j.add("q", new JsonArray());
++                return j;
++            });
++            JsonArray q = part.getAsJsonArray("q");
++            for (ModelPart.Polygon g : cube.polygons) {
++                if (g.vertices().length != 4) continue;
++                for (ModelPart.Vertex x : g.vertices()) {
++                    Vector3f v = pose.pose().transformPosition(new Vector3f(x.worldX(), x.worldY(), x.worldZ()));
++                    q.add(r3(v.x));
++                    q.add(r3(v.y));
++                    q.add(r3(v.z));
++                    q.add(Math.round(x.u() * 1e5) / 1e5);
++                    q.add(Math.round(x.v() * 1e5) / 1e5);
++                }
++            }
++        });
++        JsonObject o = new JsonObject();
++        o.addProperty("t", texture);
++        JsonArray a = new JsonArray();
++        parts.values().forEach(a::add);
++        o.add("parts", a);
++        return o;
++    }
++
++    private static double r3(float v) {
++        return Math.round(v * 1000) / 1000.0;
++    }
++}
