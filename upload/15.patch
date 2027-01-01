@@ -1,0 +1,875 @@
+diff --git a/src/client/java/dev/visudo/client/net/NetWorld.java b/src/client/java/dev/visudo/client/net/NetWorld.java
+index 543e29399db8b63877812659c7c628dd108239fe..e59ff38f55ef3229b9f66069a960f4b45caf4c28 100644
+--- a/src/client/java/dev/visudo/client/net/NetWorld.java
++++ b/src/client/java/dev/visudo/client/net/NetWorld.java
+@@ -3,7 +3,6 @@ package dev.visudo.client.net;
+ import dev.visudo.core.Pathfinder;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+-import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.PriorityQueue;
+@@ -28,7 +27,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
+ 
+ /** Tarmoq boti ko'rayotgan dunyo: server yuborgan chunklardagi bloklar. */
+ final class NetWorld implements BlockGetter {
+-    private final Map<Long, LevelChunkSection[]> chunks = new HashMap<>();
++    private final Map<Long, LevelChunkSection[]> chunks = new java.util.concurrent.ConcurrentHashMap<>();
+     private final PalettedContainerFactory factory;
+     final int minY, height;
+ 
+@@ -38,7 +37,7 @@ final class NetWorld implements BlockGetter {
+         this.height = height;
+     }
+ 
+-    void load(int x, int z, ClientboundLevelChunkPacketData data) {
++    LevelChunkSection[] load(int x, int z, ClientboundLevelChunkPacketData data) {
+         FriendlyByteBuf buf = data.getReadBuffer();
+         LevelChunkSection[] secs = new LevelChunkSection[getSectionsCount()];
+         for (int i = 0; i < secs.length; i++) {
+@@ -46,6 +45,7 @@ final class NetWorld implements BlockGetter {
+             secs[i].read(buf);
+         }
+         chunks.put(ChunkPos.asLong(x, z), secs);
++        return secs;
+     }
+ 
+     void forget(ChunkPos p) {
+@@ -56,6 +56,15 @@ final class NetWorld implements BlockGetter {
+         return chunks.containsKey(ChunkPos.asLong(x >> 4, z >> 4));
+     }
+ 
++    /** Shu ustunda blok bo'lishi mumkin bo'lgan eng yuqori balandlik. */
++    int roof(int x, int z) {
++        LevelChunkSection[] c = chunks.get(ChunkPos.asLong(x >> 4, z >> 4));
++        if (c == null) return minY - 1;
++        int s = c.length - 1;
++        while (s >= 0 && c[s].hasOnlyAir()) s--;
++        return minY + (s + 1) * 16 - 1;
++    }
++
+     void set(BlockPos p, BlockState st) {
+         LevelChunkSection[] c = chunks.get(ChunkPos.asLong(p.getX() >> 4, p.getZ() >> 4));
+         if (c != null && !isOutsideBuildHeight(p)) c[getSectionIndex(p.getY())].setBlockState(p.getX() & 15, p.getY() & 15, p.getZ() & 15, st, false);
+@@ -135,14 +144,38 @@ final class NetWorld implements BlockGetter {
+ 
+     /** Yo'l qidiruvchi uchun ko'rinish; bitta qidiruvga bitta nusxa. */
+     static final class Terrain implements Pathfinder.Terrain {
+-        private static final byte SOLID = 1, AVOID = 2, FLOOR = 4, WET = 8, CLIMB = 16;
++        private static final int SOLID = 1, AVOID = 2, FLOOR = 4, WET = 8, CLIMB = 16, DIG = 32, EMPTY = 64;
+         private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+         private final NetWorld w;
+-        private final Map<Long, Byte> cache = new HashMap<>();
++        private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap cache = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+         private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+ 
++        /** Blokni kovlash necha tick olishi; null - kovlash mumkin emas. */
++        private final java.util.function.ToDoubleBiFunction<BlockState, BlockPos> dig;
++        private final int blocks;
++        private final java.util.Set<Long> shun;
++
+         Terrain(NetWorld w) {
++            this(w, null, 0, java.util.Set.of());
++        }
++
++        /** Tabiiy bloklarni kovlab va {@code blocks} dona arzon blokni ko'prik yoki ustunga ishlatib yura oladigan bot uchun. */
++        Terrain(NetWorld w, java.util.function.ToDoubleBiFunction<BlockState, BlockPos> dig, int blocks, java.util.Set<Long> shun) {
++            this.shun = shun;
+             this.w = w;
++            this.dig = dig;
++            this.blocks = blocks;
++        }
++
++        /** Kovlansa ichiga suv yoki lava oqmaydimi. */
++        private boolean dry(int x, int y, int z) {
++            BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
++            for (Direction d : Direction.values()) {
++                if (d == Direction.DOWN) continue;
++                q.set(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
++                if (!w.loaded(q.getX(), q.getZ()) || !w.getFluidState(q).isEmpty()) return false;
++            }
++            return true;
+         }
+ 
+         private static boolean harmful(BlockState s) {
+@@ -151,11 +184,11 @@ final class NetWorld implements BlockGetter {
+                 || s.is(Blocks.POINTED_DRIPSTONE) || s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL);
+         }
+ 
+-        private byte look(int x, int y, int z) {
++        private int look(int x, int y, int z) {
+             long k = BlockPos.asLong(x, y, z);
+-            Byte have = cache.get(k);
+-            if (have != null) return have;
+-            byte v;
++            int have = cache.getOrDefault(k, -1);
++            if (have >= 0) return have;
++            int v;
+             pos.set(x, y, z);
+             if (y < w.minY || !w.loaded(x, z)) {
+                 v = SOLID; // noma'lum joy devor hisoblanadi
+@@ -171,7 +204,9 @@ final class NetWorld implements BlockGetter {
+                 if (!openable(s) && !climb && top > 0.6) f |= SOLID;
+                 if (!avoid && !climb && top > 0.05 && top <= 1.0001) f |= FLOOR;
+                 if (!avoid && s.getFluidState().is(FluidTags.WATER)) f |= WET;
+-                v = (byte) f;
++                if (dig != null && (f & SOLID) != 0 && (f & AVOID) == 0 && dev.visudo.client.Natural.block(s) && s.getDestroySpeed(w, pos) >= 0 && dry(x, y, z)) f |= DIG;
++                if (f == 0 && s.canBeReplaced()) f = EMPTY;
++                v = f;
+             }
+             cache.put(k, v);
+             return v;
+@@ -179,7 +214,22 @@ final class NetWorld implements BlockGetter {
+ 
+         @Override
+         public boolean solid(int x, int y, int z) {
+-            return (look(x, y, z) & SOLID) != 0;
++            return (look(x, y, z) & (SOLID | DIG)) == SOLID;
++        }
++
++        @Override
++        public boolean diggable(int x, int y, int z) {
++            return (look(x, y, z) & DIG) != 0;
++        }
++
++        @Override
++        public boolean sink() {
++            return dig != null;
++        }
++
++        @Override
++        public boolean bridge(int x, int y, int z) {
++            return blocks > 0 && y >= w.minY && y < w.minY + w.height - 3 && (look(x, y, z) & EMPTY) != 0;
+         }
+ 
+         @Override
+@@ -216,13 +266,20 @@ final class NetWorld implements BlockGetter {
+ 
+         @Override
+         public double extra(int x, int y, int z) {
+-            return (look(x, y, z) & WET) != 0 ? 1.2 : 0;
++            int v = look(x, y, z);
++            if ((v & WET) != 0) return 1.2;
++            if ((v & DIG) == 0) return 0;
++            pos.set(x, y, z);
++            double c = 1.5 + dig.applyAsDouble(w.getBlockState(pos), pos) / 4;
++            pos.set(x, y + 1, z);
++            return w.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.FallingBlock ? c + 8 : c;
+         }
+ 
+         @Override
+         public double penalty(int x, int y, int z) {
+-            double cost = 0;
++            double cost = !shun.isEmpty() && shun.contains(BlockPos.asLong(x, y, z)) ? 40 : 0;
+             for (int[] d : SIDES) if (((look(x + d[0], y, z + d[1]) | look(x + d[0], y - 1, z + d[1])) & AVOID) != 0) cost += 3;
++            if (blocks > 0 && Pathfinder.needsFloor(this, x, y, z)) cost += blocks >= 32 ? 3 : 6;
+             return cost;
+         }
+ 
+diff --git a/src/client/java/dev/visudo/client/packs/PackMaker.java b/src/client/java/dev/visudo/client/packs/PackMaker.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..fef5536c1f399a12b783112b19f1d699f251d70f
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/packs/PackMaker.java
+@@ -0,0 +1,136 @@
++package dev.visudo.client.packs;
++
++import java.awt.Color;
++import java.awt.image.BufferedImage;
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.UncheckedIOException;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.List;
++import java.util.function.UnaryOperator;
++import java.util.zip.ZipEntry;
++import java.util.zip.ZipOutputStream;
++import javax.imageio.ImageIO;
++import net.minecraft.SharedConstants;
++import net.minecraft.client.Minecraft;
++import net.minecraft.resources.Identifier;
++import net.minecraft.server.packs.PackType;
++
++/** Visudoning o'z paklari: rasmlar o'yinning o'zidan olinib, shu kompyuterda qayta ishlanadi va resourcepacks papkasiga yoziladi. */
++public final class PackMaker {
++    /** Pak: fayl nomi, sarlavhasi va izohi. */
++    public record Own(String file, String title, String about) {
++    }
++
++    public static final List<Own> ALL = List.of(new Own("Visudo-Past-olov.zip", "Past olov", "Yonayotganda olov ekranni to'smaydi"),
++        new Own("Visudo-Yorqin-rudalar.zip", "Yorqin rudalar", "Har ruda o'z rangidagi hoshiya bilan ajralib turadi"),
++        new Own("Visudo-Tiniq-shisha.zip", "Tiniq shisha", "Shishadan chiziqlar olib tashlanadi, faqat chekkasi qoladi"),
++        new Own("Visudo-Past-qalqon.zip", "Past qalqon", "Qalqon ekranda pastroq turadi va kamroq joy egallaydi"));
++
++    private PackMaker() {
++    }
++
++    private static BufferedImage texture(String path) throws IOException {
++        var r = Minecraft.getInstance().getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES, Identifier.withDefaultNamespace(path));
++        if (r == null) throw new IOException("O'yin rasmi topilmadi: " + path);
++        try (InputStream in = r.get()) {
++            BufferedImage raw = ImageIO.read(in), out = new BufferedImage(raw.getWidth(), raw.getHeight(), BufferedImage.TYPE_INT_ARGB);
++            for (int y = 0; y < raw.getHeight(); y++) for (int x = 0; x < raw.getWidth(); x++) out.setRGB(x, y, raw.getRGB(x, y));
++            return out;
++        }
++    }
++
++    private static byte[] raw(String path) throws IOException {
++        var r = Minecraft.getInstance().getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES, Identifier.withDefaultNamespace(path));
++        if (r == null) return null;
++        try (InputStream in = r.get()) {
++            return in.readAllBytes();
++        }
++    }
++
++    private static void put(ZipOutputStream z, String name, byte[] data) throws IOException {
++        z.putNextEntry(new ZipEntry(name));
++        z.write(data);
++        z.closeEntry();
++    }
++
++    private static void image(ZipOutputStream z, String path, UnaryOperator<BufferedImage> change) throws IOException {
++        ByteArrayOutputStream b = new ByteArrayOutputStream();
++        ImageIO.write(change.apply(texture(path)), "png", b);
++        put(z, "assets/minecraft/" + path, b.toByteArray());
++        byte[] meta = raw(path + ".mcmeta");
++        if (meta != null) put(z, "assets/minecraft/" + path + ".mcmeta", meta);
++    }
++
++    /** Olov kadrlarini pastga suradi: har kadrning pastki {@code share} qismigina qoladi. */
++    private static BufferedImage lower(BufferedImage in, double share) {
++        int s = in.getWidth(), cut = (int) (s * (1 - share));
++        BufferedImage out = new BufferedImage(s, in.getHeight(), BufferedImage.TYPE_INT_ARGB);
++        for (int f = 0; f < in.getHeight() / s; f++) for (int y = cut; y < s; y++) for (int x = 0; x < s; x++) out.setRGB(x, f * s + y, in.getRGB(x, f * s + y - cut));
++        return out;
++    }
++
++    private static BufferedImage frame(BufferedImage in, int rgb) {
++        int s = in.getWidth(), t = Math.max(1, s / 16);
++        for (int y = 0; y < in.getHeight(); y++) {
++            for (int x = 0; x < s; x++) {
++                int fy = y % s;
++                if (x < t || x >= s - t || fy < t || fy >= s - t) in.setRGB(x, y, 0xFF000000 | rgb);
++            }
++        }
++        return in;
++    }
++
++    private static BufferedImage clear(BufferedImage in) {
++        int s = in.getWidth(), t = Math.max(1, s / 16);
++        for (int y = t; y < in.getHeight() - t; y++) for (int x = t; x < s - t; x++) in.setRGB(x, y, new Color(0, 0, 0, 0).getRGB());
++        return in;
++    }
++
++    /** Pakni yaratadi. Fayl allaqachon bo'lsa, qayta yoziladi (o'yin yangilangan bo'lishi mumkin). */
++    public static Path make(Own p, Path dir) {
++        try {
++            Files.createDirectories(dir);
++            Path to = dir.resolve(p.file());
++            try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(to))) {
++                var v = SharedConstants.getCurrentVersion().packVersion(PackType.CLIENT_RESOURCES);
++                put(z, "pack.mcmeta", ("{\"pack\":{\"description\":\"" + p.about() + "\",\"pack_format\":" + v.major() + ",\"min_format\":" + v.major() + ",\"max_format\":" + v.major() + "}}").getBytes(StandardCharsets.UTF_8));
++                switch (p.file()) {
++                    case "Visudo-Past-olov.zip" -> {
++                        for (String f : List.of("fire_0", "fire_1", "soul_fire_0", "soul_fire_1")) image(z, "textures/block/" + f + ".png", i -> lower(i, 0.45));
++                    }
++                    case "Visudo-Yorqin-rudalar.zip" -> {
++                        String[][] ores = {{"coal", "2B2B33"}, {"iron", "E0B48C"}, {"copper", "E27B4F"}, {"gold", "FFD83A"}, {"redstone", "FF3B30"}, {"lapis", "3566FF"}, {"diamond", "4DF0E8"}, {"emerald", "2BE36A"}};
++                        for (String[] o : ores) for (String pre : new String[] {"", "deepslate_"}) image(z, "textures/block/" + pre + o[0] + "_ore.png", i -> frame(i, Integer.parseInt(o[1], 16)));
++                        image(z, "textures/block/nether_gold_ore.png", i -> frame(i, 0xFFD83A));
++                        image(z, "textures/block/nether_quartz_ore.png", i -> frame(i, 0xF4EFE6));
++                        image(z, "textures/block/ancient_debris_side.png", i -> frame(i, 0xB06CFF));
++                        image(z, "textures/block/ancient_debris_top.png", i -> frame(i, 0xB06CFF));
++                    }
++                    case "Visudo-Tiniq-shisha.zip" -> image(z, "textures/block/glass.png", PackMaker::clear);
++                    default -> {
++                        for (String f : List.of("shield", "shield_blocking")) {
++                            byte[] model = raw("models/item/" + f + ".json");
++                            if (model == null) continue;
++                            var o = com.google.gson.JsonParser.parseString(new String(model, StandardCharsets.UTF_8)).getAsJsonObject();
++                            var d = o.getAsJsonObject("display");
++                            if (d != null) for (String hand : List.of("firstperson_righthand", "firstperson_lefthand")) {
++                                var h = d.getAsJsonObject(hand);
++                                if (h == null || !h.has("translation")) continue;
++                                var tr = h.getAsJsonArray("translation");
++                                tr.set(1, new com.google.gson.JsonPrimitive(tr.get(1).getAsDouble() - 4));
++                            }
++                            put(z, "assets/minecraft/models/item/" + f + ".json", o.toString().getBytes(StandardCharsets.UTF_8));
++                        }
++                    }
++                }
++            }
++            return to;
++        } catch (IOException e) {
++            throw new UncheckedIOException(e);
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/packs/PacksScreen.java b/src/client/java/dev/visudo/client/packs/PacksScreen.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6cbf1c066802cbfdf27c0a545bf86c5f32fb000
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/packs/PacksScreen.java
+@@ -0,0 +1,473 @@
++package dev.visudo.client.packs;
++
++import com.mojang.blaze3d.platform.NativeImage;
++import dev.visudo.core.Modrinth;
++import dev.visudo.menu.Theme;
++import java.awt.image.BufferedImage;
++import java.io.ByteArrayInputStream;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import javax.imageio.ImageIO;
++import net.minecraft.SharedConstants;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.client.input.CharacterEvent;
++import net.minecraft.client.input.KeyEvent;
++import net.minecraft.client.input.MouseButtonEvent;
++import net.minecraft.client.renderer.RenderPipelines;
++import net.minecraft.client.renderer.texture.DynamicTexture;
++import net.minecraft.network.chat.Component;
++import net.minecraft.resources.Identifier;
++import net.minecraft.server.packs.repository.Pack;
++import net.minecraft.server.packs.repository.PackRepository;
++import org.lwjgl.glfw.GLFW;
++
++/**
++ * Resurs paklar bo'limi: o'rnatilganlari (yoqish, tartiblash), visudoning o'z paklari va Modrinth saytidan qidirib o'rnatish. Yuklab
++ * olingan pak o'zi ro'yxatga tushadi va yoqiladi. O'yin ichida ham, bosh menyuda ham ochiladi.
++ */
++public final class PacksScreen extends Screen {
++    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("visudo/paklar");
++    private static final String[] TABS = {"O'rnatilgan", "Visudo paklari", "Modrinth"};
++    /** Nomi va Modrinthdagi toifasi. */
++    private static final String[][] KINDS = {{"Hammasi", ""}, {"Realistik", "realistic"}, {"Oddiy", "simplistic"}, {"Jang (PvP)", "combat"}, {"Asl uslub", "vanilla-like"}, {"Mavzuli", "themed"}, {"Interfeys", "gui"}, {"16x", "16x"}, {"32x", "32x"}, {"64x", "64x"}};
++    private static final int ROW = 34, PAGE = 20;
++    private static final ExecutorService NET = Executors.newFixedThreadPool(3, r -> {
++        Thread t = new Thread(r, "visudo-modrinth");
++        t.setDaemon(true);
++        return t;
++    });
++    private static final Modrinth SITE = new Modrinth();
++    private static int tab;
++    private static String query = "";
++    private static int kind;
++    private static List<Modrinth.Hit> hits = List.of();
++    private static int total;
++    private static boolean asked;
++    private final Screen parent;
++    private final Map<String, Identifier> icons = new HashMap<>();
++    private final Set<String> iconAsked = new HashSet<>(), busy = new HashSet<>();
++    private String status = "";
++    private boolean loading, changed;
++    private double scroll;
++    private int x0, y0, w, h, serial;
++    private long typedAt;
++
++    public PacksScreen(Screen parent) {
++        super(Component.literal("Resurs paklar"));
++        this.parent = parent;
++    }
++
++    /** Bo'limni ochadi: 0 - o'rnatilgan, 1 - visudo, 2 - Modrinth. */
++    public static void openTab(int t) {
++        tab = t;
++    }
++
++    private PackRepository repo() {
++        return minecraft.getResourcePackRepository();
++    }
++
++    @Override
++    protected void init() {
++        w = Math.min(width - 16, 420);
++        h = height - 20;
++        x0 = (width - w) / 2;
++        y0 = 10;
++        repo().reload();
++        if (tab == 2 && !asked) search(0);
++    }
++
++    // ---- amallar ----
++
++    private void run(String busyText, Job job) {
++        status = busyText;
++        NET.execute(() -> {
++            try {
++                job.run();
++            } catch (IOException e) {
++                say(e.getMessage() == null ? "Internetga ulanib bo'lmadi" : e.getMessage());
++                LOG.warn("Resource packs", e);
++            } catch (InterruptedException e) {
++                Thread.currentThread().interrupt();
++            } catch (RuntimeException e) {
++                say("Bajarilmadi: " + e.getMessage());
++                LOG.warn("Resource packs", e);
++            }
++        });
++    }
++
++    private interface Job {
++        void run() throws IOException, InterruptedException;
++    }
++
++    private void say(String s) {
++        minecraft.execute(() -> {
++            status = s;
++            loading = false;
++        });
++    }
++
++    private void search(int offset) {
++        if (loading) return;
++        loading = asked = true;
++        String q = query, c = KINDS[kind][1], game = SharedConstants.getCurrentVersion().id();
++        run("Modrinth qidirilmoqda...", () -> {
++            Modrinth.Page p = SITE.search("resourcepack", q, c, game, q.isBlank() ? "downloads" : "relevance", offset, PAGE);
++            minecraft.execute(() -> {
++                List<Modrinth.Hit> l = new ArrayList<>(offset == 0 ? List.of() : hits);
++                l.addAll(p.hits());
++                hits = l;
++                total = p.total();
++                loading = false;
++                status = total + " ta pak topildi";
++                if (offset == 0) scroll = 0;
++            });
++        });
++    }
++
++    private void install(Modrinth.Hit hit) {
++        if (!busy.add(hit.id())) return;
++        Path dir = minecraft.getResourcePackDirectory();
++        String game = SharedConstants.getCurrentVersion().id();
++        run(hit.title() + " yuklanmoqda...", () -> {
++            try {
++                Modrinth.FileInfo f = SITE.latest(hit.id(), game);
++                if (f == null) throw new IOException("Bu pakning " + game + " uchun fayli yo'q");
++                Path got = SITE.download(f, dir);
++                minecraft.execute(() -> {
++                    enable(got.getFileName().toString());
++                    status = hit.title() + " o'rnatildi. Qo'llash uchun \"Qo'llash\" ni bosing yoki oynani yoping";
++                });
++            } finally {
++                minecraft.execute(() -> busy.remove(hit.id()));
++            }
++        });
++    }
++
++    private void make(PackMaker.Own p) {
++        if (!busy.add(p.file())) return;
++        Path dir = minecraft.getResourcePackDirectory();
++        run(p.title() + " tayyorlanmoqda...", () -> {
++            try {
++                PackMaker.make(p, dir);
++                minecraft.execute(() -> {
++                    enable(p.file());
++                    status = p.title() + " tayyor va yoqildi";
++                });
++            } finally {
++                minecraft.execute(() -> busy.remove(p.file()));
++            }
++        });
++    }
++
++    private void enable(String file) {
++        repo().reload();
++        if (repo().addPack("file/" + file)) changed = true;
++    }
++
++    /** O'zgarishlarni o'yinga qo'llaydi (rasmlar qayta yuklanadi). */
++    private void apply() {
++        if (!changed) return;
++        changed = false;
++        minecraft.options.updateResourcePacks(repo());
++    }
++
++    private void toggle(Pack p) {
++        boolean on = repo().getSelectedIds().contains(p.getId());
++        if (p.isRequired() && on) return;
++        if (on ? repo().removePack(p.getId()) : repo().addPack(p.getId())) changed = true;
++    }
++
++    /** Pastdan tepaga: ro'yxat oxiridagi pak ustun turadi. */
++    private void move(Pack p, int by) {
++        List<String> l = new ArrayList<>(repo().getSelectedIds());
++        int i = l.indexOf(p.getId()), j = i + by;
++        if (i < 0 || j < 0 || j >= l.size()) return;
++        l.set(i, l.set(j, l.get(i)));
++        repo().setSelected(l);
++        changed = true;
++    }
++
++    // ---- ro'yxat ----
++
++    /** Bitta qator. {@code button} - o'ngdagi tugma yozuvi yoki bo'sh. */
++    private record Row(String id, String title, String about, String button, boolean on, Runnable press, Pack pack, String icon, int color) {
++    }
++
++    private List<Row> rows() {
++        List<Row> out = new ArrayList<>();
++        if (tab == 0) {
++            List<Pack> all = new ArrayList<>(repo().getSelectedPacks());
++            java.util.Collections.reverse(all);
++            int chosen = all.size();
++            for (Pack p : repo().getAvailablePacks()) if (!all.contains(p)) all.add(p);
++            for (int i = 0; i < all.size(); i++) {
++                Pack p = all.get(i);
++                boolean on = i < chosen;
++                out.add(new Row(p.getId(), p.getTitle().getString(), p.getDescription().getString(), p.isRequired() ? "" : on ? "O'chirish" : "Yoqish", on, () -> toggle(p), p, "", on ? Theme.now().accentHi : 0x555566));
++            }
++        } else if (tab == 1) {
++            for (PackMaker.Own p : PackMaker.ALL) {
++                boolean on = repo().getSelectedIds().contains("file/" + p.file());
++                out.add(new Row(p.file(), p.title(), p.about(), busy.contains(p.file()) ? "..." : on ? "O'chirish" : "Yoqish", on, () -> {
++                    if (on) {
++                        if (repo().removePack("file/" + p.file())) changed = true;
++                    } else make(p);
++                }, null, "", Theme.now().accentHi));
++            }
++        } else for (Modrinth.Hit p : hits) {
++            out.add(new Row(p.id(), p.title(), p.author() + ", " + Modrinth.count(p.downloads()) + " marta yuklangan. " + p.about(), busy.contains(p.id()) ? "..." : "O'rnatish", false, () -> install(p), null, p.icon(), p.color()));
++        }
++        return out;
++    }
++
++    private int top() {
++        return y0 + (tab == 2 ? 74 : 40);
++    }
++
++    private int bottom() {
++        return y0 + h - 34;
++    }
++
++    // ---- chizish ----
++
++    @Override
++    public void render(GuiGraphics g, int mx, int my, float delta) {
++        Theme t = Theme.now();
++        g.fillGradient(x0, y0, x0 + w, y0 + h, Theme.alpha(t.panelTop, 0.97), Theme.alpha(t.panelBottom, 0.97));
++        g.renderOutline(x0, y0, w, h, t.accent | 0xFF000000);
++        int x = x0 + 10;
++        for (int i = 0; i < TABS.length; i++) {
++            int bw = font.width(TABS[i]) + 14;
++            button(g, t, x, y0 + 8, bw, 18, TABS[i], tab == i, mx, my);
++            x += bw + 5;
++        }
++        if (tab == 2) {
++            g.fill(x0 + 10, y0 + 32, x0 + w - 10, y0 + 48, t.inset | 0xFF000000);
++            boolean blink = System.currentTimeMillis() / 500 % 2 == 0;
++            g.drawString(font, query.isEmpty() ? "Pak nomini yozing..." : query + (blink ? "_" : ""), x0 + 15, y0 + 36, query.isEmpty() ? t.muted : t.text, false);
++            x = x0 + 10;
++            for (int i = 0; i < KINDS.length; i++) {
++                int bw = font.width(KINDS[i][0]) + 8;
++                if (x + bw > x0 + w - 8) break;
++                button(g, t, x, y0 + 52, bw, 15, KINDS[i][0], kind == i, mx, my);
++                x += bw + 3;
++            }
++            if (typedAt != 0 && System.currentTimeMillis() - typedAt > 600) { // yozib bo'lgach o'zi qidiradi
++                typedAt = 0;
++                search(0);
++            }
++        }
++        List<Row> rows = rows();
++        int top = top(), bottom = bottom();
++        scroll = Math.max(0, Math.min(scroll, Math.max(0, rows.size() * ROW - (bottom - top))));
++        g.enableScissor(x0 + 1, top, x0 + w - 1, bottom);
++        for (int i = 0; i < rows.size(); i++) {
++            int y = top + i * ROW - (int) scroll;
++            if (y + ROW < top || y > bottom) continue;
++            row(g, t, rows.get(i), y, mx, my >= top && my < bottom ? my : -1);
++        }
++        g.disableScissor();
++        if (rows.isEmpty()) g.drawString(font, loading ? "Yuklanmoqda..." : "Hech narsa yo'q", x0 + 14, top + 6, t.dim, false);
++        if (tab == 2 && !loading && hits.size() < total && scroll + (bottom - top) > rows.size() * ROW - 40 && !hits.isEmpty()) search(hits.size());
++        int by = y0 + h - 26;
++        button(g, t, x0 + w - 70, by, 60, 18, "Yopish", false, mx, my);
++        button(g, t, x0 + w - 136, by, 62, 18, "Qo'llash", changed, mx, my);
++        button(g, t, x0 + 10, by, 52, 18, "Papka", false, mx, my);
++        g.drawString(font, font.plainSubstrByWidth(status, w - 220), x0 + 70, by + 5, t.dim, false);
++    }
++
++    private void row(GuiGraphics g, Theme t, Row r, int y, int mx, int my) {
++        int x = x0 + 8, rw = w - 16;
++        boolean over = mx >= x && mx < x + rw && my >= y && my < y + ROW - 3;
++        g.fill(x, y, x + rw, y + ROW - 3, r.on ? Theme.alpha(t.accentHi, over ? 0.32 : 0.22) : over ? 0x22FFFFFF : 0x12FFFFFF);
++        Identifier icon = icon(r);
++        if (icon != null) g.blit(RenderPipelines.GUI_TEXTURED, icon, x + 3, y + 3, 0f, 0f, 25, 25, 64, 64, 64, 64);
++        else {
++            g.fill(x + 3, y + 3, x + 28, y + 28, 0xFF000000 | r.color);
++            String c = r.title.isEmpty() ? "?" : r.title.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
++            g.drawString(font, c, x + 16 - font.width(c) / 2, y + 12, Theme.contrast(0xFFFFFFFF, 0xFF000000 | r.color) > 2.4 ? 0xFFFFFFFF : 0xFF101018, false);
++        }
++        int bw = r.button.isEmpty() ? 0 : Math.max(58, font.width(r.button) + 12), free = rw - 40 - bw - (r.on && r.pack != null ? 34 : 0);
++        g.drawString(font, font.plainSubstrByWidth(r.title.replaceAll("\u00a7.", ""), free), x + 34, y + 5, t.strong, false);
++        g.drawString(font, font.plainSubstrByWidth(r.about.replace('\n', ' ').replaceAll("\u00a7.", ""), free), x + 34, y + 17, t.dim, false);
++        if (r.on && r.pack != null && !r.pack.isFixedPosition()) {
++            button(g, t, x + rw - bw - 36, y + 7, 14, 17, "^", false, mx, my);
++            button(g, t, x + rw - bw - 20, y + 7, 14, 17, "v", false, mx, my);
++        }
++        if (bw > 0) button(g, t, x + rw - bw - 4, y + 7, bw, 17, r.button, r.on, mx, my);
++    }
++
++    private void button(GuiGraphics g, Theme t, int x, int y, int bw, int bh, String s, boolean on, int mx, int my) {
++        boolean over = mx >= x && mx < x + bw && my >= y && my < y + bh;
++        int fill = on ? t.accent : over ? t.controlHover : t.control;
++        g.fill(x, y, x + bw, y + bh, fill | 0xFF000000);
++        g.renderOutline(x, y, bw, bh, over ? t.accentHi | 0xFF000000 : t.controlLine | 0xFF000000);
++        g.drawString(font, s, x + (bw - font.width(s)) / 2, y + (bh - 8) / 2, on ? t.ink(fill) : t.text, false);
++    }
++
++    /** Pak rasmi: fondan yuklanadi, tayyor bo'lguncha harfli kvadrat turadi. */
++    private Identifier icon(Row r) {
++        Identifier have = icons.get(r.id);
++        if (have != null || !iconAsked.add(r.id)) return have;
++        if (r.pack != null) {
++            try (var res = r.pack.open()) {
++                var in = res.getRootResource("pack.png");
++                if (in != null) try (var s = in.get()) {
++                    texture(r.id, ImageIO.read(s));
++                }
++            } catch (IOException | RuntimeException e) {
++                LOG.debug("No pack icon", e);
++            }
++        } else if (!r.icon.isEmpty()) {
++            NET.execute(() -> {
++                try {
++                    byte[] b = SITE.bytes(r.icon);
++                    BufferedImage img = b == null ? null : ImageIO.read(new ByteArrayInputStream(b));
++                    if (img != null) minecraft.execute(() -> texture(r.id, img));
++                } catch (IOException | RuntimeException e) {
++                    LOG.debug("No icon", e);
++                } catch (InterruptedException e) {
++                    Thread.currentThread().interrupt();
++                }
++            });
++        }
++        return icons.get(r.id);
++    }
++
++    private void texture(String key, BufferedImage img) {
++        if (img == null || minecraft.screen != this) return;
++        BufferedImage small = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
++        var g = small.createGraphics();
++        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
++        g.drawImage(img, 0, 0, 64, 64, null);
++        g.dispose();
++        DynamicTexture t = new DynamicTexture(() -> "visudo-pack-icon", 64, 64, true);
++        NativeImage n = t.getPixels();
++        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) n.setPixel(x, y, small.getRGB(x, y));
++        t.upload();
++        Identifier id = Identifier.fromNamespaceAndPath("visudo", "dyn/pack_" + serial++);
++        minecraft.getTextureManager().register(id, t);
++        icons.put(key, id);
++    }
++
++    // ---- bosish va yozish ----
++
++    @Override
++    public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
++        int mx = (int) e.x(), my = (int) e.y(), x = x0 + 10;
++        if (my >= y0 + 8 && my < y0 + 26) for (int i = 0; i < TABS.length; i++) {
++            int bw = font.width(TABS[i]) + 14;
++            if (mx >= x && mx < x + bw) {
++                tab = i;
++                scroll = 0;
++                status = "";
++                if (tab == 2 && !asked) search(0);
++                return true;
++            }
++            x += bw + 5;
++        }
++        if (tab == 2 && my >= y0 + 52 && my < y0 + 67) {
++            x = x0 + 10;
++            for (int i = 0; i < KINDS.length; i++) {
++                int bw = font.width(KINDS[i][0]) + 8;
++                if (mx >= x && mx < x + bw) {
++                    kind = i;
++                    search(0);
++                    return true;
++                }
++                x += bw + 3;
++            }
++        }
++        int by = y0 + h - 26;
++        if (my >= by && my < by + 18) {
++            if (mx >= x0 + w - 70 && mx < x0 + w - 10) onClose();
++            else if (mx >= x0 + w - 136 && mx < x0 + w - 74) apply();
++            else if (mx >= x0 + 10 && mx < x0 + 62) net.minecraft.util.Util.getPlatform().openPath(minecraft.getResourcePackDirectory());
++            return true;
++        }
++        if (my < top() || my >= bottom()) return true;
++        int i = (int) Math.floor((my - top() + scroll) / ROW);
++        List<Row> rows = rows();
++        if (i < 0 || i >= rows.size()) return true;
++        Row r = rows.get(i);
++        int rx = x0 + 8, rw = w - 16, bw = r.button.isEmpty() ? 0 : Math.max(58, font.width(r.button) + 12);
++        if (bw > 0 && mx >= rx + rw - bw - 4) r.press.run();
++        else if (r.on && r.pack != null && !r.pack.isFixedPosition() && mx >= rx + rw - bw - 36 && mx < rx + rw - bw - 6) move(r.pack, mx < rx + rw - bw - 21 ? 1 : -1);
++        return true;
++    }
++
++    @Override
++    public boolean mouseScrolled(double x, double y, double sx, double sy) {
++        scroll -= sy * ROW;
++        return true;
++    }
++
++    @Override
++    public boolean charTyped(CharacterEvent e) {
++        if (tab != 2) return false;
++        query += Character.toString(e.codepoint());
++        typedAt = System.currentTimeMillis();
++        return true;
++    }
++
++    @Override
++    public boolean keyPressed(KeyEvent e) {
++        if (e.key() == GLFW.GLFW_KEY_ESCAPE) {
++            onClose();
++            return true;
++        }
++        if (tab == 2 && e.key() == GLFW.GLFW_KEY_BACKSPACE && !query.isEmpty()) {
++            query = query.substring(0, query.offsetByCodePoints(query.length(), -1));
++            typedAt = System.currentTimeMillis();
++        }
++        if (tab == 2 && e.key() == GLFW.GLFW_KEY_ENTER) {
++            typedAt = 0;
++            search(0);
++        }
++        return true;
++    }
++
++    /** Papkaga tashlangan fayllar ham o'rnatiladi. */
++    @Override
++    public void onFilesDrop(List<Path> files) {
++        for (Path f : files) {
++            try {
++                if (!f.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) continue;
++                Files.copy(f, minecraft.getResourcePackDirectory().resolve(f.getFileName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
++                enable(f.getFileName().toString());
++                status = f.getFileName() + " qo'shildi";
++            } catch (IOException e) {
++                status = "Fayl ko'chirilmadi: " + f.getFileName();
++            }
++        }
++    }
++
++    @Override
++    public void onClose() {
++        minecraft.setScreen(parent);
++        apply();
++    }
++
++    @Override
++    public void removed() {
++        icons.values().forEach(minecraft.getTextureManager()::release);
++        icons.clear();
++        iconAsked.clear();
++    }
++
++    @Override
++    public boolean isPauseScreen() {
++        return parent != null && parent.isPauseScreen();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/rts/RtsCamera.java b/src/client/java/dev/visudo/client/rts/RtsCamera.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..32788892fff16a07d17bed578149eb7d4d08ff01
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/rts/RtsCamera.java
+@@ -0,0 +1,79 @@
++package dev.visudo.client.rts;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.world.phys.Vec3;
++import org.joml.Matrix4f;
++
++/** Tepadan qaraydigan parallel (ortografik) kamera: markaz nuqtasi, burilishi, qiyaligi va kattalashtirishi. */
++public final class RtsCamera {
++    private static final double BACK = 40;
++    static volatile boolean on;
++    static double x, y, z, yaw = 45, pitch = 45, half = 14;
++
++    private RtsCamera() {
++    }
++
++    public static boolean on() {
++        return on;
++    }
++
++    public static float yaw() {
++        return (float) yaw;
++    }
++
++    public static float pitch() {
++        return (float) pitch;
++    }
++
++    static double[] forward() {
++        double a = Math.toRadians(yaw), p = Math.toRadians(pitch);
++        return new double[] {-Math.sin(a) * Math.cos(p), -Math.sin(p), Math.cos(a) * Math.cos(p)};
++    }
++
++    static double[] right() {
++        double a = Math.toRadians(yaw);
++        return new double[] {-Math.cos(a), 0, -Math.sin(a)};
++    }
++
++    static double[] up() {
++        double[] f = forward(), r = right();
++        return new double[] {-r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1]};
++    }
++
++    public static Vec3 eye() {
++        double[] f = forward();
++        return new Vec3(x - f[0] * BACK, y - f[1] * BACK, z - f[2] * BACK);
++    }
++
++    private static double aspect() {
++        var w = Minecraft.getInstance().getWindow();
++        return (double) w.getWidth() / Math.max(1, w.getHeight());
++    }
++
++    public static Matrix4f projection() {
++        float h = (float) half, w = (float) (half * aspect());
++        return new Matrix4f().ortho(-w, w, -h, h, -600, 1200);
++    }
++
++    /** Dunyo nuqtasi ekranda (0..w, 0..h birlikda). */
++    static double[] project(double px, double py, double pz, double w, double h) {
++        double[] r = right(), u = up();
++        double dx = px - x, dy = py - y, dz = pz - z, k = h / (2 * half);
++        return new double[] {w / 2 + (dx * r[0] + dz * r[2]) * k, h / 2 - (dx * u[0] + dy * u[1] + dz * u[2]) * k};
++    }
++
++    /** Ekran nuqtasidan dunyoga ketadigan nur: {boshi, yo'nalishi}. */
++    static Vec3[] ray(double sx, double sy, double w, double h) {
++        double[] r = right(), u = up(), f = forward();
++        double k = 2 * half / h, a = (sx - w / 2) * k, b = (h / 2 - sy) * k;
++        Vec3 at = new Vec3(x + r[0] * a + u[0] * b, y + u[1] * b, z + r[2] * a + u[2] * b), dir = new Vec3(f[0], f[1], f[2]);
++        return new Vec3[] {at.subtract(dir.scale(160)), dir};
++    }
++
++    /** Kamerani ekran tekisligi bo'ylab yer ustida suradi: {@code sx} - o'ngga, {@code sy} - tepaga (blok). */
++    static void pan(double sx, double sy) {
++        double a = Math.toRadians(yaw);
++        x += -Math.cos(a) * sx - Math.sin(a) * sy;
++        z += -Math.sin(a) * sx + Math.cos(a) * sy;
++    }
++}
