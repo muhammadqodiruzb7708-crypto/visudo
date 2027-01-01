@@ -1,0 +1,1313 @@
+diff --git a/src/client/java/dev/visudo/client/modules/Pilot.java b/src/client/java/dev/visudo/client/modules/Pilot.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..118f84fc448cbf307d0927249077211a193db7d4
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/Pilot.java
+@@ -0,0 +1,1307 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.Chat;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.Pathfinder;
++import dev.visudo.core.Pathfinder.Node;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.multiplayer.ClientLevel;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.util.Mth;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.animal.equine.AbstractHorse;
++import net.minecraft.world.entity.item.ItemEntity;
++import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.properties.BlockStateProperties;
++import net.minecraft.world.phys.Vec3;
++import net.minecraft.world.phys.shapes.VoxelShape;
++
++/**
++ * Autopilotning o'zi: yo'l topadi, yuradi, suzadi, qayiqda o'tadi, kovlaydi, ko'prik quradi, urishadi yoki qochadi va blok yig'adi.
++ * Hech qachon o'zicha taslim bo'lmaydi: yo'l topilmasa, boshqa tomondan yana urinadi.
++ */
++final class Pilot {
++    private static final int ANY = AutopilotModule.ANY_LEVEL, HOP = 96;
++    private static final long SEARCH_NANOS = 4_000_000L; // har tickda yo'l qidirishga ajratilgan vaqt
++
++    /** Hozir boriladigan joy: oxirgi manzil, portal, blok yoki pana. {@code quick} - faqat yurib boriladi. */
++    private record Leg(int x, int y, int z, int near, BlockPos portal, boolean quick) {
++    }
++
++    private final AutopilotModule m;
++    final PilotHands hands = new PilotHands();
++    final PilotGuard guard = new PilotGuard();
++    final PilotBoat boat = new PilotBoat();
++    final PilotWings wings = new PilotWings();
++    final PilotPearl pearl = new PilotPearl();
++    private final PilotEgg egg = new PilotEgg();
++    /** Qurilayotgan chizma yoki null. */
++    PilotBuild build;
++    PilotFarm farm, supply;
++    /** Portallar: olam nomi -> joyi. O'yin ochiq turganda eslab qolinadi. */
++    private static final Map<String, BlockPos> PORTALS = new HashMap<>();
++
++    int goalX, goalY, goalZ, ticks, replans;
++    String goalDim = "", now = "";
++    double walked, initial;
++    private ClientLevel level;
++    private Leg leg, detour, drop;
++    private int detourUntil, dropUntil, dropId;
++    private final Set<Integer> droppedOff = new HashSet<>();
++    List<Node> path;
++    int idx;
++    private boolean complete, hop, dug;
++    private Pathfinder.Search pending;
++    private Node pendingStart;
++    private boolean pendingDig, pendingHop;
++    private final List<Node> shunned = new ArrayList<>();
++    private final Set<BlockPos> stubborn = new HashSet<>();
++    final List<BlockPos> digs = new ArrayList<>(), places = new ArrayList<>();
++    private int retryAt, fails, plannedAt, air, stuck, unstick, dead, portalWait, noSupplyUntil, noBridgeUntil, exploreScan, heal, digUntil, workAt, settle;
++    private BlockPos home, explore, doorBehind;
++    private BlockPos standFor;
++    private Leg stand;
++    private BlockPos gateway;
++    private int noHorseUntil, mounting;
++    /** Hozirgi yo'l uchun ruxsat etilgan balandlik (0 - sozlamadagidek). */
++    private int bold;
++    private boolean fighting, fled, waiting;
++    /** Nigoh band bo'lganda: boradigan tomon qarab turgan tomondan necha gradus chetda. */
++    private float swerve;
++    private double lastX, lastZ, prevX, prevZ, lastY;
++
++    Pilot(AutopilotModule m) {
++        this.m = m;
++    }
++
++    static String dim(ClientLevel lv) {
++        return lv.dimension() == Level.NETHER ? "nether" : lv.dimension() == Level.OVERWORLD ? "overworld" : "end";
++    }
++
++    /** Oyoq turgan katak. Yarim blok yoki yo'lakda o'yinchi keyingi blokdan sal pastda turadi. */
++    static int feet(LocalPlayer p) {
++        return Mth.floor(p.getY() + 0.5);
++    }
++
++    // ---- safarni boshlash va tugatish ----
++
++    void go(Minecraft mc, int x, int y, int z, String dim) {
++        goalX = x;
++        goalY = y;
++        goalZ = z;
++        goalDim = dim;
++        level = mc.level;
++        forget();
++        ticks = replans = 0;
++        walked = 0;
++        LocalPlayer p = mc.player;
++        lastX = prevX = p.getX();
++        lastY = p.getY();
++        lastZ = prevZ = p.getZ();
++        initial = left(p);
++    }
++
++    /** Ergashishda manzil siljiydi: vaqt va yurilgan yo'l saqlanadi. */
++    void shift(int x, int y, int z) {
++        goalX = x;
++        goalY = y;
++        goalZ = z;
++    }
++
++    void build(Minecraft mc, PilotBuild b) {
++        LocalPlayer p = mc.player;
++        go(mc, p.getBlockX(), feet(p), p.getBlockZ(), "");
++        home = p.blockPosition();
++        build = b;
++    }
++
++    /** Qurilish: ishlaydi yoki yuradigan joyini aytadi. True - shu tick band. */
++    private boolean construct(Minecraft mc, LocalPlayer p) {
++        int r = build.step(mc, p, hands, ticks);
++        now = build.now;
++        workAt = ticks;
++        if (build.need != null) {
++            Chat.info("Qurish uchun " + build.need.name + " yig'ib kelaman");
++            supply = build.need;
++            supply.items(Set.of(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(supply.name))), p);
++            build.need = null;
++            exploreScan = 0;
++            return true;
++        }
++        if (r > 0) {
++            Chat.info(build.plan.name + " qurildi");
++            build = null;
++            clearPath();
++            leg = null;
++            hands.giveBack(mc);
++            return true;
++        }
++        if (r == 0) {
++            if (build.go == null) release(mc);
++            path = null;
++            pending = null;
++            leg = null;
++        }
++        return r == 0;
++    }
++
++    void gather(Minecraft mc, PilotFarm f) {
++        LocalPlayer p = mc.player;
++        go(mc, p.getBlockX(), feet(p), p.getBlockZ(), "");
++        home = p.blockPosition();
++        farm = f;
++    }
++
++    private void forget() {
++        leg = detour = drop = null;
++        clearPath();
++        shunned.clear();
++        stubborn.clear();
++        droppedOff.clear();
++        farm = supply = null;
++        build = null;
++        egg.forget();
++        explore = doorBehind = standFor = gateway = null;
++        noHorseUntil = mounting = 0;
++        pearl.reset();
++        retryAt = fails = plannedAt = air = stuck = unstick = dead = portalWait = noSupplyUntil = noBridgeUntil = exploreScan = heal = digUntil = settle = 0;
++        workAt = -100;
++        fighting = fled = false;
++        now = "";
++    }
++
++    private void clearPath() {
++        bold = 0;
++        path = null;
++        pending = null;
++        idx = 0;
++        digs.clear();
++        places.clear();
++    }
++
++    void reset(Minecraft mc) {
++        boat.reset(mc);
++        wings.reset(mc);
++        if (mc.player != null) {
++            hands.reset(mc);
++            guard.reset(mc.player);
++        }
++        forget();
++        level = null;
++    }
++
++    /** Harakat tugmasi: boshqa modul ham bosib turgan bo'lsa, unga tegmaydi. */
++    static void press(net.minecraft.client.KeyMapping key, boolean down) {
++        if (down) Turns.key(Pilot.class, key, true);
++        else Turns.up(Pilot.class, key);
++    }
++
++    static void release(Minecraft mc) {
++        var o = mc.options;
++        press(o.keyUp, false);
++        press(o.keyDown, false);
++        press(o.keyLeft, false);
++        press(o.keyRight, false);
++        press(o.keySprint, false);
++        press(o.keyJump, mc.player != null && mc.player.isInWater()); // cho'kib ketmaslik uchun
++        press(o.keyShift, false);
++    }
++
++    double left(LocalPlayer p) {
++        double k = 1;
++        String here = dim(level);
++        if (!goalDim.isEmpty() && !goalDim.equals(here)) {
++            if (goalDim.equals("end") || here.equals("end")) return leg == null ? 0 : Math.hypot(leg.x + 0.5 - p.getX(), leg.z + 0.5 - p.getZ());
++            k = here.equals("nether") ? 1 / 8.0 : 8;
++        }
++        return Math.hypot((goalX + 0.5) * k - p.getX(), (goalZ + 0.5) * k - p.getZ());
++    }
++
++    /** Taxminan necha soniya qoldi: yurish tezligi va kovlash, qo'yish vaqti bilan. */
++    int eta(LocalPlayer p) {
++        double work = 0;
++        if (level != null) for (BlockPos b : digs) work += hands.digTicks(level.getBlockState(b), level, b);
++        return dev.visudo.core.Trips.etaSeconds(left(p), walked, ticks) + (int) (work + places.size() * 10) / 20;
++    }
++
++    // ---- har tick ----
++
++    /** True - manzilga yetildi. */
++    boolean tick(Minecraft mc, boolean paused) {
++        swerve = 0;
++        if (!paused && mc.player.isAlive() && !Turns.take(this, Turns.PILOT, 1, Part.MOVE)) { // jang moduli yuryapti: yo'l saqlanadi, kutamiz
++            if (!waiting) release(mc);
++            waiting = true;
++            ticks++;
++            workAt = ticks;
++            now = "jang modulini kutyapti";
++            return false;
++        }
++        waiting = false;
++        boolean there = step(mc, paused);
++        if (swerve != 0 && mc.options.keyUp.isDown()) strafe(mc.options);
++        return there;
++    }
++
++    /** Nigoh jang modulida bo'lsa, burilmasdan, kerakli tomonga W A S D bilan yuradi. */
++    private void strafe(net.minecraft.client.Options o) {
++        float a = Math.abs(swerve);
++        press(o.keyUp, a < 67.5f);
++        press(o.keyDown, a > 112.5f);
++        press(o.keyRight, swerve > 22.5f && swerve < 157.5f);
++        press(o.keyLeft, swerve < -22.5f && swerve > -157.5f);
++        if (a > 40) press(o.keySprint, false);
++    }
++
++    private boolean step(Minecraft mc, boolean paused) {
++        LocalPlayer p = mc.player;
++        ticks++;
++        hands.tick();
++        if (!p.isAlive()) {
++            now = "tirilishni kutyapti";
++            release(mc);
++            if (++dead == 30 && m.respawn.get() && !mc.level.getLevelData().isHardcore()) p.respawn();
++            return false;
++        }
++        if (dead > 0) {
++            dead = 0;
++            hands.reset(mc);
++            clearPath();
++            leg = null;
++        }
++        if (mc.level != level) changed(mc, p);
++        double moved = Math.hypot(p.getX() - prevX, p.getZ() - prevZ);
++        prevX = p.getX();
++        prevZ = p.getZ();
++        if (moved < 2) walked += moved; // teleport yurish emas
++        if (paused) {
++            release(mc);
++            now = "pauza";
++            return false;
++        }
++        if (wings.flying()) {
++            now = "uchyapti";
++            workAt = ticks;
++            stuck = 0;
++            if (!wings.fly(mc, hands, goalX + 0.5, goalZ + 0.5, ticks)) {
++                clearPath();
++                hands.giveBack(mc);
++            }
++            return false;
++        }
++        if (p.getVehicle() instanceof AbstractHorse h && h.isTamed() && gallop(mc, p, h)) return false;
++        AbstractBoat riding = PilotBoat.riding(p);
++        if (riding == null && p.isPassenger()) { // begona ulov: tushamiz
++            press(mc.options.keyShift, true);
++            return false;
++        }
++        if (riding == null && !boat.crafting() && danger(mc, p)) return false;
++        if (riding == null && hungry(mc, p)) return false;
++        if (boat.crafting()) {
++            now = "qayiq yasayapti";
++            release(mc);
++            workAt = ticks;
++            if (!boat.clean(mc, hands)) boat.build(mc, hands, ticks);
++            return false;
++        }
++        if (riding == null && boat.collect(mc)) {
++            now = "qayiqni olyapti";
++            workAt = ticks;
++            return false;
++        }
++        if (riding == null && pearl.toss(mc, hands)) {
++            now = "marvarid otyapti";
++            release(mc);
++            workAt = ticks;
++            clearPath();
++            return false;
++        }
++        if (unstick > 0 && riding == null) {
++            unstick--;
++            release(mc);
++            press(mc.options.keyDown, unstick > 5);
++            press(mc.options.keyJump, true);
++            press(mc.options.keyLeft, stuck % 2 == 0);
++            press(mc.options.keyRight, stuck % 2 == 1);
++            return false;
++        }
++        if (riding == null && detour == null && farming() != null && work(mc, p)) return false;
++        if (riding == null && detour == null && farming() == null && build != null && construct(mc, p)) return false;
++        Leg want = choose(mc, p);
++        if (want == null) {
++            release(mc);
++            return false;
++        }
++        if (!want.equals(leg)) {
++            leg = want;
++            clearPath();
++            shunned.clear();
++            fails = retryAt = 0;
++        }
++        if (riding == null && arrived(p)) {
++            release(mc);
++            if (leg == drop) {
++                drop = null;
++            } else if (leg == detour) {
++                detour = null;
++            } else if (gateway != null && leg.near == 9) {
++                if (!pearl.gate(p, gateway)) now = PilotPearl.count(p) == 0 ? "End darvozasi uchun ender marvaridi kerak" : "marvarid otyapti";
++            } else if (leg.portal != null) {
++                now = "portalda kutyapti";
++                if (++portalWait > 300) { // portal ishlamadi: chiqib, qaytadan kiramiz
++                    portalWait = 0;
++                    detour = new Leg(leg.x + 4, ANY, leg.z + 4, 2, null, true);
++                    detourUntil = ticks + 80;
++                }
++            } else {
++                return farming() == null && build == null;
++            }
++            return false;
++        }
++        if (riding == null && farm == null && build == null && supply == null && detour == null && leg.portal == null && leg.near == 0 && leg != drop && travelBy(mc, p)) return false;
++        navigate(mc, p, riding);
++        return false;
++    }
++
++    /** Uzoq yo'lda elytra yoki ot. True - shu tick band. */
++    private boolean travelBy(Minecraft mc, LocalPlayer p) {
++        double far = left(p);
++        if (m.fly.get() && far >= m.flyFrom.get() && guard.foes().isEmpty() && wings.possible(p, far, ticks)) {
++            Chat.info("Elytra bilan uchaman: " + Math.round(far) + " blok");
++            hands.reset(mc);
++            clearPath();
++            wings.start();
++            return true;
++        }
++        if (!m.horse.get() || far < 50 || ticks < noHorseUntil) return false;
++        AbstractHorse best = null;
++        for (AbstractHorse h : level.getEntitiesOfClass(AbstractHorse.class, p.getBoundingBox().inflate(3.2, 2, 3.2))) {
++            if (h.isTamed() && h.isSaddled() && !h.isBaby() && h.getPassengers().isEmpty() && (best == null || h.distanceToSqr(p) < best.distanceToSqr(p))) best = h;
++        }
++        if (best == null) return false;
++        if (++mounting > 60) {
++            noHorseUntil = ticks + 1200;
++            mounting = 0;
++            return false;
++        }
++        now = "otga minyapti";
++        release(mc);
++        workAt = ticks;
++        PilotHands.look(p, best.getBoundingBox().getCenter());
++        if (mounting % 8 == 0 && (p.getMainHandItem().isEmpty() || hands.empty(p))) mc.gameMode.interact(p, best, InteractionHand.MAIN_HAND);
++        return true;
++    }
++
++    /** Otda yurish: faqat yurib bo'ladigan yo'l; suv, kovlash yoki tor joyda tushib, piyoda davom etadi. */
++    private boolean gallop(Minecraft mc, LocalPlayer p, AbstractHorse h) {
++        now = "otda";
++        mounting = 0;
++        press(mc.options.keyShift, false);
++        Leg want = choose(mc, p);
++        boolean off = want == null || want.near != 0 || want.portal != null || ticks < noHorseUntil || Math.hypot(want.x + 0.5 - p.getX(), want.z + 0.5 - p.getZ()) < 4;
++        if (!off && !want.equals(leg)) {
++            leg = want;
++            clearPath();
++        }
++        if (!off) {
++            boolean ending = path != null && hop && path.size() - idx < 28 && ticks - plannedAt >= 20;
++            if (pending == null && (path == null || ending)) startSearch(p, false);
++            if (pending != null) advance(p);
++            if (path == null) {
++                release(mc);
++                return true;
++            }
++            if (dug) off = true;
++            while (idx < path.size() - 1 && flat(p, path.get(idx)) < 1.4) idx++;
++            for (int i = Math.max(1, idx); !off && i < Math.min(path.size(), idx + 3); i++) {
++                Node a = path.get(i - 1), b = path.get(i);
++                off = water(b) || ladder(b) || a.x() == b.x() && a.z() == b.z() || !cellsOpen(a, b) || level.getBlockState(new BlockPos(b.x(), b.y(), b.z())).getBlock() instanceof net.minecraft.world.level.block.DoorBlock;
++            }
++        }
++        if (off) {
++            now = "otdan tushyapti";
++            release(mc);
++            press(mc.options.keyShift, true);
++            noHorseUntil = ticks + 600;
++            clearPath();
++            return true;
++        }
++        Node n = path.get(idx);
++        if (idx == path.size() - 1 && flat(p, n) < 1.4) {
++            clearPath();
++            return true;
++        }
++        float left = turn(p, n.x() + 0.5 - p.getX(), n.z() + 0.5 - p.getZ());
++        release(mc);
++        press(mc.options.keyUp, left < 50);
++        if (ticks % 30 == 0) {
++            if (Math.hypot(p.getX() - lastX, p.getZ() - lastZ) < 0.7) {
++                clearPath();
++                if (++stuck >= 3) noHorseUntil = ticks + 900;
++            } else {
++                stuck = 0;
++            }
++            lastX = p.getX();
++            lastZ = p.getZ();
++        }
++        return true;
++    }
++
++    /** Buyurilgan nishon yetadigan joyda bo'lsa uradi. True - shu tick jang bilan band. */
++    boolean strike(Minecraft mc, net.minecraft.world.entity.LivingEntity e) {
++        LocalPlayer p = mc.player;
++        if (e.distanceTo(p) > 5 || !p.hasLineOfSight(e) || p.isPassenger()) return false;
++        now = "urishyapti: " + e.getName().getString();
++        guard.aim(e);
++        guard.fight(mc);
++        return true;
++    }
++
++    private void changed(Minecraft mc, LocalPlayer p) {
++        if (level != null && leg != null && leg.portal != null) PORTALS.put(dim(level) + ">" + dim(mc.level), leg.portal);
++        if (level != null && gateNear(mc.level, p) != null) PORTALS.put(dim(mc.level) + ">" + dim(level), gateNear(mc.level, p));
++        level = mc.level;
++        clearPath();
++        shunned.clear();
++        stubborn.clear();
++        leg = detour = drop = null;
++        portalWait = fails = 0;
++        noSupplyUntil = noBridgeUntil = 0;
++        initial = Math.max(initial, left(p));
++        hands.reset(mc);
++        guard.release(p);
++    }
++
++    private static BlockPos gateNear(ClientLevel lv, LocalPlayer p) {
++        for (BlockPos q : BlockPos.betweenClosed(p.blockPosition().offset(-2, -1, -2), p.blockPosition().offset(2, 2, 2))) if (PilotTerrain.gate(lv.getBlockState(q))) return q.immutable();
++        return null;
++    }
++
++    /** Moblar: urishish yoki qochish. True - shu tick band. */
++    private boolean danger(Minecraft mc, LocalPlayer p) {
++        int mood = m.defend.get() && !p.getAbilities().invulnerable ? guard.judge(mc, m.fightUpTo.get(), m.minHealth.get()) : PilotGuard.CALM;
++        if (mood == PilotGuard.FLEE) {
++            if (!fled) Chat.info("Xavf: " + guard.foes().size() + " ta mob, qochyapman");
++            fled = true;
++            if (detour == null || ticks >= detourUntil) {
++                BlockPos r = guard.refuge(p, goalX, goalZ);
++                detour = r == null ? null : new Leg(r.getX(), ANY, r.getZ(), 3, null, true);
++                detourUntil = ticks + 80;
++            }
++            if (guard.nearest(p) < 2.8 && (detour == null || path == null && pending == null || p.horizontalCollision || p.isInWater())) {
++                guard.corner(p);
++                mood = PilotGuard.FIGHT;
++            } else {
++                now = "qochyapti";
++                hands.stopEating(mc);
++            }
++        } else if (fled && (mood == PilotGuard.FIGHT || guard.foes().isEmpty() || ticks >= detourUntil)) {
++            fled = false;
++            detour = null;
++        }
++        if (mood == PilotGuard.FIGHT && (p.onGround() || p.isInWater() || fighting)) {
++            hands.stopEating(mc);
++            now = "urishyapti: " + guard.target().getName().getString();
++            press(mc.options.keyShift, false);
++            guard.fight(mc);
++            fighting = true;
++            workAt = ticks;
++            return true;
++        }
++        if (fighting) {
++            fighting = false;
++            guard.release(p);
++            release(mc);
++        }
++        return false;
++    }
++
++    /** Ovqat va jon to'plash. True - shu tick band. */
++    private boolean hungry(Minecraft mc, LocalPlayer p) {
++        int food = p.getFoodData().getFoodLevel();
++        boolean hurt = p.getHealth() < p.getMaxHealth() - 3;
++        boolean calm = guard.nearest(p) > 7;
++        if (hands.eating() || calm && p.canEat(false) && (food <= 14 || hurt && food < 18) && (p.onGround() || p.isInWater()) && PilotHands.hasFood(p)) {
++            if (hands.eat(mc)) {
++                now = "ovqatlanyapti";
++                release(mc);
++                workAt = ticks;
++                return true;
++            }
++        }
++        if (heal == 0 && m.minHealth.get() > 0 && p.getHealth() <= m.minHealth.get() && calm && food >= 18) heal = 1200;
++        if (heal > 0) {
++            heal--;
++            if (!calm || food < 18 || p.getHealth() >= Math.min(p.getMaxHealth(), m.minHealth.get() + 6)) heal = heal > 600 ? 0 : heal;
++            if (heal > 0 && calm && p.getHealth() < m.minHealth.get() + 6 && food >= 18) {
++                now = "jon to'playapti";
++                release(mc);
++                workAt = ticks;
++                return true;
++            }
++            if (heal == 0 || p.getHealth() >= m.minHealth.get() + 6) heal = 0;
++        }
++        return false;
++    }
++
++    // ---- manzilni tanlash ----
++
++    PilotFarm farming() {
++        return supply != null ? supply : farm;
++    }
++
++    private Leg choose(Minecraft mc, LocalPlayer p) {
++        if (detour != null) {
++            if (ticks < detourUntil) return detour;
++            detour = null;
++        }
++        if (drop != null) {
++            if (ticks < dropUntil && level.getEntity(dropId) != null) return drop;
++            droppedOff.add(dropId);
++            drop = null;
++        }
++        PilotFarm f = farming();
++        if (f != null) {
++            if (f.current != null) return beside(p, f);
++            if (exploreScan <= ticks) return leg == drop ? null : leg; // hali qidirib ko'rilmagan
++            if (f.supply) { // bu yerda yig'adigan blok yo'q
++                noSupplyUntil = ticks + 1200;
++                supply = null;
++                return leg;
++            }
++            if (explore == null || Math.hypot(explore.getX() - p.getX(), explore.getZ() - p.getZ()) < 12) explore = f.explore(home);
++            now = f.name + " qidiryapti";
++            return new Leg(explore.getX(), ANY, explore.getZ(), 8, null, false);
++        }
++        if (build != null && build.go != null) return new Leg(build.go.getX(), build.go.getY(), build.go.getZ(), build.near, null, false);
++        String here = dim(level);
++        if (!goalDim.isEmpty() && !goalDim.equals(here)) return gate(mc, p, here);
++        if (here.equals("end") && Math.hypot(goalX, goalZ) > 600 != Math.hypot(p.getX(), p.getZ()) > 600) { // oradagi bo'shliqdan darvoza olib o'tadi
++            if (gateway == null && exploreScan <= ticks) {
++                exploreScan = ticks + 100;
++                gateway = new PilotFarm(s -> s.is(Blocks.END_GATEWAY), "darvoza", 1, false).nearest(level, p, 16);
++                if (gateway != null) Chat.info("End darvozasi topildi: " + gateway.toShortString());
++            }
++            if (gateway != null) return new Leg(gateway.getX(), ANY, gateway.getZ(), 9, null, false);
++        } else {
++            gateway = null;
++        }
++        return new Leg(goalX, goalY, goalZ, 0, null, false);
++    }
++
++    /** Blokka yetadigan joy: iloji bo'lsa yonidagi yerda turib, bo'lmasa yonigacha kovlab boriladi. */
++    private Leg beside(LocalPlayer p, PilotFarm f) {
++        if (egg.stand != null && PilotEgg.is(level.getBlockState(f.current))) return new Leg(egg.stand.getX(), egg.stand.getY(), egg.stand.getZ(), 0, null, false);
++        if (f.current.equals(standFor)) return stand;
++        standFor = f.current;
++        PilotTerrain t = terrain(p, false);
++        double low = 1e9;
++        stand = new Leg(standFor.getX(), standFor.getY(), standFor.getZ(), 1, null, false);
++        for (int dy = 1; dy >= -4; dy--) {
++            for (int dx = -2; dx <= 2; dx++) {
++                for (int dz = -2; dz <= 2; dz++) {
++                    int x = standFor.getX() + dx, y = standFor.getY() + dy, z = standFor.getZ() + dz;
++                    if (dx == 0 && dz == 0 && dy == 1 || !Pathfinder.standable(t, x, y, z) || t.water(x, y, z)) continue;
++                    double ex = dx, ey = -dy - 1.12, ez = dz, reach = Math.sqrt(ex * ex + ey * ey + ez * ez);
++                    double cost = Math.hypot(x + 0.5 - p.getX(), z + 0.5 - p.getZ()) + 2 * Math.abs(y - p.getY()) + reach;
++                    if (reach > 3.7 || cost >= low) continue;
++                    low = cost;
++                    stand = new Leg(x, y, z, 0, null, false);
++                }
++            }
++        }
++        return stand;
++    }
++
++    /** Boshqa olamga olib boradigan portal; ma'lum bo'lmasa, atrofdan qidiradi. */
++    private Leg gate(Minecraft mc, LocalPlayer p, String here) {
++        String to = here.equals("overworld") ? goalDim : "overworld"; // Nether va End orasida to'g'ri yo'l yo'q
++        BlockPos at = PORTALS.get(here + ">" + to);
++        if (at != null && level.hasChunkAt(at) && !PilotTerrain.gate(level.getBlockState(at))) {
++            PORTALS.remove(here + ">" + to);
++            at = null;
++        }
++        if (at == null && exploreScan <= ticks) {
++            exploreScan = ticks + 40;
++            var kind = to.equals("end") || here.equals("end") ? Blocks.END_PORTAL : Blocks.NETHER_PORTAL;
++            at = new PilotFarm(s -> s.is(kind), "portal", 1, false).nearest(level, p, 16);
++            if (at != null) {
++                while (level.getBlockState(at.below()).is(kind)) at = at.below();
++                PORTALS.put(here + ">" + to, at);
++                Chat.info("Portal topildi: " + at.toShortString());
++            }
++        }
++        if (at != null) {
++            explore = null;
++            return new Leg(at.getX(), at.getY(), at.getZ(), 0, at, false);
++        }
++        if (home == null) home = p.blockPosition();
++        if (seeker == null) {
++            seeker = new PilotFarm(s -> false, "portal", 1, false);
++            Chat.info("Portal ko'rinmayapti, atrofdan qidiraman. Qayerdaligini bilsangiz, avval o'sha yerga yuboring.");
++        }
++        if (explore == null || Math.hypot(explore.getX() - p.getX(), explore.getZ() - p.getZ()) < 12) explore = seeker.explore(home);
++        now = "portal qidiryapti";
++        return new Leg(explore.getX(), ANY, explore.getZ(), 8, null, false);
++    }
++
++    private PilotFarm seeker;
++
++    private boolean arrived(LocalPlayer p) {
++        if (leg.portal != null) return PilotTerrain.gate(level.getBlockState(p.blockPosition()));
++        if (!p.onGround() && !p.isInWater() && !p.onClimbable()) return false;
++        double dx = Math.abs(leg.x + 0.5 - p.getX()), dz = Math.abs(leg.z + 0.5 - p.getZ());
++        if (leg.near > 0) return dx <= leg.near + 0.5 && dz <= leg.near + 0.5 && (leg.y == ANY || Math.abs(leg.y - feet(p)) <= leg.near);
++        return Math.hypot(dx, dz) < 0.8 && (leg.y == ANY || Math.abs(p.getY() - leg.y) < 0.8);
++    }
++
++    // ---- blok yig'ish ----
++
++    /** Kerakli blokni topadi va yetadigan joyda bo'lsa kovlaydi. True - shu tick band. */
++    private boolean work(Minecraft mc, LocalPlayer p) {
++        PilotFarm f = farming();
++        if (ticks < settle) {
++            release(mc);
++            workAt = ticks;
++            return true;
++        }
++        if (f.supply && build == null ? PilotHands.blocks(p) >= f.total : f.enough(p)) {
++            if (seekDrop(p, f)) return false;
++            finishFarm(p, f);
++            return false;
++        }
++        if (p.getInventory().getFreeSlot() < 0 && ticks % 20 == 0 && !f.supply) {
++            Chat.info("Sumka to'ldi: " + f.done + " ta " + f.name + " bilan qaytyapman");
++            finishFarm(p, f);
++            return false;
++        }
++        if (drop != null) return false;
++        if (f.current != null && !f.want.test(level.getBlockState(f.current))) {
++            f.current = null;
++            if (seekDrop(p, f)) return false;
++        }
++        if (f.current == null) {
++            if (ticks < exploreScan) return false;
++            f.current = f.nearest(level, p, 14);
++            if (f.current == null) {
++                exploreScan = ticks + 40;
++                if (seekDrop(p, f)) return false;
++                return false;
++            }
++            explore = null;
++        }
++        BlockPos at = f.current;
++        if (PilotEgg.is(level.getBlockState(at))) return egg(mc, p, f);
++        double reach = Breaking.reach(p);
++        if (Breaking.distSq(p, at) > reach * reach || !p.onGround() && !p.isInWater()) return false;
++        BlockPos first = PilotHands.firstOnTheWay(p, at);
++        BlockState there = level.getBlockState(first);
++        boolean wanted = f.want.test(there);
++        if (!wanted && !PilotHands.natural(there) || Breaking.distSq(p, first) > reach * reach) return arrived(p) && skip(f, at);
++        if (PilotFarm.holdsUs(level, p, first)) return skip(f, at);
++        if (!wanted && !PilotTerrain.openable(there) && !level.getFluidState(first).isEmpty()) return skip(f, at);
++        release(mc);
++        now = f.name + " kovlayapti";
++        workAt = ticks;
++        path = null;
++        pending = null;
++        int r = hands.dig(mc, first);
++        if (r < 0) skip(f, first);
++        if (r > 0 && wanted) {
++            f.done++;
++            f.current = null;
++        }
++        if (r == 0 && wanted && level.getBlockState(first).isAir()) f.done++;
++        return true;
++    }
++
++    /** Ajdaho tuxumi: {@link PilotEgg}. */
++    private boolean egg(Minecraft mc, LocalPlayer p, PilotFarm f) {
++        egg.look(level, p, f.current);
++        now = "ajdaho tuxumini olyapti";
++        if (egg.stand == null) { // bu yerda ostini ochib bo'lmaydi: urilsa, boshqa joyga ko'chadi
++            if (Breaking.distSq(p, f.current) > Math.pow(Breaking.reach(p), 2)) return false;
++            release(mc);
++            if (!hands.free()) return true;
++            PilotHands.look(p, Vec3.atCenterOf(f.current));
++            mc.gameMode.startDestroyBlock(f.current, net.minecraft.core.Direction.UP);
++            mc.gameMode.stopDestroyBlock();
++            p.swing(InteractionHand.MAIN_HAND);
++            egg.forget();
++            f.current = null;
++            exploreScan = ticks + 15;
++            workAt = ticks;
++            return true;
++        }
++        stubborn.add(f.current.below());
++        stubborn.add(f.current.below(2));
++        if (!p.onGround() || Math.hypot(egg.stand.getX() + 0.5 - p.getX(), egg.stand.getZ() + 0.5 - p.getZ()) > 0.45 || feet(p) != egg.stand.getY()) return false;
++        release(mc);
++        workAt = ticks;
++        path = null;
++        pending = null;
++        BlockPos at = f.current;
++        int r = egg.work(mc, hands);
++        if (r < 0) {
++            Chat.info("Tuxumni olish uchun bitta mash'ala yoki yarim blok (slab) kerak");
++            finishFarm(p, f);
++        } else if (r > 0) {
++            f.done++;
++            f.current = null;
++            stubborn.remove(at.below());
++            stubborn.remove(at.below(2));
++            egg.forget();
++            settle = ticks + 30; // tushib, buyumga aylanishini kutadi
++        }
++        return true;
++    }
++
++    private boolean skip(PilotFarm f, BlockPos at) {
++        f.skip(at);
++        f.current = null;
++        return false;
++    }
++
++    /** Yerga tushgan narsani borib oladi. */
++    private boolean seekDrop(LocalPlayer p, PilotFarm f) {
++        if (p.getInventory().getFreeSlot() < 0) return false;
++        ItemEntity best = null;
++        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(7, 5, 7))) {
++            if (droppedOff.contains(e.getId()) || e.isInLava() || !e.onGround() && !e.isInWater()) continue;
++            if (best == null || e.distanceToSqr(p) < best.distanceToSqr(p)) best = e;
++        }
++        if (best == null) return false;
++        dropId = best.getId();
++        dropUntil = ticks + 120;
++        drop = new Leg(best.getBlockX(), Mth.floor(best.getY() + 0.3), best.getBlockZ(), 0, null, false);
++        now = "yig'ib olyapti";
++        return true;
++    }
++
++    private void finishFarm(LocalPlayer p, PilotFarm f) {
++        hands.giveBack(Minecraft.getInstance());
++        clearPath();
++        leg = null;
++        if (f.supply) {
++            supply = null;
++            return;
++        }
++        Chat.info("Yig'ildi: " + f.have(p) + " / " + f.total + " " + f.name + (m.comeBack.get() ? ", qaytyapman" : ""));
++        farm = null;
++        if (!m.comeBack.get()) {
++            goalX = p.getBlockX();
++            goalY = feet(p);
++            goalZ = p.getBlockZ();
++        }
++        initial = left(p);
++    }
++
++    // ---- yo'l qidirish ----
++
++    private PilotTerrain terrain(LocalPlayer p, boolean dig) {
++        int have = PilotHands.blocks(p);
++        int blocks = !dig || !m.bridge.get() || ticks < noBridgeUntil ? 0 : have > 0 ? have : ticks >= noSupplyUntil && m.dig.get() && supply == null ? 1 : 0;
++        boolean sail = m.boat.get() && boat.possible(p, ticks);
++        return new PilotTerrain(level, hands, dig && m.dig.get(), blocks, sail, fled ? guard.places() : List.of(), leg == null ? null : leg.portal, stubborn);
++    }
++
++    private Pathfinder.Options options() {
++        int drop = m.maxFall.get();
++        LocalPlayer p = Minecraft.getInstance().player;
++        // boshqa yo'l qolmagan bo'lsa, jonga qarab balandroqdan ham tushadi
++        if (fails >= 1 && farming() == null) drop = Math.max(drop, Math.min(10, 3 + (int) ((p.getHealth() - 9) / 1.5)));
++        if (bold > 0) drop = Math.max(drop, bold);
++        return new Pathfinder.Options(drop, m.jump.get());
++    }
++
++    private Node start(LocalPlayer p, PilotTerrain t) {
++        int x = p.getBlockX(), y = p.getVehicle() instanceof AbstractHorse h ? Mth.floor(h.getY() + 0.5) : feet(p), z = p.getBlockZ();
++        if (PilotBoat.riding(p) != null || p.isInWater()) {
++            for (int k = 2; k >= -3; k--) if (t.water(x, y + k, z) && !t.water(x, y + k + 1, z)) return new Node(x, y + k, z);
++        }
++        if (Pathfinder.standable(t, x, y, z) && !Pathfinder.needsFloor(t, x, y, z)) return new Node(x, y, z);
++        Node best = new Node(x, y, z); // blok chetida turibmiz: qaysi blok ushlab turgan bo'lsa, o'sha
++        double near = 9;
++        for (int dx = -1; dx <= 1; dx++) {
++            for (int dz = -1; dz <= 1; dz++) {
++                double d = Math.hypot(x + dx + 0.5 - p.getX(), z + dz + 0.5 - p.getZ());
++                if (d < near && d < 1.2 && Pathfinder.standable(t, x + dx, y, z + dz) && !Pathfinder.needsFloor(t, x + dx, y, z + dz)) {
++                    near = d;
++                    best = new Node(x + dx, y, z + dz);
++                }
++            }
++        }
++        return best;
++    }
++
++    private void startSearch(LocalPlayer p, boolean dig) {
++        if (ticks < retryAt) return;
++        boolean still = p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger();
++        if (!still && air++ < 60) return; // tushib bo'lsin
++        air = 0;
++        PilotTerrain t = terrain(p, dig);
++        Node s = start(p, t);
++        double far = Math.hypot(leg.x - s.x(), leg.z - s.z());
++        int gx = leg.x, gy = leg.y, gz = leg.z, near = leg.near;
++        pendingHop = false;
++        if (far > HOP + 16 || !level.hasChunk(leg.x >> 4, leg.z >> 4)) {
++            double a = Math.atan2(leg.z - s.z(), leg.x - s.x()) + (fails == 0 ? 0 : (fails % 2 == 0 ? 1 : -1) * Math.min(2.4, 0.45 * ((fails + 1) / 2)));
++            int r = 0;
++            for (int d = 8; d <= Math.min(HOP, far); d += 4) {
++                if (!level.hasChunk(s.x() + (int) (Math.cos(a) * d) >> 4, s.z() + (int) (Math.sin(a) * d) >> 4)) break;
++                r = d;
++            }
++            if (r < 12) { // yer hali yuklanmagan
++                now = "yer yuklanishini kutyapti";
++                retryAt = ticks + 10;
++                return;
++            }
++            gx = s.x() + (int) (Math.cos(a) * r);
++            gz = s.z() + (int) (Math.sin(a) * r);
++            gy = ANY;
++            near = 6;
++            pendingHop = true;
++        } else if (farm != null && egg.stand != null && !dig && !Pathfinder.standable(t, gx, gy, gz)) { // chuqurchani o'zi kovlab tushadi
++            digUntil = ticks + 400;
++            startSearch(p, true);
++            return;
++        } else if (gy != ANY && near == 0 && leg.portal == null && !(farm != null && egg.stand != null) && !Pathfinder.standable(t, gx, gy, gz)) {
++            for (int k = 1; k <= 4; k++) { // aytilgan balandlikda turib bo'lmaydi: eng yaqin mos joy
++                if (Pathfinder.standable(t, gx, gy - k, gz) && !Pathfinder.needsFloor(t, gx, gy - k, gz)) gy -= k;
++                else if (Pathfinder.standable(t, gx, gy + k, gz) && !Pathfinder.needsFloor(t, gx, gy + k, gz)) gy += k;
++                else continue;
++                Leg old = leg;
++                leg = new Leg(gx, gy, gz, near, null, leg.quick);
++                if (old == drop) drop = leg;
++                else if (farm == null && detour == null) goalY = gy;
++                break;
++            }
++        }
++        pendingDig = dig;
++        pendingStart = s;
++        pending = new Pathfinder.Search(t, s, gx, gy, gz, leg.quick ? 3000 : m.search.get() * (dig ? 3 : 1), options(), dig ? 1.6 : pendingHop ? 1.3 : 1, near).shun(shunned);
++    }
++
++    private void advance(LocalPlayer p) {
++        long t0 = System.nanoTime();
++        boolean done;
++        do {
++            done = pending.step(100);
++        } while (!done && System.nanoTime() - t0 < (path == null ? 3 * SEARCH_NANOS : SEARCH_NANOS)); // turib qolganda tezroq qidiradi
++        if (!done) return;
++        Pathfinder.Result r = pending.result();
++        pending = null;
++        plannedAt = ticks;
++        boolean canDig = !leg.quick && (m.dig.get() || m.bridge.get());
++        if (!r.complete() && !pendingDig && canDig) { // yurib bo'lmadi: kovlab yoki ko'prik bilan
++            digUntil = ticks + 400;
++            startSearch(p, true);
++            return;
++        }
++        Node end = r.path().get(r.path().size() - 1);
++        double gain = Math.hypot(leg.x - pendingStart.x(), leg.z - pendingStart.z()) - Math.hypot(leg.x - end.x(), leg.z - end.z());
++        if (!r.complete() && (r.path().size() <= 3 || gain < 2 && !leg.quick && fails < 3)) {
++            shunned.add(end);
++            path = null;
++            fails++;
++            if (leg == drop || leg == detour) {
++                if (leg == drop) droppedOff.add(dropId);
++                drop = detour = null;
++                return;
++            }
++            PilotFarm f = farming();
++            if (f != null && f.current != null) {
++                skip(f, f.current);
++                return;
++            }
++            if (f != null || !goalDim.isEmpty() && !goalDim.equals(dim(level))) explore = null;
++            retryAt = ticks + Math.min(100, 10 * fails);
++            if (m.pearls.get() && fails >= 2 && p.onGround()) pearl.plan(p, leg.x + 0.5, leg.z + 0.5);
++            if (fails % 6 == 0) shunned.clear();
++            if (fails == 8) Chat.info("Hozircha yo'l topilmadi, boshqa tomondan urinaman (to'xtatish: /visudo stop).");
++            return;
++        }
++        if (pendingDig && need(r.path(), p)) return;
++        bold = fails > 0 ? options().maxDrop() : 0;
++        fails = 0;
++        path = r.path();
++        complete = r.complete();
++        hop = pendingHop;
++        dug = pendingDig;
++        replans++;
++        idx = nearest(p);
++        mark(p);
++    }
++
++    /** Yo'lga blok yetmasa, avval yig'ishga boradi. */
++    private boolean need(List<Node> way, LocalPlayer p) {
++        PilotTerrain t = terrain(p, true);
++        int n = 0;
++        for (Node c : way) if (Pathfinder.needsFloor(t, c.x(), c.y(), c.z())) n++;
++        int have = PilotHands.blocks(p);
++        if (n <= have || supply != null) return false;
++        if (ticks < noSupplyUntil || !m.dig.get() || p.getInventory().getFreeSlot() < 0) { // yetmaydi va yig'ib bo'lmaydi: ko'priksiz yo'l
++            noBridgeUntil = ticks + 1200;
++            path = null;
++            fails++;
++            retryAt = ticks + 20;
++            return true;
++        }
++        int extra = dim(level).equals("end") ? 48 : 12;
++        supply = new PilotFarm(s -> PilotHands.junk(s) && PilotHands.yields(p, s), "ko'prik bloki", Math.min(192, n + extra), true);
++        Chat.info("Ko'prikka " + n + " blok kerak, " + (supply.total - have) + " ta yig'ib olaman");
++        clearPath();
++        return true;
++    }
++
++    /** Yo'lda kovlanadigan va qo'yiladigan bloklar ro'yxati (ekranda ko'rinadi). */
++    private void mark(LocalPlayer p) {
++        digs.clear();
++        places.clear();
++        PilotTerrain t = terrain(p, dug);
++        for (int i = Math.max(1, idx); i < path.size(); i++) {
++            Node a = path.get(i - 1), b = path.get(i);
++            for (BlockPos c : cells(a, b)) if (t.diggable(c.getX(), c.getY(), c.getZ()) && !digs.contains(c)) digs.add(c);
++            if (dug && Pathfinder.needsFloor(t, b.x(), b.y(), b.z())) places.add(new BlockPos(b.x(), b.y() - 1, b.z()));
++        }
++    }
++
++    /** a dan b ga o'tish uchun bo'sh bo'lishi kerak bo'lgan kataklar. */
++    private static List<BlockPos> cells(Node a, Node b) {
++        List<BlockPos> out = new ArrayList<>();
++        if (b.y() > a.y()) out.add(new BlockPos(a.x(), a.y() + 2, a.z()));
++        for (int y = Math.max(a.y(), b.y()) + 1; y >= b.y(); y--) out.add(new BlockPos(b.x(), y, b.z()));
++        return out;
++    }
++
++    private int nearest(LocalPlayer p) {
++        int found = 0;
++        double best = Double.MAX_VALUE;
++        for (int i = 0; i < Math.min(path.size(), 14); i++) {
++            double d = flat(p, path.get(i));
++            if (Math.abs(path.get(i).y() - feet(p)) <= (p.isPassenger() ? 3 : 1) && d < best) {
++                best = d;
++                found = i;
++            }
++        }
++        for (int i = 1; i <= found; i++) if (!cellsOpen(path.get(i - 1), path.get(i))) return i - 1;
++        return found;
++    }
++
++    private static double flat(LocalPlayer p, Node n) {
++        return Math.hypot(n.x() + 0.5 - p.getX(), n.z() + 0.5 - p.getZ());
++    }
++
++    // ---- yurish ----
++
++    private boolean solidNow(BlockPos c) {
++        BlockState s = level.getBlockState(c);
++        if (s.isAir() || PilotTerrain.openable(s) || s.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
++        VoxelShape v = s.getCollisionShape(level, c);
++        return !v.isEmpty() && v.max(Direction.Axis.Y) > 0.25;
++    }
++
++    private boolean cellsOpen(Node a, Node b) {
++        for (BlockPos c : cells(a, b)) if (solidNow(c)) return false;
++        return true;
++    }
++
++    private double surface(Node n) {
++        BlockPos pos = new BlockPos(n.x(), n.y() - 1, n.z());
++        VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
++        return shape.isEmpty() ? n.y() : n.y() - 1 + shape.max(Direction.Axis.Y);
++    }
++
++    private boolean water(Node n) {
++        return level.getFluidState(new BlockPos(n.x(), n.y(), n.z())).is(net.minecraft.tags.FluidTags.WATER);
++    }
++
++    private boolean ladder(Node n) {
++        return level.getBlockState(new BlockPos(n.x(), n.y(), n.z())).is(net.minecraft.tags.BlockTags.CLIMBABLE);
++    }
++
++    private void navigate(Minecraft mc, LocalPlayer p, AbstractBoat riding) {
++        if (path != null && riding == null && (lost(p) || ticks % 10 == 0 && (p.onGround() || p.isInWater()) && blocked(p))) clearPath();
++        boolean solid = p.onGround() || p.isInWater() || p.onClimbable() || riding != null;
++        boolean ending = path != null && hop && path.size() - idx < 28 && ticks - plannedAt >= 20;
++        if (pending == null && solid && (path == null || ending)) startSearch(p, ticks < digUntil && !leg.quick);
++        if (pending != null) advance(p);
++        if (path == null || leg == null) {
++            if (pending != null && !now.contains("qidir")) now = "yo'l izlayapti";
++            release(mc);
++            return;
++        }
++        if (riding != null) ride(mc, p, riding);
++        else follow(mc, p);
++        progress(p);
++    }
++
++    /** O'yinchi yo'ldan chiqib ketdimi (itarildi, yiqildi, oqizib ketdi). */
++    private boolean lost(LocalPlayer p) {
++        if (!p.onGround() && !p.isInWater()) return false;
++        double best = Double.MAX_VALUE;
++        for (int i = Math.max(0, idx - 2); i <= Math.min(path.size() - 1, idx + 4); i++) best = Math.min(best, flat(p, path.get(i)));
++        return best > 3.5 || p.onGround() && Math.abs(p.getY() - path.get(idx).y()) > 5;
++    }
++
++    /** Oldindagi qadamlarda nimadir o'zgardimi, masalan yo'lga blok qo'yildi. */
++    private boolean blocked(LocalPlayer p) {
++        PilotTerrain t = terrain(p, dug);
++        for (int i = Math.max(1, idx + 1); i < Math.min(path.size(), idx + 5); i++) {
++            if (!Pathfinder.legalMove(t, path.get(i - 1), path.get(i), options())) return true;
++        }
++        return false;
++    }
++
++    private boolean at(LocalPlayer p, Node n, boolean tight) {
++        if (flat(p, n) > (tight ? 0.35 : 0.6)) return false;
++        if (water(n)) return Math.abs(p.getY() - n.y()) < 1.3;
++        if (ladder(n)) return p.getY() > n.y() - 0.15 && p.getY() < n.y() + 0.7;
++        double s = surface(n);
++        return p.getY() >= s - 0.2 && p.getY() < s + 0.6;
++    }
++
++    private void follow(Minecraft mc, LocalPlayer p) {
++        PilotTerrain t = terrain(p, dug);
++        while (idx < path.size() - 1) {
++            Node n = path.get(idx), next = path.get(idx + 1);
++            boolean job = !cellsOpen(n, next) || dug && Pathfinder.needsFloor(t, next.x(), next.y(), next.z()) || next.x() == n.x() && next.z() == n.z();
++            boolean arrivedHere = !(dug && Pathfinder.needsFloor(t, n.x(), n.y(), n.z())) && (idx == 0 || cellsOpen(path.get(idx - 1), n)) && at(p, n, job);
++            boolean passed = !job && next.y() == n.y() && feet(p) == n.y() && flat(p, next) < 0.7;
++            if (!arrivedHere && !passed) break;
++            idx++;
++        }
++        Node n = path.get(idx), prev = path.get(Math.max(0, idx - 1));
++        if (idx == path.size() - 1 && at(p, n, false) && !(complete && !hop)) { // shu yo'l tugadi: davomini izlaymiz
++            if (!complete) shunned.add(n);
++            clearPath();
++            if (pending == null) release(mc);
++            return;
++        }
++        if (sail(mc, p)) return;
++        now = water(n) ? "suzyapti" : "yuryapti";
++        var o = mc.options;
++        closeDoor(mc, p);
++        if (idx > 0) {
++            for (BlockPos c : cells(prev, n)) {
++                if (PilotTerrain.openable(level.getBlockState(c)) && !level.getBlockState(c).getValue(BlockStateProperties.OPEN)) {
++                    if (Breaking.distSq(p, c) < 9) {
++                        now = "eshik ochyapti";
++                        release(mc);
++                        doorBehind = c.immutable();
++                        if (!hands.open(mc, c)) return;
++                    }
++                } else if (solidNow(c)) {
++                    if (Breaking.distSq(p, c) > Breaking.reach(p) * Breaking.reach(p)) break;
++                    release(mc);
++                    now = "kovlayapti";
++                    workAt = ticks;
++                    int r = t.diggable(c.getX(), c.getY(), c.getZ()) ? hands.dig(mc, c) : -1;
++                    if (r < 0) {
++                        stubborn.add(c.immutable());
++                        clearPath();
++                    }
++                    return;
++                }
++            }
++            if (dug && Pathfinder.needsFloor(t, n.x(), n.y(), n.z())) {
++                if (places.size() > 8 && p.onGround() && m.pearls.get() && pearl.plan(p, leg.x + 0.5, leg.z + 0.5)) return; // uzun ko'prik o'rniga
++                lay(mc, p, prev, n);
++                return;
++            }
++        }
++        double dx = n.x() + 0.5 - p.getX(), dz = n.z() + 0.5 - p.getZ(), flat = Math.hypot(dx, dz);
++        float left = flat > 0.05 ? turn(p, dx, dz) : 0;
++        level(p);
++        boolean climbing = p.onClimbable() || ladder(n), column = n.x() == prev.x() && n.z() == prev.z();
++        boolean gap = Math.abs(n.x() - prev.x()) == 2 || Math.abs(n.z() - prev.z()) == 2;
++        boolean forward = left < 40 && !(climbing && column && flat < 0.2);
++        boolean careful = climbing || near(p, t);
++        press(o.keyUp, forward);
++        press(o.keyDown, false);
++        press(o.keyLeft, false);
++        press(o.keyRight, false);
++        press(o.keyShift, false);
++        press(o.keySprint, m.sprint.get() && forward && left < 12 && !careful && (p.onGround() || p.isInWater()));
++        boolean up = m.jump.get() && forward && p.onGround() && (n.y() > feet(p) && flat < 1.3 || gap && flat < 1.72 && flat > 1.2);
++        press(o.keyJump, p.isInWater() || climbing && n.y() > p.getY() + 0.05 && (column || p.onClimbable()) || up);
++    }
++
++    /** Yaqin ikki qadamda kovlash, ko'prik yoki jarlik bormi: unda yugurmaymiz. */
++    private boolean near(LocalPlayer p, PilotTerrain t) {
++        for (int i = Math.max(1, idx); i <= Math.min(path.size() - 1, idx + 2); i++) {
++            Node a = path.get(i - 1), b = path.get(i);
++            if (dug && (Pathfinder.needsFloor(t, b.x(), b.y(), b.z()) || !cellsOpen(a, b)) || a.x() == b.x() && a.z() == b.z() || b.y() < a.y() - 1) return true;
++        }
++        return places.contains(new BlockPos(path.get(idx).x(), path.get(idx).y() - 1, path.get(idx).z())); // tor ko'prik ustida
++    }
++
++    /** Buriladi va yana necha gradus qolganini qaytaradi. */
++    private float turn(LocalPlayer p, double dx, double dz) {
++        float diff = Mth.wrapDegrees(Fight.yaw(dx, dz) - p.getYRot());
++        if (!Turns.take(this, Turns.PILOT, 1, Part.LOOK)) {
++            swerve = diff == 0 ? 0.01f : diff;
++            return 0;
++        }
++        float step = Mth.clamp(diff, -m.turn.get(), m.turn.get());
++        p.setYRot(p.getYRot() + step);
++        return Math.abs(diff - step);
++    }
++
++    /** Kovlash yoki qo'yishdan keyin boshini ko'taradi. */
++    private void level(LocalPlayer p) {
++        if (!Turns.open(this, Turns.PILOT, Part.LOOK)) return;
++        float x = p.getXRot();
++        if (Math.abs(x) > 15) p.setXRot(x - Mth.clamp(x - Math.signum(x) * 10, -8, 8));
++    }
++
++    /** Oyoq ostiga blok: yon tomonga ko'prik yoki tik ustun. */
++    private void lay(Minecraft mc, LocalPlayer p, Node prev, Node n) {
++        var o = mc.options;
++        BlockPos at = new BlockPos(n.x(), n.y() - 1, n.z());
++        workAt = ticks;
++        release(mc);
++        double dx = p.getX() - prev.x() - 0.5, dz = p.getZ() - prev.z() - 0.5;
++        int r = 0;
++        if (n.x() == prev.x() && n.z() == prev.z()) {
++            now = "ustun quryapti";
++            if (Math.hypot(dx, dz) > 0.25) {
++                if (turn(p, -dx, -dz) < 30) press(o.keyUp, true);
++                return;
++            }
++            press(o.keyJump, p.onGround());
++            p.setXRot(Math.min(90, p.getXRot() + 40));
++            if (p.getY() >= n.y()) r = hands.place(mc, at);
++            else if (PilotHands.blocks(p) == 0) r = -1;
++        } else {
++            now = "ko'prik quryapti";
++            int sx = Integer.signum(n.x() - prev.x()), sz = Integer.signum(n.z() - prev.z());
++            double along = dx * sx + dz * sz, side = Math.abs(dx * sz) + Math.abs(dz * sx);
++            press(o.keyShift, along > 0.05);
++            double tx = n.x() + 0.5 - p.getX(), tz = n.z() + 0.5 - p.getZ();
++            if (side > 0.3) {
++                tx = prev.x() + 0.5 - p.getX();
++                tz = prev.z() + 0.5 - p.getZ();
++            }
++            float off = turn(p, tx, tz);
++            if (along < 0.5 || side > 0.3) press(o.keyUp, off < 30);
++            if (along >= 0.4 && p.onGround()) r = hands.place(mc, at);
++            else if (PilotHands.blocks(p) == 0) r = -1;
++        }
++        if (r < 0) clearPath();
++        if (r > 0) {
++            places.remove(at);
++            if (build != null) build.laid.add(at);
++        }
++    }
++
++    /** O'tib bo'lgan eshikni yopib qo'yadi. */
++    private void closeDoor(Minecraft mc, LocalPlayer p) {
++        if (doorBehind == null) return;
++        double d = Math.hypot(doorBehind.getX() + 0.5 - p.getX(), doorBehind.getZ() + 0.5 - p.getZ());
++        if (d < 1.1) return;
++        BlockState s = level.getBlockState(doorBehind);
++        boolean ahead = false;
++        for (int i = idx; i < Math.min(path.size(), idx + 3); i++) ahead |= path.get(i).x() == doorBehind.getX() && path.get(i).z() == doorBehind.getZ();
++        if (ahead && d < 4) return;
++        if (d < 4 && PilotTerrain.openable(s) && s.getValue(BlockStateProperties.OPEN)) hands.toggle(mc, doorBehind);
++        doorBehind = null;
++    }
++
++    // ---- qayiq ----
++
++    /** Oldinda uzun suv bo'lsa, qayiq tayyorlaydi va suvga tushiradi. True - shu tick band. */
++    private boolean sail(Minecraft mc, LocalPlayer p) {
++        boolean placed = boat.launching(mc);
++        if (!m.boat.get() || !placed && !boat.possible(p, ticks)) return false;
++        int first = -1, n = 0;
++        for (int i = idx; i < path.size(); i++) {
++            if (water(path.get(i))) {
++                if (first < 0) first = i;
++                n++;
++            } else if (first >= 0) {
++                break;
++            } else if (i - idx >= 2) {
++                return false;
++            }
++        }
++        if (first < 0 || !placed && n < m.boatFrom.get()) return false;
++        if (placed || !PilotBoat.has(p) || flat(p, path.get(first)) < 2.5) {
++            workAt = ticks;
++            release(mc);
++        }
++        if (!placed && !PilotBoat.has(p)) {
++            if (!p.onGround()) return false;
++            now = "qayiq yasayapti";
++            return boat.build(mc, hands, ticks) == 0;
++        }
++        Node spot = path.get(Math.min(path.size() - 1, first + (p.isInWater() ? 2 : 1)));
++        if (!placed && flat(p, spot) > 3.3) return false; // yana yaqinroq boramiz
++        now = "qayiqqa o'tiryapti";
++        boat.launch(mc, hands, spot, ticks);
++        return true;
++    }
++
++    private void ride(Minecraft mc, LocalPlayer p, AbstractBoat b) {
++        now = "qayiqda";
++        while (idx < path.size() - 1 && water(path.get(idx + 1)) && flat(p, path.get(idx)) < 1.6) idx++;
++        if (!water(path.get(idx)) && idx < path.size() - 1) for (int i = idx; i < Math.min(path.size(), idx + 6); i++) if (water(path.get(i))) idx = i;
++        int to = idx;
++        while (to < path.size() - 1 && to < idx + 4 && water(path.get(to + 1))) to++;
++        Node n = path.get(to);
++        boolean last = to == idx && flat(p, n) < 1.6;
++        if (last && to == path.size() - 1 && hop) { // davomi izlanmoqda, tezlik saqlanadi
++            clearPath();
++            return;
++        }
++        if (last || !water(n)) {
++            now = "qayiqdan tushyapti";
++            workAt = ticks;
++            if (boat.leave(mc)) clearPath();
++            return;
++        }
++        if (!boat.drive(mc, b, n.x() + 0.5, n.z() + 0.5)) {
++            boat.giveUp(ticks, 300);
++            if (boat.leave(mc)) clearPath();
++        }
++    }
++
++    // ---- tiqilib qolish ----
++
++    /** Har 1.5 soniyada: deyarli siljimagan bo'lsa, boshqa yo'l izlaydi, keyin chetga sakraydi. */
++    private void progress(LocalPlayer p) {
++        if (ticks % 30 != 0) return;
++        double moved = Math.hypot(p.getX() - lastX, p.getZ() - lastZ) + Math.abs(p.getY() - lastY);
++        lastX = p.getX();
++        lastY = p.getY();
++        lastZ = p.getZ();
++        if (moved >= 1 || ticks - workAt < 30) {
++            if (moved >= 1) stuck = 0;
++            return;
++        }
++        if (moved > 0.4 || path == null) return;
++        stuck++;
++        if (stuck >= 2) unstick = 12;
++        if (stuck % 4 == 0 && path.size() > idx) shunned.add(path.get(idx));
++        clearPath();
++    }
++
++    /** Ekran uchun: qolgan yo'l nuqtalari. */
++    List<Vec3> route() {
++        List<Vec3> out = new ArrayList<>();
++        if (path == null) return out;
++        for (int i = idx; i < Math.min(path.size(), idx + 200); i++) out.add(new Vec3(path.get(i).x() + 0.5, path.get(i).y() + 0.15, path.get(i).z() + 0.5));
++        return out;
++    }
++}
