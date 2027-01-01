@@ -1,0 +1,1287 @@
+diff --git a/src/main/resources/assets/visudo/web/world.js b/src/main/resources/assets/visudo/web/world.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c0575a1cdf3e8926a0ff1263d1b11f90fc12c6f
+--- /dev/null
++++ b/src/main/resources/assets/visudo/web/world.js
+@@ -0,0 +1,406 @@
++(() => {
++'use strict';
++// Uch narsa: erkin uchish (Spectator kabi, yer ostiga ham), sid topilgach butun olam xaritasi va saytning resurs paki.
++const V = window.V, VC = window.VC, MAP = window.VCmap;
++const $ = (id) => document.getElementById(id);
++const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
++const E = MAP.E, cam = MAP.cam, canvas = MAP.canvas;
++
++// ==================== erkin uchish ====================
++const keys = new Set();
++let speed = 14, eyes = null;                 // eyes - ko'zidan qaralayotgan birlik
++const deepAt = new Map();                    // "cx,cz" -> qachon olingan / so'ralgan
++let deepBusy = 0, deepStep = 0;
++const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
++
++function flyOn() {
++  if (cam.free || !E) return;
++  const p = E.camPos, us = VC.state ? VC.state.units.filter((u) => VC.sel.has(u.id)) : [], at = us[0] || MAP.owner;
++  cam.free = at ? { x: at.x, y: at.y + 6, z: at.z - 8, yaw: 0, pitch: -0.45 } : { x: p[0], y: p[1], z: p[2], yaw: Math.PI - cam.yaw, pitch: -cam.pitch };
++  document.body.classList.add('flying');
++  $('flyBar').hidden = false; $('flyPads').hidden = false;
++  $('fly').setAttribute('aria-pressed', 'true');
++  canvas.focus({ preventScroll: true });
++}
++function flyOff() {
++  if (!cam.free) return;
++  cam.gx = cam.tx = cam.free.x; cam.gz = cam.tz = cam.free.z;
++  cam.free = null; eyes = null;
++  keys.clear(); deepAt.clear();
++  E.dropDeep();
++  document.body.classList.remove('flying');
++  $('flyBar').hidden = true; $('flyPads').hidden = true;
++  $('fly').setAttribute('aria-pressed', 'false');
++}
++const flyToggle = () => (cam.free ? flyOff() : flyOn());
++$('fly').addEventListener('click', flyToggle);
++$('flyExit').addEventListener('click', flyOff);
++$('flyEyes').addEventListener('click', () => {
++  const us = VC.state ? VC.state.units.filter((u) => u.hp > 0) : [];
++  if (!us.length) { VC.toast("Birlik yo'q", true); return; }
++  const i = us.findIndex((u) => u.id === eyes);
++  eyes = us[(i + 1) % us.length].id;
++});
++
++document.addEventListener('keydown', (e) => {
++  if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
++  if (!cam.free) {
++    if (e.key.toLowerCase() === 'x' && $('world').hidden) { e.preventDefault(); e.stopPropagation(); flyOn(); }
++    return;
++  }
++  e.stopPropagation();
++  if (e.key === 'Escape' || e.key.toLowerCase() === 'x') { flyOff(); return; }
++  if (/^(Key[WASDQE]|Arrow|Space|Shift)/.test(e.code)) { e.preventDefault(); keys.add(e.code); if (!/^Shift/.test(e.code)) eyes = null; }
++}, true);
++document.addEventListener('keyup', (e) => keys.delete(e.code), true);
++window.addEventListener('blur', () => keys.clear());
++
++// sichqoncha yoki barmoq bilan atrofga qarash
++let look = null;
++canvas.addEventListener('pointerdown', (e) => { if (cam.free && !look) { look = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* mayli */ } } });
++canvas.addEventListener('pointermove', (e) => {
++  if (!cam.free || !look || look.id !== e.pointerId) return;
++  const k = e.pointerType === 'touch' ? 0.006 : 0.0045;
++  cam.free.yaw += (e.clientX - look.x) * k;
++  cam.free.pitch = clamp(cam.free.pitch - (e.clientY - look.y) * k, -1.55, 1.55);
++  look.x = e.clientX; look.y = e.clientY;
++  if (eyes) eyes = null;
++});
++const unlook = (e) => { if (look && look.id === e.pointerId) look = null; };
++canvas.addEventListener('pointerup', unlook);
++canvas.addEventListener('pointercancel', unlook);
++canvas.addEventListener('wheel', (e) => { if (cam.free) speed = clamp(speed * (e.deltaY < 0 ? 1.2 : 1 / 1.2), 3, 160); });
++
++// telefonda: chapda yurish joystigi, o'ngda ko'tarilish va tushish
++const stick = { id: null, x: 0, y: 0 };
++const pad = $('flyStick'), knob = $('flyKnob');
++pad.addEventListener('pointerdown', (e) => { stick.id = e.pointerId; pad.setPointerCapture(e.pointerId); stickMove(e); });
++pad.addEventListener('pointermove', (e) => { if (stick.id === e.pointerId) stickMove(e); });
++const stickEnd = (e) => { if (stick.id === e.pointerId) { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; } };
++pad.addEventListener('pointerup', stickEnd);
++pad.addEventListener('pointercancel', stickEnd);
++function stickMove(e) {
++  const r = pad.getBoundingClientRect(), R = r.width / 2;
++  let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
++  const l = Math.hypot(x, y);
++  if (l > 1) { x /= l; y /= l; }
++  stick.x = x; stick.y = y;
++  eyes = null;
++  knob.style.transform = 'translate(' + (x * R * 0.6).toFixed(1) + 'px,' + (y * R * 0.6).toFixed(1) + 'px)';
++}
++for (const [id, code] of [['flyUp', 'Space'], ['flyDown', 'ShiftLeft']]) {
++  const b = $(id);
++  b.addEventListener('pointerdown', (e) => { e.preventDefault(); keys.add(code); });
++  for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => keys.delete(code));
++}
++
++function step(dt) {
++  const f = cam.free;
++  if (eyes) {
++    const e = MAP.ents.get(eyes);
++    if (!e) eyes = null;
++    else {
++      const k = 1 - Math.exp(-dt * 10), want = e.yaw * Math.PI / 180;
++      f.x += (e.x + Math.sin(-want) * 0.35 - f.x) * k; f.y += (e.y + 1.7 - f.y) * k; f.z += (e.z + Math.cos(want) * 0.35 - f.z) * k;
++      let d = (want - f.yaw) % (Math.PI * 2);
++      if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
++      f.yaw += d * k; f.pitch += (-0.15 - f.pitch) * k;
++    }
++  }
++  const on = (...c) => c.some((k) => keys.has(k)) ? 1 : 0;
++  const ahead = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - stick.y, side = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + stick.x;
++  const up = on('Space', 'KeyE') - on('ShiftLeft', 'ShiftRight', 'KeyQ');
++  if (ahead || side || up) {
++    const v = speed * dt, s = Math.sin(f.yaw), c = Math.cos(f.yaw), p = Math.cos(f.pitch);
++    f.x += (-s * p * ahead - c * side) * v; f.z += (c * p * ahead - s * side) * v; f.y += (Math.sin(f.pitch) * ahead + up) * v;
++    f.y = clamp(f.y, -70, 420);
++  }
++  cam.tx = cam.gx = f.x; cam.tz = cam.gz = f.z;
++  const now = performance.now();
++  if (now - deepStep > 250) { deepStep = now; caves(now); }
++}
++
++// yer osti faqat yaqin chunklardan va faqat uchayotganda so'raladi: o'yinga yuk tushmaydi
++function caves(now) {
++  const f = cam.free, cx = Math.floor(f.x / 16), cz = Math.floor(f.z / 16), h = E.heightAt(f.x, f.z);
++  $('flyInfo').textContent = Math.round(f.x) + ', ' + Math.round(f.y) + ', ' + Math.round(f.z) + (E.inside() ? ' · yer osti' : '') + (eyes ? " · bot ko'zi" : '');
++  if (h !== null && f.y > h + 24) return;
++  E.dropDeep((x, z) => Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= 6);
++  for (const k of deepAt.keys()) { const [x, z] = k.split(',').map(Number); if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) > 6) deepAt.delete(k); }
++  const want = [];
++  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
++    const d = dx * dx + dz * dz, k = (cx + dx) + ',' + (cz + dz), at = deepAt.get(k);
++    if (d > 18 || !E.has(cx + dx, cz + dz) || at && now < at) continue;
++    want.push([d, cx + dx, cz + dz, k]);
++  }
++  want.sort((a, b) => a[0] - b[0]);
++  for (const [, x, z, k] of want) {
++    if (deepBusy >= 4) break;
++    deepBusy++;
++    deepAt.set(k, now + 900);
++    VC.getJson('/api/deep?x=' + x + '&z=' + z + '&s=' + MAP.states()).then((d) => {
++      if (!d || !cam.free) return;
++      MAP.addStates(d.sFrom, d.spal);
++      deepAt.set(k, performance.now() + 30000);
++      return E.addDeep(d);
++    }).catch(() => {}).finally(() => { deepBusy--; });
++  }
++}
++V.Fly = { step, on: flyOn, off: flyOff, get speed() { return speed; } };
++
++// ==================== butun olam ====================
++const wv = $('worldMap'), g = wv.getContext('2d'), view = { x: 0, z: 0, s: 0.25 };   // s - bir blok necha piksel
++let hell = false, WW = 1, WH = 1, R = 1, wDirty = true, wOpen = false;
++const pics = new Map(), regions = new Map(), hidden = new Set();
++let picBusy = 0;
++const KIND = {
++  strongholds: ['#c9a2ff', 'E'], fortress: ['#ff7a59', 'Q'], bastion: ['#ffcf5c', 'B'], villages: ['#ffd98a', 'Q'], shipwrecks: ['#8cc8ff', 'K'], ocean_ruins: ['#6fb7d8', 'X'],
++  ocean_monuments: ['#4de0c6', 'M'], desert_pyramids: ['#f3d27a', 'P'], jungle_temples: ['#7be495', 'T'], igloos: ['#e6f4ff', 'I'], swamp_huts: ['#9ccf7a', 'J'], pillager_outposts: ['#ff8a5c', 'O'],
++  ruined_portals: ['#b06bff', 'V'], woodland_mansions: ['#d49a6a', 'S'], ancient_cities: ['#5fd4e0', 'A'], trial_chambers: ['#ff9f43', 'C'], trail_ruins: ['#c8b18a', 'Y'],
++};
++function seeded() { const a = VC.state && VC.state.atlas; return !!(a && a.seed); }
++function openWorld() {
++  wOpen = true;
++  $('world').hidden = false;
++  hell = !!VC.state && VC.state.dim === 'the_nether';
++  if (MAP.owner) { view.x = MAP.owner.x; view.z = MAP.owner.z; }
++  sizeWorld();
++  dimButtons();
++  requestAnimationFrame(paintWorld);
++}
++function closeWorld() { wOpen = false; $('world').hidden = true; }
++$('openWorld').addEventListener('click', openWorld);
++$('worldClose').addEventListener('click', closeWorld);
++$('miniBox').addEventListener('dblclick', openWorld);
++document.addEventListener('keydown', (e) => {
++  if (typing(e.target)) return;
++  if (wOpen && e.key === 'Escape') { e.stopPropagation(); closeWorld(); }
++  else if (!cam.free && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'o') { e.stopPropagation(); if (wOpen) closeWorld(); else openWorld(); }
++}, true);
++function dimButtons() {
++  $('dimOver').setAttribute('aria-pressed', String(!hell)); $('dimHell').setAttribute('aria-pressed', String(hell));
++  wDirty = true;
++}
++$('dimOver').addEventListener('click', () => { if (hell) { hell = false; view.x *= 8; view.z *= 8; dimButtons(); } });
++$('dimHell').addEventListener('click', () => { if (!hell) { hell = true; view.x /= 8; view.z /= 8; dimButtons(); } });
++$('worldMe').addEventListener('click', () => { if (MAP.owner) { hell = VC.state.dim === 'the_nether'; view.x = MAP.owner.x; view.z = MAP.owner.z; dimButtons(); } });
++function sizeWorld() {
++  const r = wv.getBoundingClientRect();
++  R = Math.min(2, window.devicePixelRatio || 1);
++  WW = Math.max(1, r.width); WH = Math.max(1, r.height);
++  wv.width = Math.round(WW * R); wv.height = Math.round(WH * R);
++  wDirty = true;
++}
++new ResizeObserver(() => { if (wOpen) sizeWorld(); }).observe(wv);
++
++function pic(lod, tx, tz) {
++  const k = (hell ? 'n' : 'o') + lod + ',' + tx + ',' + tz;
++  const p = pics.get(k);
++  if (p) { p.used = performance.now(); return p.img; }
++  if (picBusy >= 6) return null;
++  picBusy++;
++  const e = { img: null, used: performance.now() };
++  pics.set(k, e);
++  window.VCBytes('/api/world?n=' + (hell ? 1 : 0) + '&l=' + lod + '&x=' + tx + '&z=' + tz).then(async (ab) => {
++    if (!ab || !ab.byteLength) { setTimeout(() => pics.delete(k), 3000); return; }
++    e.img = await createImageBitmap(new Blob([ab], { type: 'image/png' }));
++  }).catch(() => pics.delete(k)).finally(() => { picBusy--; wDirty = true; });
++  if (pics.size > 1400) for (const [q] of Array.from(pics).sort((a, b) => a[1].used - b[1].used).slice(0, 400)) pics.delete(q);
++  return null;
++}
++function region(rx, rz) {
++  const k = (hell ? 'n' : 'o') + rx + ',' + rz, r = regions.get(k);
++  if (r) return r.list;
++  if (regions.busy) return [];
++  regions.busy = true;
++  const e = { list: [] };
++  regions.set(k, e);
++  const sc = hell ? 256 : 2048;
++  VC.getJson('/api/places?n=' + (hell ? 1 : 0) + '&x=' + rx * sc + '&z=' + rz * sc).then((d) => { if (d) e.list = d.places; else setTimeout(() => regions.delete(k), 3000); }).catch(() => regions.delete(k)).finally(() => { regions.busy = false; wDirty = true; });
++  return e.list;
++}
++const wx = (x) => (x - view.x) * view.s + WW / 2, wz = (z) => (z - view.z) * view.s + WH / 2;
++let spots = [];
++function paintWorld(now) {
++  if (!wOpen) return;
++  requestAnimationFrame(paintWorld);
++  if (!wDirty && now - paintWorld.at < 400) return;
++  wDirty = false; paintWorld.at = now;
++  g.setTransform(R, 0, 0, R, 0, 0);
++  g.fillStyle = '#0a0b12'; g.fillRect(0, 0, WW, WH);
++  g.imageSmoothingEnabled = false;
++  const known = seeded(), here = VC.state && hell === (VC.state.dim === 'the_nether') && VC.state.dim !== 'the_end';
++  const x0 = view.x - WW / 2 / view.s, x1 = view.x + WW / 2 / view.s, z0 = view.z - WH / 2 / view.s, z1 = view.z + WH / 2 / view.s;
++  if (known) {
++    const lod = clamp(Math.ceil(Math.log2(1 / view.s / 4) - 0.35), 0, 8);
++    for (const l of lod < 7 ? [lod + 2, lod] : [lod]) { // avval dag'alroq qatlam, keyin aniq bo'lagi
++      const span = 256 * Math.pow(2, l);
++      const want = [];
++      for (let a = Math.floor(x0 / span); a <= Math.floor(x1 / span); a++) for (let b = Math.floor(z0 / span); b <= Math.floor(z1 / span); b++) want.push([a, b, Math.hypot((a + 0.5) * span - view.x, (b + 0.5) * span - view.z)]);
++      want.sort((p, q) => p[2] - q[2]);
++      for (const [a, b] of want) {
++        const img = pic(l, a, b);
++        if (img) { const X = Math.floor(wx(a * span)), Z = Math.floor(wz(b * span)); g.drawImage(img, X, Z, Math.ceil(wx((a + 1) * span)) - X, Math.ceil(wz((b + 1) * span)) - Z); }
++      }
++    }
++  }
++  // botlar ko'rgan joylar: haqiqiy bloklar rangi bilan
++  if (here && view.s > 0.06) {
++    const px = 16 * view.s;
++    if (known) { g.fillStyle = 'rgba(8,9,16,.25)'; }
++    for (const [k, t] of MAP.tiles) {
++      const [cx, cz] = k.split(',').map(Number), X = wx(cx * 16), Z = wz(cz * 16);
++      if (X > WW || Z > WH || X + px < 0 || Z + px < 0) continue;
++      g.drawImage(t, Math.floor(X), Math.floor(Z), Math.ceil(px) + 1, Math.ceil(px) + 1);
++    }
++  }
++  grid(x0, x1, z0, z1);
++  spots = [];
++  if (known && view.s > 0.018) {
++    const sc = hell ? 256 : 2048, seen = new Set(), kinds = new Map();
++    for (let a = Math.floor(x0 / sc); a <= Math.ceil(x1 / sc); a++) for (let b = Math.floor(z0 / sc); b <= Math.ceil(z1 / sc); b++) for (const p of region(a, b)) {
++      const id = p.k + p.x + ',' + p.z;
++      if (seen.has(id)) continue;
++      seen.add(id);
++      kinds.set(p.k, p.t);
++      const X = wx(p.x), Z = wz(p.z);
++      if (!hidden.has(p.k) && X > -12 && Z > -12 && X < WW + 12 && Z < WH + 12) spots.push({ ...p, X, Z });
++    }
++    legend(kinds);
++    for (const p of spots) mark(p);
++  }
++  if (here) for (const e of MAP.ents.values()) {
++    const X = wx(e.x), Z = wz(e.z);
++    if (e.kind === 'mob' && e.u.type !== 'player') continue;
++    if (e.kind === 'enemy') { if (view.s > 0.4) { g.fillStyle = '#ff5d6c'; g.fillRect(X - 2, Z - 2, 4, 4); } continue; }
++    const f = MAP.face(e.kind === 'owner' ? MAP.owner && MAP.owner.name : e.u && e.u.name), s = e.kind === 'owner' ? 20 : 15;
++    if (f && faces(f)) g.drawImage(faces(f), X - s / 2, Z - s / 2, s, s);
++    else { g.fillStyle = e.kind === 'owner' ? '#fff' : (VC.ROLE[e.u && e.u.role] || {}).color || '#9fd8ff'; g.beginPath(); g.arc(X, Z, s / 3, 0, 7); g.fill(); }
++    g.strokeStyle = VC.sel.has(e.id) ? '#fff' : 'rgba(0,0,0,.75)'; g.lineWidth = 1.5; g.strokeRect(X - s / 2 - 1, Z - s / 2 - 1, s + 2, s + 2);
++  }
++  $('worldNote').hidden = known;
++  if (!known) { const a = VC.state && VC.state.atlas; $('worldPct').textContent = a ? (a.percent || 0) + '% · ' + (a.status || '') : 'hisoblanmoqda'; }
++}
++paintWorld.at = 0;
++const faceImg = new Map();
++function faces(url) { let i = faceImg.get(url); if (!i) { i = new Image(); i.onload = () => { wDirty = true; }; i.src = url; faceImg.set(url, i); } return i.complete ? i : null; }
++function grid(x0, x1, z0, z1) {
++  let st = 64;
++  while (st * view.s < 90) st *= 4;
++  g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; g.fillStyle = 'rgba(240,240,250,.55)'; g.font = '10px system-ui, sans-serif';
++  g.beginPath();
++  for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st) { const X = Math.round(wx(x)) + 0.5; g.moveTo(X, 0); g.lineTo(X, WH); g.fillText(String(x), X + 3, WH - 5); }
++  for (let z = Math.ceil(z0 / st) * st; z <= z1; z += st) { const Z = Math.round(wz(z)) + 0.5; g.moveTo(0, Z); g.lineTo(WW, Z); g.fillText(String(z), 4, Z - 3); }
++  g.stroke();
++}
++function mark(p) {
++  const [c, t] = KIND[p.k] || ['#ddd', '?'], big = p.k === 'strongholds' || p.k === 'fortress', r = big ? 9 : 7.5;
++  g.fillStyle = 'rgba(8,9,16,.88)'; g.beginPath(); g.arc(p.X, p.Z, r + 1.5, 0, 7); g.fill();
++  g.fillStyle = c; g.beginPath(); g.arc(p.X, p.Z, r, 0, 7); g.fill();
++  g.fillStyle = '#10111a'; g.font = '700 ' + (big ? 11 : 9.5) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
++  g.fillText(t, p.X, p.Z + 0.5);
++  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
++}
++let legendKey = '';
++function legend(kinds) {
++  const k = Array.from(kinds.keys()).sort().join() + '|' + Array.from(hidden).join();
++  if (k === legendKey) return;
++  legendKey = k;
++  const box = $('worldKinds');
++  box.textContent = '';
++  for (const [id, title] of Array.from(kinds).sort((a, b) => a[1].localeCompare(b[1]))) {
++    const b = VC.el('button', 'kind'), i = VC.el('i', '', (KIND[id] || ['', '?'])[1]);
++    i.dataset.k = id;
++    b.append(i, VC.el('span', '', title));
++    b.setAttribute('aria-pressed', String(!hidden.has(id)));
++    b.addEventListener('click', () => { if (hidden.has(id)) hidden.delete(id); else hidden.add(id); wDirty = true; });
++    box.append(b);
++  }
++}
++const wp = new Map();
++let wmoved = false, wpinch = 0;
++const wpos = (e) => { const r = wv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
++function zoomAt(px, py, k) {
++  const x = view.x + (px - WW / 2) / view.s, z = view.z + (py - WH / 2) / view.s;
++  view.s = clamp(view.s * k, 0.003, 6);
++  view.x = x - (px - WW / 2) / view.s; view.z = z - (py - WH / 2) / view.s;
++  wDirty = true;
++}
++wv.addEventListener('pointerdown', (e) => { wv.setPointerCapture(e.pointerId); wp.set(e.pointerId, wpos(e)); wmoved = wp.size > 1; wpinch = 0; });
++wv.addEventListener('pointermove', (e) => {
++  const [x, y] = wpos(e), was = wp.get(e.pointerId);
++  const bx = Math.floor(view.x + (x - WW / 2) / view.s), bz = Math.floor(view.z + (y - WH / 2) / view.s);
++  const near = spots.find((p) => Math.hypot(p.X - x, p.Z - y) < 11);
++  $('worldAt').textContent = near ? near.t + ' · ' + near.x + ', ' + near.z : bx + ', ' + bz;
++  if (!was) return;
++  if (wp.size === 1) {
++    if (!wmoved && Math.hypot(x - was[0], y - was[1]) < 5) return;
++    wmoved = true;
++    view.x -= (x - was[0]) / view.s; view.z -= (y - was[1]) / view.s;
++  }
++  wp.set(e.pointerId, [x, y]);
++  if (wp.size === 2) {
++    const [a, b] = Array.from(wp.values()), d = Math.hypot(a[0] - b[0], a[1] - b[1]);
++    if (wpinch) zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, d / wpinch);
++    wpinch = d;
++  }
++  wDirty = true;
++});
++const wup = (e) => {
++  const at = wp.get(e.pointerId);
++  wp.delete(e.pointerId);
++  wpinch = 0;
++  if (!at || wmoved || e.type === 'pointercancel') return;
++  const p = spots.find((q) => Math.hypot(q.X - at[0], q.Z - at[1]) < 13);
++  const x = p ? p.x : Math.round(view.x + (at[0] - WW / 2) / view.s), z = p ? p.z : Math.round(view.z + (at[1] - WH / 2) / view.s);
++  card(p, x, z, at);
++};
++wv.addEventListener('pointerup', wup);
++wv.addEventListener('pointercancel', wup);
++wv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = wpos(e); zoomAt(x, y, Math.exp(-clamp(e.deltaY, -240, 240) * 0.0018)); }, { passive: false });
++$('worldIn').addEventListener('click', () => zoomAt(WW / 2, WH / 2, 1.6));
++$('worldOut').addEventListener('click', () => zoomAt(WW / 2, WH / 2, 1 / 1.6));
++function card(p, x, z, at) {
++  const c = $('worldCard');
++  c.textContent = '';
++  c.append(VC.el('b', '', p ? p.t : 'Tanlangan joy'), VC.el('span', 'muted', 'x ' + x + ', z ' + z + (hell ? ' (Nether)' : '')));
++  const row = VC.el('div', 'row'), copy = VC.el('button', 'small', 'Nusxalash');
++  copy.addEventListener('click', () => { navigator.clipboard.writeText(x + ' ~ ' + z).then(() => VC.toast('Nusxalandi: ' + x + ' ~ ' + z)).catch(() => VC.toast(x + ' ~ ' + z)); });
++  row.append(copy);
++  const same = VC.state && hell === (VC.state.dim === 'the_nether');
++  if (VC.sel.size && same) {
++    const go = VC.el('button', 'small primary', VC.sel.size + ' ta botni yuborish');
++    go.addEventListener('click', () => { VC.commandWorld(x + 0.5, z + 0.5, null, false); c.hidden = true; });
++    row.append(go);
++  }
++  if (same) {
++    const see = VC.el('button', 'small', '3D da ko\'rish');
++    see.addEventListener('click', () => { VC.look(x, z); closeWorld(); });
++    row.append(see);
++  }
++  c.append(row);
++  c.hidden = false;
++  c.style.left = clamp(at[0] + 14, 8, Math.max(8, WW - 250)) + 'px';
++  c.style.top = clamp(at[1] - 20, 8, Math.max(8, WH - 120)) + 'px';
++}
++wv.addEventListener('pointerdown', () => { $('worldCard').hidden = true; });
++VC.on('state', () => { if (wOpen) wDirty = true; });
++
++// ==================== resurs pak ====================
++const status = () => { $('packNow').textContent = V.Models.packName ? 'Saytda: ' + V.Models.packName : "Hozir o'yindagi yoqilgan pak ko'rinadi"; $('packDrop').hidden = !V.Models.packName; };
++async function take(f) {
++  if (!f) return;
++  $('packNow').textContent = f.name + ' ochilmoqda...';
++  try {
++    const n = await V.Models.usePack(f.name.replace(/\.zip$/i, ''), await f.arrayBuffer(), true);
++    VC.toast(n + ' ta rasm va model olindi');
++    location.reload();
++  } catch (e) { VC.toast(e.message || "Pak o'qilmadi", true); status(); }
++}
++$('packFile').addEventListener('change', (e) => take(e.target.files[0]));
++$('packDrop').addEventListener('click', async () => { await V.Models.dropPack(); location.reload(); });
++window.addEventListener('dragover', (e) => e.preventDefault());
++window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && /\.zip$/i.test(f.name)) take(f); });
++setTimeout(status, 300);
++window.VCworld = { open: openWorld, close: closeWorld, view, pics, regions, get spots() { return spots; }, fly: V.Fly, get deep() { return Array.from(deepAt.values()).filter((t) => t > performance.now() + 1000).length; } };
++})();
+diff --git a/src/main/resources/fabric.mod.json b/src/main/resources/fabric.mod.json
+index 318d0c2c11744068c7913de305dee2e9028d632a..662c9c58efce4f5f899867adbee995bfc2bed72d 100644
+--- a/src/main/resources/fabric.mod.json
++++ b/src/main/resources/fabric.mod.json
+@@ -11,6 +11,12 @@
+ 	"icon": "assets/visudo/icon.png",
+ 	"accessWidener": "visudo.accesswidener",
+ 	"environment": "*",
++	"mixins": [
++		{
++			"config": "visudo.client.mixins.json",
++			"environment": "client"
++		}
++	],
+ 	"entrypoints": {
+ 		"main": [
+ 			"dev.visudo.VisudoMain"
+diff --git a/src/main/resources/visudo.accesswidener b/src/main/resources/visudo.accesswidener
+index ac7b36f07dec29238d8eb1af4434607fa3020e6d..afbac31905193575cc176f718c82ddf8d6901cfc 100644
+--- a/src/main/resources/visudo.accesswidener
++++ b/src/main/resources/visudo.accesswidener
+@@ -7,3 +7,7 @@ accessible field net/minecraft/network/Connection channel Lio/netty/channel/Chan
+ accessible field net/minecraft/world/entity/projectile/FishingHook nibble I
+ # Tarmoq boti boshqa jonzotlarning siljishini paketdagi raqam bo'yicha taniydi.
+ accessible field net/minecraft/network/protocol/game/ClientboundMoveEntityPacket entityId I
++# Server kirishda yuborgan sid qisqartmasi: topilgan sidni shu bilan tekshiramiz.
++accessible field net/minecraft/world/level/biome/BiomeManager biomeZoomSeed J
++# Sayt jonzotlarni o'yindagi model va o'lchamida chizadi.
++accessible method net/minecraft/client/renderer/entity/LivingEntityRenderer scale (Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V
+diff --git a/src/test/java/dev/visudo/core/ArcTest.java b/src/test/java/dev/visudo/core/ArcTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea989c695808a5e51bd52965c9f0e370bf6364b7
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/ArcTest.java
+@@ -0,0 +1,42 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class ArcTest {
++    @Test
++    public void theShotArrivesAtTheTarget() {
++        for (double flat : new double[] {3, 12, 30, 55}) {
++            for (double up : new double[] {-6, 0, 5}) {
++                Arc.Shot s = Arc.aim(flat, up, 3, 0.05);
++                assertNotNull(flat + " " + up, s);
++                assertEquals(up, Arc.at(s.pitch(), flat, 3, 0.05)[0], 0.3);
++            }
++        }
++    }
++
++    @Test
++    public void tooFarIsRefused() {
++        assertNull(Arc.aim(200, 0, 1.5, 0.03));
++    }
++
++    @Test
++    public void lungeJumpsThenLiftsThenJabs() {
++        assertEquals(LungePlan.Act.JUMP, LungePlan.decide(new LungePlan.Input(true, 0, 0, true, true, true, true)));
++        assertEquals(LungePlan.Act.WIND, LungePlan.decide(new LungePlan.Input(false, 0.33, 0.4, true, true, true, true)));
++        assertEquals(LungePlan.Act.JAB, LungePlan.decide(new LungePlan.Input(false, 0.5, 4, true, false, true, true)));
++        assertEquals(LungePlan.Act.WAIT, LungePlan.decide(new LungePlan.Input(false, 0.5, 4, false, false, true, true)));
++        assertEquals(LungePlan.Act.WAIT, LungePlan.decide(new LungePlan.Input(true, 0, 0, true, true, false, true)));
++    }
++
++    @Test
++    public void aFasterFallNeedsTheSpearEarlier() {
++        assertTrue(LungePlan.chargeHeight(8, -0.5) < LungePlan.chargeHeight(8, -2));
++        assertTrue(LungePlan.chargeHeight(15, -2) > 25);
++        assertTrue(LungePlan.fallTicks(20, 0) > 20 && LungePlan.fallTicks(20, 0) < 28);
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/BlastTest.java b/src/test/java/dev/visudo/core/BlastTest.java
+index 47401420599fa3fe405a8f6fa3c3ff6b291b5180..8dcd5fb23e05711d4032face95c6aa8922a27b9d 100644
+--- a/src/test/java/dev/visudo/core/BlastTest.java
++++ b/src/test/java/dev/visudo/core/BlastTest.java
+@@ -57,25 +57,25 @@ public class BlastTest {
+ 
+     @Test
+     public void bestOptionPrefersDamageAndSafety() {
+-        List<Option> opts = List.of(new Option(0, 8, 2), new Option(1, 12, 5), new Option(2, 12, 1), new Option(3, 3, 0));
++        List<Option> opts = List.of(new Option(0, 8, 2, 20), new Option(1, 12, 5, 20), new Option(2, 12, 1, 20), new Option(3, 3, 0, 20));
+         // option 3 is below the minimum; 2 beats 1 (same damage, less self damage) and 0
+-        assertEquals(2, CrystalPlan.best(opts, 5.0, 6.0, 20, 20));
++        assertEquals(2, CrystalPlan.best(of(20, opts), 5.0, 0, 6.0, 20));
+         // a tight self limit removes 1: 2 still wins
+-        assertEquals(2, CrystalPlan.best(opts, 5.0, 3.0, 20, 20));
++        assertEquals(2, CrystalPlan.best(of(20, opts), 5.0, 0, 3.0, 20));
+         // low health: nothing that could leave us at a heart or less
+-        assertEquals(-1, CrystalPlan.best(List.of(new Option(0, 8, 5)), 5.0, 6.0, 6.5, 20));
+-        assertEquals(-1, CrystalPlan.best(List.of(), 5.0, 6.0, 20, 20));
++        assertEquals(-1, CrystalPlan.best(List.of(new Option(0, 8, 5, 20)), 5.0, 0, 6.0, 6.5));
++        assertEquals(-1, CrystalPlan.best(List.of(), 5.0, 0, 6.0, 20));
+     }
+ 
+     @Test
+     public void aKillIsTakenEvenBelowTheMinimum() {
+-        List<Option> opts = List.of(new Option(0, 3, 0));
+-        assertEquals(-1, CrystalPlan.best(opts, 5.0, 6.0, 20, 10));
+-        assertEquals(0, CrystalPlan.best(opts, 5.0, 6.0, 20, 3)); // it kills
++        List<Option> opts = List.of(new Option(0, 3, 0, 20));
++        assertEquals(-1, CrystalPlan.best(of(10, opts), 5.0, 0, 6.0, 20));
++        assertEquals(0, CrystalPlan.best(of(3, opts), 5.0, 0, 6.0, 20)); // it kills
+         // a kill beats a bigger hit that does not kill
+-        assertEquals(1, CrystalPlan.best(List.of(new Option(0, 9, 0), new Option(1, 10, 2)), 2.0, 6.0, 20, 10));
++        assertEquals(1, CrystalPlan.best(List.of(new Option(0, 9, 0, 10), new Option(1, 10, 2, 10)), 2.0, 0, 6.0, 20));
+         // but never at the price of the limits
+-        assertEquals(-1, CrystalPlan.best(List.of(new Option(0, 30, 9)), 5.0, 6.0, 20, 10));
++        assertEquals(-1, CrystalPlan.best(List.of(new Option(0, 30, 9, 10)), 5.0, 0, 6.0, 20));
+     }
+ 
+     @Test
+@@ -85,4 +85,16 @@ public class BlastTest {
+         assertEquals(5.0, CrystalPlan.minDamage(5.0, 0.0, 2), 1e-9); // face place off
+         assertEquals(0.5, CrystalPlan.minDamage(0.5, 6.0, 3), 1e-9); // never raised
+     }
++
++    @Test
++    public void everyTargetIsJudgedByItsOwnHealth() {
++        // 7 zarar 20 jonli yaqin nishonni o'ldirmaydi, 5 jonli uzoqdagisini o'ldiradi; kuchsiz zarba ham faqat zaifiga yetadi
++        assertEquals(1, CrystalPlan.best(List.of(new Option(0, 7, 1, 20), new Option(0, 6, 1, 5)), 5.0, 0, 6.0, 20));
++        assertEquals(-1, CrystalPlan.best(List.of(new Option(0, 2, 1, 20)), 5.0, 6.0, 6.0, 20));
++        assertEquals(1, CrystalPlan.best(List.of(new Option(0, 2, 1, 20), new Option(1, 2, 1, 6)), 5.0, 6.0, 6.0, 20));
++    }
++
++    private static List<Option> of(double health, List<Option> in) {
++        return in.stream().map(o -> new Option(o.id(), o.target(), o.self(), health)).toList();
++    }
+ }
+diff --git a/src/test/java/dev/visudo/core/ClaimsTest.java b/src/test/java/dev/visudo/core/ClaimsTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..94071f16ecf0d629d911ad7bde116ac45aacc44b
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/ClaimsTest.java
+@@ -0,0 +1,69 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++
++import dev.visudo.core.Claims.Part;
++import org.junit.Test;
++
++public class ClaimsTest {
++    private final Object aura = new Object(), mace = new Object(), torch = new Object();
++
++    @Test
++    public void importantWorkTakesOverAndEqualWorkWaits() {
++        Claims c = new Claims();
++        assertTrue(c.take(aura, 50, 2, Part.HAND, Part.LOOK));
++        assertFalse(c.take(torch, 20, 1, Part.HAND));
++        assertFalse(c.take(torch, 50, 1, Part.HAND));
++        assertTrue(c.take(mace, 70, 2, Part.HAND));
++        assertFalse(c.mine(aura, Part.HAND));
++        assertTrue(c.mine(aura, Part.LOOK));
++        assertFalse(c.take(aura, 50, 2, Part.HAND));
++    }
++
++    @Test
++    public void aLeaseRunsOutByItself() {
++        Claims c = new Claims();
++        c.take(aura, 50, 2, Part.HAND);
++        c.tick();
++        c.tick();
++        assertFalse(c.open(torch, 20, Part.HAND));
++        c.tick();
++        assertTrue(c.open(torch, 20, Part.HAND));
++        assertNull(c.owner(Part.HAND));
++    }
++
++    @Test
++    public void allPartsOrNone() {
++        Claims c = new Claims();
++        c.take(mace, 70, 5, Part.MOVE);
++        assertFalse(c.take(aura, 50, 2, Part.HAND, Part.MOVE));
++        assertNull(c.owner(Part.HAND));
++        c.drop(mace);
++        assertTrue(c.take(aura, 50, 2, Part.HAND, Part.MOVE));
++    }
++
++    @Test
++    public void aKeyComesUpOnlyWhenEveryoneLetGo() {
++        Claims.Held<String> k = new Claims.Held<>();
++        assertTrue(k.press(aura, "w", true));
++        assertTrue(k.press(mace, "w", true));
++        assertTrue(k.press(aura, "w", false));
++        assertFalse(k.press(mace, "w", false));
++        assertFalse(k.any("w"));
++    }
++
++    @Test
++    public void theOwnSlotComesBackAfterTheLastModule() {
++        Claims.Home h = new Claims.Home();
++        h.leave(aura, 0); // o'yinchining katagi 0, aura 3 ga o'tdi
++        h.leave(mace, 3); // mace 5 ga o'tdi
++        assertEquals(-1, h.back(aura, true)); // qo'l hali mace'da
++        assertEquals(0, h.back(mace, false));
++        assertEquals(-1, h.back(mace, false));
++        h.leave(torch, 7);
++        assertEquals(7, h.back(torch, true));
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/CoreTest.java b/src/test/java/dev/visudo/core/CoreTest.java
+index 228b0f88f5c5570249ca02964e0c5a1820ea7724..332cecc3e6d22a31fe8a217335566e8dfe8b3ac9 100644
+--- a/src/test/java/dev/visudo/core/CoreTest.java
++++ b/src/test/java/dev/visudo/core/CoreTest.java
+@@ -27,11 +27,11 @@ public class CoreTest {
+         final BoolSetting loud = add(new BoolSetting("loud", "l", false));
+         final DoubleSetting gain = add(new DoubleSetting("gain", "g", 1.5, 0.0, 4.0));
+         int enables, disables, ticks;
+-        boolean failEnable, failDisable, failTick;
++        boolean failEnable, notNow, failDisable, failTick;
+ 
+         Probe(String name) { super(name, "test module", Category.MISC); }
+ 
+-        @Override protected void onEnable() { enables++; if (failEnable) throw new IllegalStateException("enable"); }
++        @Override protected void onEnable() { enables++; if (failEnable) throw new RuntimeException("boom"); if (notNow) throw new IllegalStateException("Avval dunyoga kiring"); }
+         @Override protected void onDisable() { disables++; if (failDisable) throw new IllegalStateException("disable"); }
+         @Override protected void onTick() { ticks++; if (failTick) throw new IllegalStateException("tick"); }
+     }
+@@ -109,6 +109,17 @@ public class CoreTest {
+         assertFalse(host.logged.isEmpty());
+     }
+ 
++    /** IllegalStateException - modulning "hozir bo'lmaydi" degan xabari: xato sanalmaydi, yozuvga tushmaydi. */
++    @Test public void aModuleMayRefuseWithAMessage() {
++        Probe m = new Probe("a"); m.notNow = true; Modules.register(m);
++        int before = Safe.total();
++        assertFalse(Modules.setEnabled(m, true));
++        assertFalse(m.isEnabled());
++        assertEquals(0, m.disables);
++        assertEquals(before, Safe.total());
++        assertTrue(host.logged.isEmpty());
++    }
++
+     @Test public void failingOnDisableStillTurnsOff() {
+         Probe m = new Probe("a"); Modules.register(m);
+         Modules.setEnabled(m, true); m.failDisable = true;
+diff --git a/src/test/java/dev/visudo/core/DrillTest.java b/src/test/java/dev/visudo/core/DrillTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1ed031b512ea80004d02c088626cec2d91842dc
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/DrillTest.java
+@@ -0,0 +1,33 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class DrillTest {
++    @Test
++    public void countsWhatHappened() {
++        Drill d = new Drill();
++        for (int i = 0; i < 10; i++) d.swing(i < 8 ? 1 : 0.3, i < 4, i < 9 ? 2.5 : -1);
++        assertEquals(90, d.accuracy());
++        assertEquals(80, d.fullPower());
++        assertEquals(44, d.critical());
++        assertEquals(2.5, d.distance(), 1e-9);
++        assertEquals("Ajoyib, shunday davom eting", d.advice());
++    }
++
++    @Test
++    public void theFirstAdviceIsTheMostUseful() {
++        Drill d = new Drill();
++        assertTrue(d.advice().startsWith("Yana 5"));
++        for (int i = 0; i < 6; i++) d.swing(0.2, false, 2.5);
++        assertTrue(d.advice().startsWith("Shoshilmang"));
++        d.clear();
++        for (int i = 0; i < 6; i++) d.swing(1, false, 2.5);
++        assertTrue(d.advice().startsWith("Sakrab"));
++        d.clear();
++        for (int i = 0; i < 6; i++) d.swing(1, true, i < 2 ? 2.9 : -1);
++        assertTrue(d.advice().startsWith("Yaqinroq"));
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/FlankPlanTest.java b/src/test/java/dev/visudo/core/FlankPlanTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c11ff10afdbe2346d5558a3aaf61b8ee66a7c2d
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/FlankPlanTest.java
+@@ -0,0 +1,33 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class FlankPlanTest {
++    @Test
++    public void angleFollowsTheGame() {
++        assertEquals(0, FlankPlan.angle(0, 0, 3), 1e-6); // janubga qarab turibdi, biz janubdamiz
++        assertEquals(180, Math.abs(FlankPlan.angle(0, 0, -3)), 1e-6);
++        assertEquals(90, FlankPlan.angle(0, -3, 0), 1e-6);
++    }
++
++    @Test
++    public void fromEverySideItEndsBehindAtTheRightDistance() {
++        for (int start = 0; start < 360; start += 30) {
++            for (int side = -1; side <= 1; side += 2) {
++                double r = Math.toRadians(start), x = Math.cos(r) * 5, z = Math.sin(r) * 5, closest = 9;
++                for (int t = 0; t < 120; t++) {
++                    double[] s = FlankPlan.step(0, 0, 40, x, z, 3.5, side);
++                    x += s[0] * 0.2;
++                    z += s[1] * 0.2;
++                    if (t > 20) closest = Math.min(closest, Math.hypot(x, z));
++                }
++                assertTrue(start + ": " + FlankPlan.angle(40, x, z), Math.abs(FlankPlan.angle(40, x, z)) > 150);
++                assertEquals(3.5, Math.hypot(x, z), 0.5);
++                assertTrue("too close " + closest, closest > 3);
++            }
++        }
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/FriendsTest.java b/src/test/java/dev/visudo/core/FriendsTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b26d5264c00a372dc5d5457bf9198348fa1a7f1
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/FriendsTest.java
+@@ -0,0 +1,61 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.List;
++import org.junit.Test;
++
++public class FriendsTest {
++    @Test
++    public void namesIgnoreCaseAndBadOnesAreRefused() {
++        Friends f = new Friends();
++        assertTrue(f.add("Alisher_07"));
++        assertFalse(f.add("alisher_07"));
++        assertTrue(f.has("ALISHER_07"));
++        assertFalse(f.add("bo'sh joy"));
++        assertFalse(f.add(""));
++        assertTrue(f.remove("alisheR_07"));
++        assertFalse(f.has("Alisher_07"));
++    }
++
++    @Test
++    public void ownBotsAreFriendsWithoutAList() {
++        Friends f = new Friends();
++        assertTrue(f.has("UFQ_Soldier_3"));
++        assertFalse(f.has("Visudo1"));
++        f.ours("Visudo");
++        assertTrue(f.has("Visudo1"));
++        f.ours(null);
++        assertFalse(f.has("Visudo1"));
++        assertTrue(f.has("UFQ_Worker_1"));
++    }
++
++    @Test
++    public void survivesSavingAndLoading() throws Exception {
++        Path file = Files.createTempDirectory("friends").resolve("a").resolve("friends.txt");
++        Friends f = new Friends();
++        f.load(file); // hali yo'q
++        f.add("Bobur");
++        f.add("Aziz");
++        f.save(file);
++        Friends g = new Friends();
++        g.load(file);
++        assertEquals(List.of("Aziz", "Bobur"), g.all());
++    }
++
++    @Test
++    public void axeAgainstAShieldAndCriticalOnlyWhileFalling() {
++        List<String> bag = List.of("netherite_sword", "wooden_axe", "stick");
++        assertEquals(0, Weapons.best(bag));
++        assertEquals(1, Weapons.best(bag, true));
++        assertEquals(0, Weapons.best(List.of("iron_sword"), true));
++        assertTrue(Targeting.critical(false, 0.4, -0.2, false));
++        assertFalse(Targeting.critical(true, 0.4, -0.2, false));
++        assertFalse(Targeting.critical(false, 0, 0.3, false));
++        assertFalse(Targeting.critical(false, 0.4, -0.2, true));
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/KitPlanTest.java b/src/test/java/dev/visudo/core/KitPlanTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..404e9e51f2abb0f5f7538f9580a785cd57276b1b
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/KitPlanTest.java
+@@ -0,0 +1,35 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.Random;
++import org.junit.Test;
++
++public class KitPlanTest {
++    @Test
++    public void aShuffledBagComesBackAndNeverLoops() {
++        for (int seed = 0; seed < 200; seed++) {
++            Random r = new Random(seed);
++            List<String> want = new ArrayList<>();
++            for (int i = 0; i < 37; i++) want.add(r.nextInt(3) == 0 ? "" : "i" + r.nextInt(12));
++            List<String> have = new ArrayList<>(want);
++            Collections.shuffle(have, r);
++            int moves = 0;
++            for (int[] m; (m = KitPlan.next(want, have)) != null; moves++) {
++                assertTrue("loops", moves < 60);
++                Collections.swap(have, m[0], m[1]);
++            }
++            for (int i = 0; i < 37; i++) if (!want.get(i).isEmpty()) assertEquals(want.get(i), have.get(i));
++        }
++    }
++
++    @Test
++    public void missingThingsAreSkipped() {
++        assertNull(KitPlan.next(List.of("totem", "apple"), List.of("", "apple")));
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/ModrinthTest.java b/src/test/java/dev/visudo/core/ModrinthTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..f451d6dd9398005d22f3b87303c37c72c66944f8
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/ModrinthTest.java
+@@ -0,0 +1,93 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.*;
++
++import com.sun.net.httpserver.HttpServer;
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.security.MessageDigest;
++import java.util.ArrayList;
++import java.util.HexFormat;
++import java.util.List;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++
++/** Modrinth bilan ishlash: shu yerda turgan kichik server saytning javobini takrorlaydi. */
++public class ModrinthTest {
++    private HttpServer server;
++    private String base;
++    private final List<String> asked = new ArrayList<>();
++    private byte[] file = "zip bo'lib tuyulgan narsa".getBytes(StandardCharsets.UTF_8);
++    private String sum;
++
++    @Before
++    public void open() throws Exception {
++        sum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(file));
++        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++        base = "http://127.0.0.1:" + server.getAddress().getPort() + "/v2";
++        server.createContext("/", x -> {
++            String q = URLDecoder.decode(x.getRequestURI().toString(), StandardCharsets.UTF_8);
++            asked.add(q);
++            byte[] out;
++            if (q.startsWith("/v2/search")) out = ("{\"hits\":[{\"project_id\":\"AAA\",\"slug\":\"olov\",\"title\":\"Olov\",\"description\":\"past\",\"author\":\"ali\",\"downloads\":1234567,\"icon_url\":null,\"color\":16711680},"
++                + "{\"project_id\":\"BBB\",\"title\":\"Yana\"}],\"total_hits\":41}").getBytes(StandardCharsets.UTF_8);
++            else if (q.contains("/version")) out = ("[{\"version_number\":\"2.1\",\"files\":[{\"url\":\"" + base + "/other.zip\",\"filename\":\"other.zip\",\"primary\":false},{\"url\":\"" + base + "/pack.zip\",\"filename\":\"../../O'lov pack.zip\","
++                + "\"primary\":true,\"size\":" + file.length + ",\"hashes\":{\"sha512\":\"" + sum + "\"}}]}]").getBytes(StandardCharsets.UTF_8);
++            else if (q.endsWith("pack.zip")) out = file;
++            else out = new byte[0];
++            x.sendResponseHeaders(out.length == 0 ? 404 : 200, out.length == 0 ? -1 : out.length);
++            x.getResponseBody().write(out);
++            x.close();
++        });
++        server.start();
++    }
++
++    @After
++    public void close() {
++        server.stop(0);
++    }
++
++    @Test
++    public void searchesForTheRightGameAndKind() throws Exception {
++        Modrinth.Page p = new Modrinth(base).search("resourcepack", "low fire", "combat", "1.21.11", "downloads", 20, 10);
++        assertEquals(41, p.total());
++        assertEquals("Olov", p.hits().get(0).title());
++        assertEquals(0xFF0000, p.hits().get(0).color());
++        assertEquals("", p.hits().get(1).icon());
++        String q = asked.get(0);
++        assertTrue(q, q.contains("[[\"project_type:resourcepack\"],[\"versions:1.21.11\"],[\"categories:combat\"]]") && q.contains("offset=20") && q.contains("index=downloads"));
++    }
++
++    @Test
++    public void downloadsThePrimaryFileWithASafeName() throws Exception {
++        Modrinth m = new Modrinth(base);
++        Modrinth.FileInfo f = m.latest("AAA", "1.21.11");
++        assertFalse(f.name(), f.name().contains("/"));
++        Path dir = Files.createTempDirectory("paklar");
++        Path got = m.download(f, dir);
++        assertEquals(dir, got.getParent());
++        assertArrayEquals(file, Files.readAllBytes(got));
++    }
++
++    @Test
++    public void aBrokenFileIsNotKept() throws Exception {
++        Modrinth m = new Modrinth(base);
++        Modrinth.FileInfo f = m.latest("AAA", "1.21.11");
++        file = "buzilgan".getBytes(StandardCharsets.UTF_8);
++        Path dir = Files.createTempDirectory("paklar");
++        assertThrows(IOException.class, () -> m.download(f, dir));
++        try (var l = Files.list(dir)) {
++            assertEquals(0, l.count());
++        }
++    }
++
++    @Test
++    public void refusesOtherHosts() {
++        assertThrows(IOException.class, () -> new Modrinth(base).download(new Modrinth.FileInfo("a.zip", "https://example.com/a.zip", "", 1, "1"), Path.of(".")));
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/PathfinderBridgeTest.java b/src/test/java/dev/visudo/core/PathfinderBridgeTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c552d3d76be57ac590f3fb4e1bc9431cd6134541
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/PathfinderBridgeTest.java
+@@ -0,0 +1,123 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.*;
++
++import dev.visudo.core.Pathfinder.Node;
++import dev.visudo.core.Pathfinder.Options;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import org.junit.Test;
++
++/** Ko'prik, ustun va boshi berk joylardan qochish. */
++public class PathfinderBridgeTest {
++    private static class World implements Pathfinder.Terrain {
++        final Set<Node> blocks = new HashSet<>();
++        boolean bridge = true;
++
++        void fill(int x0, int y, int z0, int x1, int z1) {
++            for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) blocks.add(new Node(x, y, z));
++        }
++
++        @Override
++        public boolean solid(int x, int y, int z) {
++            return blocks.contains(new Node(x, y, z));
++        }
++
++        @Override
++        public boolean avoid(int x, int y, int z) {
++            return false;
++        }
++
++        @Override
++        public boolean bridge(int x, int y, int z) {
++            return bridge && !solid(x, y, z);
++        }
++
++        @Override
++        public double penalty(int x, int y, int z) {
++            return floor(x, y - 1, z) ? 0 : 4;
++        }
++    }
++
++    @Test
++    public void bridgesAcrossTheVoidOnlyWhenAllowed() {
++        World w = new World();
++        w.fill(-2, -1, -2, 2, 2);
++        w.fill(12, -1, -2, 16, 2);
++        var r = Pathfinder.find(w, new Node(0, 0, 0), 14, 0, 0, 20000);
++        assertTrue(r.complete());
++        int made = 0;
++        for (Node n : r.path()) if (Pathfinder.needsFloor(w, n.x(), n.y(), n.z())) made++;
++        assertEquals(9, made);
++        for (int i = 1; i < r.path().size(); i++) {
++            Node a = r.path().get(i - 1), b = r.path().get(i);
++            if (Pathfinder.needsFloor(w, b.x(), b.y(), b.z())) assertEquals("one side step at a time", 1, Math.abs(a.x() - b.x()) + Math.abs(a.z() - b.z()));
++        }
++        w.bridge = false;
++        assertFalse(Pathfinder.find(w, new Node(0, 0, 0), 14, 0, 0, 20000).complete());
++    }
++
++    @Test
++    public void pillarsUpAWall() {
++        World w = new World();
++        w.fill(-6, -1, -6, 6, 6);
++        for (int y = 0; y <= 4; y++) w.fill(3, y, -6, 6, 6);
++        var r = Pathfinder.find(w, new Node(0, 0, 0), 5, 5, 0, 40000);
++        assertTrue(r.complete());
++    }
++
++    /** Baland daraxt tepasi: tanasini kovlab, pastga tushadi. */
++    @Test
++    public void digsDownATrunk() {
++        World w = new World() {
++            @Override
++            public boolean solid(int x, int y, int z) {
++                return super.solid(x, y, z) && y < 0;
++            }
++
++            @Override
++            public boolean floor(int x, int y, int z) {
++                return super.solid(x, y, z);
++            }
++
++            @Override
++            public boolean diggable(int x, int y, int z) {
++                return super.solid(x, y, z) && y >= 0;
++            }
++
++            @Override
++            public boolean sink() {
++                return true;
++            }
++        };
++        w.bridge = false;
++        w.fill(-6, -1, -6, 6, 6);
++        for (int y = 0; y <= 9; y++) w.fill(0, y, 0, 0, 0);
++        assertTrue(Pathfinder.find(w, new Node(0, 10, 0), 5, 0, 5, 20000).complete());
++    }
++
++    @Test
++    public void walksRatherThanBridges() {
++        World w = new World();
++        w.fill(-2, -1, -2, 2, 8);
++        w.fill(3, -1, 6, 7, 8);
++        w.fill(8, -1, -2, 12, 8);
++        for (Node n : Pathfinder.find(w, new Node(0, 0, 0), 10, 0, 0, 20000).path()) assertTrue(n.toString(), w.floor(n.x(), n.y() - 1, n.z()));
++    }
++
++    @Test
++    public void aShunnedDeadEndIsNotChosenAgain() {
++        World w = new World();
++        w.bridge = false;
++        w.fill(-20, -1, -20, 10, 20); // nishon narigi tomonda, yetib bo'lmaydi
++        var first = new Pathfinder.Search(w, new Node(0, 0, 0), 30, 0, 0, 5000, new Options(3, true));
++        first.step(Integer.MAX_VALUE);
++        Node end = first.result().path().getLast();
++        assertEquals(10, end.x());
++        var second = new Pathfinder.Search(w, new Node(0, 0, 0), 30, 0, 0, 5000, new Options(3, true)).shun(List.of(end));
++        second.step(Integer.MAX_VALUE);
++        Node other = second.result().path().getLast();
++        assertTrue(other.toString(), Math.abs(other.z() - end.z()) > 6);
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/PearlLiftTest.java b/src/test/java/dev/visudo/core/PearlLiftTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe6f877733edc77229f3392e0d7280e4d7348623
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/PearlLiftTest.java
+@@ -0,0 +1,31 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class PearlLiftTest {
++    /** Har masofa va burchakda reja bor, va marvarid sharik qutisining qirrasidan shu tickda kiradi. */
++    @Test
++    public void everyDistanceHasAPlanThatTouches() {
++        for (double pitch : new double[] {-90, -60, -45}) {
++            for (int far = pitch == -90 ? 8 : 12; far <= 26; far++) {
++                PearlLift.Plan p = PearlLift.choose(pitch, far);
++                assertNotNull("no plan for " + pitch + " " + far, p);
++                assertEquals(pitch + " " + far, far, Math.hypot(p.x(), p.y()), 5);
++                double wind = PearlLift.SPEED * (p.ticks() - 1 - p.delay()), at = Math.hypot(p.x(), p.y() - 0.1);
++                assertTrue(at > wind - 0.5 && at < wind + 0.5);
++            }
++        }
++    }
++
++    /** Juda erta yoki juda kech otilgan sharik uchun reja yo'q: modul qulay tickni kutadi. */
++    @Test
++    public void aBadMomentIsRefused() {
++        int good = 0;
++        for (int d = 1; d <= 30; d++) if (PearlLift.meet(-90, d) != null) good++;
++        assertTrue("good delays " + good, good >= 6 && good < 30);
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/ShelfTest.java b/src/test/java/dev/visudo/core/ShelfTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..da639d821943ccf8435ad48ec34814673db9ab31
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/ShelfTest.java
+@@ -0,0 +1,45 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++
++import java.util.List;
++import org.junit.Test;
++
++public class ShelfTest {
++    @Test
++    public void oneCardSitsInItsCorner() {
++        Shelf s = new Shelf(1000, 600, 6, 100);
++        s.add(7, Corners.BOTTOM_RIGHT, 120, 80);
++        int[] p = s.place().get(0);
++        assertEquals(7, p[0]);
++        assertEquals(1000 - 6 - 120, p[1]);
++        assertEquals(600 - 6 - 80, p[2]);
++    }
++
++    @Test
++    public void aFullColumnContinuesInTheNextOneAndNothingOverlaps() {
++        Shelf s = new Shelf(1280, 720, 6, 200);
++        s.reserve(1, 100, 110);
++        for (int i = 0; i < 24; i++) s.add(i, Corners.ALL[i % 4], 90 + i * 3, 60 + i % 5 * 20);
++        List<int[]> at = s.place();
++        assertTrue("hidden " + (24 - at.size()), at.size() >= 18);
++        for (int[] a : at) {
++            int aw = 90 + a[0] * 3, ah = 60 + a[0] % 5 * 20;
++            assertTrue(a[1] >= 0 && a[1] + aw <= 1280 && a[2] >= 0 && a[2] + ah <= 720);
++            for (int[] b : at) {
++                if (a == b) continue;
++                int bw = 90 + b[0] * 3, bh = 60 + b[0] % 5 * 20;
++                boolean apart = a[1] + aw <= b[1] || b[1] + bw <= a[1] || a[2] + ah <= b[2] || b[2] + bh <= a[2];
++                assertTrue(a[0] + " overlaps " + b[0], apart);
++            }
++        }
++    }
++
++    @Test
++    public void theMiddleOfTheScreenStaysFree() {
++        Shelf s = new Shelf(800, 400, 6, 150);
++        for (int i = 0; i < 12; i++) s.add(i, Corners.TOP_LEFT, 120, 150);
++        for (int[] p : s.place()) assertTrue(p[1] + 120 <= 250);
++    }
++}
+diff --git a/src/test/java/dev/visudo/core/SkinSitesTest.java b/src/test/java/dev/visudo/core/SkinSitesTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f2a9826ca066eaa1ec029a08f2b309b94ad63ef
+--- /dev/null
++++ b/src/test/java/dev/visudo/core/SkinSitesTest.java
+@@ -0,0 +1,98 @@
++package dev.visudo.core;
++
++import static org.junit.Assert.*;
++
++import com.google.gson.JsonParser;
++import com.sun.net.httpserver.HttpServer;
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.Base64;
++import java.util.HashMap;
++import java.util.Map;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++
++public class SkinSitesTest {
++    private HttpServer server;
++    private String at;
++    private final Map<String, String> pages = new HashMap<>();
++
++    @Before
++    public void open() throws Exception {
++        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++        at = "http://127.0.0.1:" + server.getAddress().getPort();
++        server.createContext("/", x -> {
++            String p = pages.get(x.getRequestURI().getPath());
++            int code = p == null ? 404 : p.equals("500") ? 500 : 200;
++            byte[] b = code == 200 ? p.getBytes(StandardCharsets.UTF_8) : new byte[0];
++            x.sendResponseHeaders(code, code == 200 ? b.length : -1);
++            x.getResponseBody().write(b);
++            x.close();
++        });
++        server.start();
++    }
++
++    @After
++    public void close() {
++        server.stop(0);
++    }
++
++    @Test
++    public void readsTheThreeKindsOfSites() throws Exception {
++        SkinSites s = new SkinSites(at + "/names/");
++        pages.put("/ely/Ali", "{\"SKIN\":{\"url\":\"http://x/s.png\",\"metadata\":{\"model\":\"slim\"}},\"CAPE\":{\"url\":\"http://x/c.png\"}}");
++        assertEquals(new SkinSites.Look("http://x/s.png", true, "http://x/c.png", ""), s.find(new SkinSites.Site("e", SkinSites.Kind.MAP, at + "/ely/"), "Ali"));
++        pages.put("/csl/Ali.json", "{\"username\":\"Ali\",\"skins\":{\"slim\":\"aa11\"},\"cape\":\"../../etc\",\"elytra\":\"ee\"}");
++        assertEquals(new SkinSites.Look(at + "/csl/textures/aa11", true, "", at + "/csl/textures/ee"), s.find(new SkinSites.Site("c", SkinSites.Kind.CSL, at + "/csl/"), "Ali"));
++        pages.put("/names/Ali", "{\"id\":\"0123456789abcdef0123456789abcdef\",\"name\":\"Ali\"}");
++        pages.put("/profile/0123456789abcdef0123456789abcdef", "{\"properties\":[{\"name\":\"textures\",\"value\":\"" + Base64.getEncoder().encodeToString("{\"textures\":{\"SKIN\":{\"url\":\"http://x/m.png\"}}}".getBytes(StandardCharsets.UTF_8)) + "\"}]}");
++        assertEquals(new SkinSites.Look("http://x/m.png", false, "", ""), s.find(new SkinSites.Site("m", SkinSites.Kind.PROFILE, at + "/profile/"), "Ali"));
++    }
++
++    @Test
++    public void noSkinAndABrokenSiteAreDifferent() throws Exception {
++        SkinSites s = new SkinSites(at + "/names/");
++        SkinSites.Site site = new SkinSites.Site("e", SkinSites.Kind.MAP, at + "/ely/");
++        assertTrue(s.find(site, "Yoq").empty());
++        assertTrue(s.find(site, "../secret").empty());
++        pages.put("/ely/Bad", "500");
++        assertThrows(IOException.class, () -> s.find(site, "Bad"));
++        pages.put("/a.png", "not a picture");
++        assertNull(s.picture(at + "/a.png"));
++    }
++
++    @Test
++    public void looksAddUp() {
++        SkinSites.Look a = new SkinSites.Look("s", true, "", ""), b = new SkinSites.Look("x", false, "c", "e");
++        assertEquals(new SkinSites.Look("s", true, "c", "e"), a.or(b));
++    }
++
++    @Test
++    public void readsCustomSkinLoaderSettings() throws Exception {
++        Path f = Files.createTempFile("csl", ".json");
++        Files.writeString(f, "{\"loadlist\":[{\"name\":\"Mojang\",\"type\":\"MojangAPI\"},{\"name\":\"A\",\"type\":\"CustomSkinAPI\",\"root\":\"https://a.uz\"},{\"name\":\"L\",\"type\":\"Legacy\",\"skin\":\"x\"}]}");
++        assertEquals(java.util.List.of(new SkinSites.Site("A", SkinSites.Kind.CSL, "https://a.uz/")), SkinSites.customSkinLoader(f));
++    }
++
++    @Test
++    public void readsTheLauncherButNotItsKey() throws Exception {
++        Path root = Files.createTempDirectory("launcher"), game = root.resolve("instances/1.21.11");
++        Files.createDirectories(game);
++        Files.writeString(root.resolve("settings.json"), "{\"server\":\"https://s.uz/\",\"look\":{\"paint\":\"GREEN\"}}");
++        Files.writeString(root.resolve("visudo.json"), "{\"name\":\"Ali\",\"key\":\"SECRETKEY\",\"slim\":true}");
++        Files.write(root.resolve("visudo-skin.png"), new byte[] {1});
++        assertEquals(root, LauncherLink.root(game, "Linux", k -> null, Path.of("/nowhere")));
++        LauncherLink.Info i = LauncherLink.read(root);
++        assertEquals("Ali", i.player());
++        assertTrue(i.slim());
++        assertEquals(0x92E6A0, i.accent());
++        assertEquals("https://s.uz", i.server());
++        assertFalse(i.toString().contains("SECRETKEY"));
++        assertNull(LauncherLink.root(Path.of("/tmp/x"), "Windows 11", k -> null, Path.of("/nowhere")));
++        assertEquals(SkinSites.Look.NONE, SkinSites.textures(JsonParser.parseString("[]").isJsonObject() ? null : new com.google.gson.JsonObject()));
++    }
++}
+diff --git a/src/test/java/dev/visudo/web/ResourcePathTest.java b/src/test/java/dev/visudo/web/ResourcePathTest.java
+index 36a536b06c7a60df821a7ec5c71e6c72ce1199a0..514ce70b717ce02d32a01795e1b6f5317252df8f 100644
+--- a/src/test/java/dev/visudo/web/ResourcePathTest.java
++++ b/src/test/java/dev/visudo/web/ResourcePathTest.java
+@@ -7,12 +7,17 @@ import org.junit.Test;
+ 
+ public class ResourcePathTest {
+     @Test
+-    public void allowsBlockFilesOnly() {
++    public void allowsBlocksMobsAndSkinsOnly() {
+         assertTrue(ArmyApi.resourcePathOk("assets/minecraft/blockstates/grass_block.json"));
+         assertTrue(ArmyApi.resourcePathOk("assets/minecraft/models/block/cube_all.json"));
+         assertTrue(ArmyApi.resourcePathOk("assets/minecraft/textures/block/stone.png"));
+         assertTrue(ArmyApi.resourcePathOk("assets/some_pack/textures/block/deep/a_b-c.png"));
+-        assertFalse(ArmyApi.resourcePathOk("assets/minecraft/textures/entity/zombie/zombie.png"));
++        assertTrue(ArmyApi.resourcePathOk("assets/minecraft/textures/entity/zombie/zombie.png"));
++        assertTrue(ArmyApi.resourcePathOk("visudo/mob/zombie.json"));
++        assertTrue(ArmyApi.resourcePathOk("visudo/skin/Ali_7.png"));
++        assertFalse(ArmyApi.resourcePathOk("visudo/skin/../x.png"));
++        assertFalse(ArmyApi.resourcePathOk("visudo/sid/world.json"));
++        assertFalse(ArmyApi.resourcePathOk("assets/minecraft/textures/gui/title.png"));
+         assertFalse(ArmyApi.resourcePathOk("assets/minecraft/lang/en_us.json"));
+         assertFalse(ArmyApi.resourcePathOk("assets/minecraft/textures/block/stone.txt"));
+         assertFalse(ArmyApi.resourcePathOk("assets/minecraft/textures/block/../../../x.png"));
