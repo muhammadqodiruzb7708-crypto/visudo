@@ -1,0 +1,1206 @@
+diff --git a/src/main/java/dev/visudo/client/army/ArmyHub.java b/src/main/java/dev/visudo/client/army/ArmyHub.java
+index f9bd0b8c704710da97d20ee24d62a9f4235ba175..1fbecbff5079866fdaec363bd9c0f5dd729decb3 100644
+--- a/src/main/java/dev/visudo/client/army/ArmyHub.java
++++ b/src/main/java/dev/visudo/client/army/ArmyHub.java
+@@ -155,6 +155,23 @@ public final class ArmyHub {
+             return host.resource(path);
+         }
+ 
++        @Override
++        public String deep(int cx, int cz, int states) {
++            return explored.deep(cx, cz, states, tick);
++        }
++
++        @Override
++        public byte[] world(boolean nether, int lod, int tx, int tz) {
++            Atlas a = Atlas.get();
++            return a == null ? null : a.tile(nether, lod, tx, tz);
++        }
++
++        @Override
++        public String places(boolean nether, int x, int z) {
++            Atlas a = Atlas.get();
++            return a == null ? null : a.places(nether, x, z);
++        }
++
+         @Override
+         public String submit(JsonObject command) {
+             return ArmyHub.submit(command);
+@@ -385,6 +402,8 @@ public final class ArmyHub {
+             case "/map3d.js" -> "map3d.js";
+             case "/blocks.js" -> "blocks.js";
+             case "/res.js" -> "res.js";
++            case "/models.js" -> "models.js";
++            case "/world.js" -> "world.js";
+             default -> null;
+         };
+         if (name == null) return null;
+@@ -518,6 +537,11 @@ public final class ArmyHub {
+             return "basic";
+         }
+ 
++        /** Askarlar End kristali bilan jang qilsinmi: portlash atrofdagi bloklarni ham buzadi. */
++        default boolean crystals() {
++            return false;
++        }
++
+         int port();
+ 
+         boolean lan();
+@@ -760,6 +784,7 @@ public final class ArmyHub {
+             selected.addAll(before);
+         }
+         Mason.sweep(units.values());
++        explored.dig(new Ground.OfLevel(lv), tick);
+ 
+         List<Scheduler.UnitView> views = new ArrayList<>();
+         for (Unit u : units.values()) {
+@@ -788,7 +813,7 @@ public final class ArmyHub {
+             List<double[]> eyes = new ArrayList<>();
+             eyes.add(new double[] {owner.getX(), owner.getZ(), 4});
+             for (Unit u : units.values()) if (u.bot != null && !u.bot.isDeadOrDying()) eyes.add(new double[] {u.bot.getX(), u.bot.getZ(), 3});
+-            explored.update(lv, eyes, tick, 3);
++            explored.update(new Ground.OfLevel(lv), eyes, tick, 3);
+         }
+         if (dirty && tick % 100 == 0) saveRegistry();
+     }
+@@ -1114,7 +1139,9 @@ public final class ArmyHub {
+         MinecraftServer srv = lv.getServer();
+         Vec3 look = owner.getLookAngle();
+         double cx = owner.getX() + look.x * 4, cz = owner.getZ() + look.z * 4;
+-        List<double[]> slots = Formation.spread(cx, cz, can, 1.6);
++        // bittadan chaqirilganlar bir nuqtada ustma-ust turib qolmasin: band joylar tashlab ketiladi
++        List<double[]> slots = Formation.spread(cx, cz, can + units.size(), 1.6).stream()
++            .filter(p -> units.values().stream().noneMatch(u -> u.bot != null && Math.hypot(u.bot.getX() - p[0], u.bot.getZ() - p[1]) < 1)).limit(can).toList();
+         selected.clear();
+         int made = 0;
+         for (double[] p : slots) {
+diff --git a/src/main/java/dev/visudo/client/army/Arsenal.java b/src/main/java/dev/visudo/client/army/Arsenal.java
+index 028eabbc779e32ec7a8a6fdcdd27777a694396e1..153f441b188064a7c6b3dd9771bba14a15efcadc 100644
+--- a/src/main/java/dev/visudo/client/army/Arsenal.java
++++ b/src/main/java/dev/visudo/client/army/Arsenal.java
+@@ -136,7 +136,7 @@ public final class Arsenal {
+         }
+         if (pick == null) return false;
+         hold(m, pick);
+-        if (ready >= 1.0 && !rise(m)) {
++        if (ready >= 1.0 && (pick == Kind.SWORD && Battle.crowd(m, t) && m.onGround() || !rise(m))) {
+             if (pick == Kind.AXE) {
+                 m.axeAt = m.tickCount;
+                 if (blocking) axeOnShield++;
+diff --git a/src/main/java/dev/visudo/client/army/Atlas.java b/src/main/java/dev/visudo/client/army/Atlas.java
+index c4605161cd0851686a7740d38decf84d84ef7303..44389ba5327564d3d4e4b111fec001ed1e91ff7c 100644
+--- a/src/main/java/dev/visudo/client/army/Atlas.java
++++ b/src/main/java/dev/visudo/client/army/Atlas.java
+@@ -91,7 +91,7 @@ final class Atlas {
+     final List<Suspect> suspects = new ArrayList<>();
+     final List<SeedMap.Sighting> biomes = new ArrayList<>();
+     /** Topilgan sidlar: pastki 48 bit va to'liq (aniqlanmagan bo'lsa null). */
+-    Long low, full;
++    volatile Long low, full;
+     List<SeedMap.Spot> spots = List.of();
+     String status = "Inshoot izlanmoqda";
+     double progress = -1;
+@@ -107,7 +107,7 @@ final class Atlas {
+     private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
+     private volatile boolean closed;
+     private Relics shapes;
+-    private SeedMap map;
++    private volatile SeedMap map;
+     private boolean solving, dirty, plain = true;
+     private int solvedWith, biomesTried;
+     private long budgetTick = -1, savedAt;
+@@ -381,7 +381,7 @@ final class Atlas {
+     private void recognise(Suspect s, ServerLevel lv) {
+         s.busy = true;
+         s.tried = s.seen.size();
+-        if (shapes == null) shapes = new Relics(server.overworld());
++        if (shapes == null) shapes = new Relics(WorldRules.of(server));
+         Long2ByteOpenHashMap copy = new Long2ByteOpenHashMap(s.seen);
+         boolean hell = lv.dimension() == Level.NETHER;
+         later(() -> shapes.match(copy, hell), r -> {
+@@ -591,6 +591,26 @@ final class Atlas {
+         });
+     }
+ 
++    private volatile SeedTiles tiles;
++
++    /** Sayt uchun: butun olam xaritasining bo'lagi (sid noma'lum bo'lsa null). Tarmoq oqimida chaqiriladi. */
++    byte[] tile(boolean nether, int lod, int tx, int tz) {
++        SeedTiles t = tiles();
++        return t == null ? null : t.tile(nether, lod, tx, tz);
++    }
++
++    String places(boolean nether, int x, int z) {
++        SeedTiles t = tiles();
++        return t == null ? null : t.places(nether, x, z);
++    }
++
++    private synchronized SeedTiles tiles() {
++        Long s = full;
++        if (s == null || map == null) return null;
++        if (tiles == null || tiles.seed() != s) tiles = new SeedTiles(map, s);
++        return tiles;
++    }
++
+     private record Full(long low, Long full, List<SeedMap.Spot> spots) {
+     }
+ 
+diff --git a/src/main/java/dev/visudo/client/army/Battle.java b/src/main/java/dev/visudo/client/army/Battle.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..05a1725ccdb1ae9b5a9e7eb586fa330241871be8
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/Battle.java
+@@ -0,0 +1,142 @@
++package dev.visudo.client.army;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.core.component.DataComponents;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.effect.MobEffects;
++import net.minecraft.world.entity.EquipmentSlot;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.item.alchemy.PotionContents;
++import net.minecraft.world.item.alchemy.Potions;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Askarning qo'shimcha qurollari: totem, otiladigan iksirlar va End kristali. Hammasi oddiy o'yinchining tugmalari bilan bajariladi. */
++public final class Battle {
++    /** Sinov uchun hisob. */
++    public static volatile int totems, potions, crystals;
++
++    private Battle() {
++    }
++
++    /** Askarga jihoz darajasiga qarab beriladiganlari. */
++    static void kit(Bot m, String tier) {
++        if (!tier.equals("diamond") && !tier.equals("netherite")) return;
++        boolean best = tier.equals("netherite");
++        for (int i = 0; i < (best ? 2 : 1); i++) m.getInventory().add(new ItemStack(Items.TOTEM_OF_UNDYING));
++        for (int i = 0; i < (best ? 4 : 2); i++) m.getInventory().add(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.STRONG_HEALING));
++        if (!best) return;
++        m.getInventory().add(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.STRENGTH));
++        m.getInventory().add(new ItemStack(Items.END_CRYSTAL, 16));
++        m.getInventory().add(new ItemStack(Items.OBSIDIAN, 16));
++    }
++
++    /** Jangdan oldin va jang paytida. True - shu tick shunga ketdi. */
++    static boolean tick(Bot m, ServerLevel lv, LivingEntity t) {
++        totem(m);
++        if (potion(m, lv, t)) return true;
++        return ArmyHub.host.crystals() && crystal(m, lv, t);
++    }
++
++    /** Jon kamaysa chap qo'liga totem oladi, tiklangach qalqonini qaytaradi. */
++    private static void totem(Bot m) {
++        ItemStack off = m.getOffhandItem();
++        boolean low = m.getHealth() <= 10, holds = off.is(Items.TOTEM_OF_UNDYING);
++        if (low == holds || !low && m.getHealth() < 16) return;
++        Item want = low ? Items.TOTEM_OF_UNDYING : Items.SHIELD;
++        for (int i = 0; i < 36; i++) {
++            if (!m.getInventory().getItem(i).is(want)) continue;
++            m.stopUsingItem();
++            m.setItemSlot(EquipmentSlot.OFFHAND, m.getInventory().getItem(i));
++            m.getInventory().setItem(i, off);
++            if (low) totems++;
++            return;
++        }
++    }
++
++    private static int splash(Bot m, boolean heal) {
++        for (int i = 0; i < 36; i++) {
++            ItemStack s = m.getInventory().getItem(i);
++            PotionContents c = s.is(Items.SPLASH_POTION) ? s.get(DataComponents.POTION_CONTENTS) : null;
++            if (c == null) continue;
++            for (var e : c.getAllEffects()) if (heal ? e.is(MobEffects.INSTANT_HEALTH) : e.is(MobEffects.STRENGTH) && !m.hasEffect(MobEffects.STRENGTH)) return i;
++        }
++        return -1;
++    }
++
++    /** Joni yarimdan kamaysa davolovchi iksirni oyog'i ostiga otadi; kuchli dushmanga chiqishdan oldin kuch iksirini. */
++    private static boolean potion(Bot m, ServerLevel lv, LivingEntity t) {
++        if (m.tickCount - m.potionAt < 12 || !m.onGround()) return false;
++        int i = m.getHealth() <= m.getMaxHealth() * 0.5f ? splash(m, true) : -1;
++        if (i < 0 && strong(t) && t.distanceTo(m) < 14) i = splash(m, false);
++        if (i < 0) return false;
++        int slot = m.slotOf(i);
++        m.stopUsingItem();
++        m.getInventory().setSelectedSlot(slot);
++        m.setXRot(90);
++        m.gameMode.useItem(m, lv, m.getMainHandItem(), InteractionHand.MAIN_HAND);
++        m.swing(InteractionHand.MAIN_HAND);
++        m.potionAt = m.tickCount;
++        potions++;
++        return true;
++    }
++
++    private static boolean strong(LivingEntity t) {
++        return t.getMaxHealth() >= 60 || t instanceof Player && t.getArmorValue() >= 15;
++    }
++
++    /** Kuchli dushmanga: yoniga obsidian qo'yadi, ustiga kristall, keyin uradi. O'ziga yaqin bo'lsa qilmaydi. */
++    private static boolean crystal(Bot m, ServerLevel lv, LivingEntity t) {
++        if (!strong(t) || m.getHealth() < 14 || t.distanceTo(m) > 6) return false;
++        for (EndCrystal c : lv.getEntitiesOfClass(EndCrystal.class, t.getBoundingBox().inflate(3))) {
++            if (c.distanceTo(m) < 2.8 || c.getBoundingBox().distanceToSqr(m.getEyePosition()) > 9) continue;
++            m.faceTo(c.getX(), c.getY() + 1, c.getZ());
++            Arsenal.ready(m);
++            m.attack(c);
++            m.swing(InteractionHand.MAIN_HAND);
++            m.crystalAt = m.tickCount;
++            crystals++;
++            return true;
++        }
++        if (m.tickCount - m.crystalAt < 10 || m.slotOf(Items.END_CRYSTAL) < 0) return false;
++        BlockPos f = t.blockPosition(), best = null;
++        double low = Double.MAX_VALUE;
++        for (BlockPos p : BlockPos.betweenClosed(f.offset(-2, -1, -2), f.offset(2, 0, 2))) {
++            BlockPos top = p.above();
++            boolean base = lv.getBlockState(p).is(Blocks.OBSIDIAN) || lv.getBlockState(p).is(Blocks.BEDROCK);
++            if (!base && (!lv.getBlockState(p).canBeReplaced() || Delver.open(lv, p.below()) || m.getInventory().countItem(Items.OBSIDIAN) == 0)) continue;
++            Vec3 c = Vec3.atBottomCenterOf(top);
++            if (!lv.isEmptyBlock(top) || c.distanceTo(m.position()) < 3.4 || m.getEyePosition().distanceTo(c) > 4.4) continue;
++            if (!lv.getEntities(null, new AABB(top).expandTowards(0, 1, 0)).isEmpty() || !base && !lv.getEntities(null, new AABB(p)).isEmpty()) continue;
++            double q = c.distanceTo(t.position()) + (base ? 0 : 1.5);
++            if (q < low) {
++                low = q;
++                best = p.immutable();
++            }
++        }
++        if (best == null) return false;
++        boolean base = !lv.getBlockState(best).canBeReplaced();
++        int slot = m.slotOf(base ? Items.END_CRYSTAL : Items.OBSIDIAN);
++        BlockPos on = base ? best : best.below();
++        m.stopUsingItem();
++        m.getInventory().setSelectedSlot(slot);
++        m.faceTo(on.getX() + 0.5, on.getY() + 1, on.getZ() + 0.5);
++        m.gameMode.useItemOn(m, lv, m.getMainHandItem(), InteractionHand.MAIN_HAND, new BlockHitResult(new Vec3(on.getX() + 0.5, on.getY() + 1, on.getZ() + 0.5), Direction.UP, on, false));
++        m.swing(InteractionHand.MAIN_HAND);
++        return true;
++    }
++
++    /** Atrofida dushman ko'p: sakramay uradi, qilichning yoy zarbasi hammasiga tegadi. */
++    static boolean crowd(Bot m, LivingEntity t) {
++        return m.level().getEntitiesOfClass(LivingEntity.class, t.getBoundingBox().inflate(1.2, 0.25, 1.2), e -> e.isAlive() && e != t && e != m && e instanceof net.minecraft.world.entity.monster.Enemy).size() >= 2;
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/Blueprints.java b/src/main/java/dev/visudo/client/army/Blueprints.java
+index ab0781e8509b7a8cae9565a08d0c6cf9c8dac876..23e712e23567da6afe162f7dd7521bd12a4c618d 100644
+--- a/src/main/java/dev/visudo/client/army/Blueprints.java
++++ b/src/main/java/dev/visudo/client/army/Blueprints.java
+@@ -279,6 +279,35 @@ public final class Blueprints {
+         return m == null ? null : m.get(p);
+     }
+ 
++    /** Chizmaning bitta bloki: burchakdan surilishi, kerakli holat va uning uchun buyum. */
++    public record Piece(BlockPos at, BlockState state, Item item, int cost) {
++    }
++
++    /**
++     * Butun chizma, qurish tartibida: pastdan tepaga, har qavatda avval o'zi turadigan bloklar, keyin ularga suyanadiganlari. Eshikning tepasi va
++     * karavotning boshi kabi o'zi paydo bo'ladigan yarimlari kirmaydi. {@code turns} - soat mili bo'yicha necha marta 90 gradus.
++     */
++    public static List<Piece> pieces(String file, int turns) {
++        Schematic s = read(find(file));
++        Rotation turn = Rotation.values()[turns & 3];
++        List<Piece> out = new ArrayList<>();
++        for (Schematic.Block b : s.buildOrder()) {
++            Want w = want(b.state());
++            if (w == null) continue;
++            BlockState st = w.state().rotate(turn);
++            if (st.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && st.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER) continue;
++            if (st.hasProperty(BlockStateProperties.BED_PART) && st.getValue(BlockStateProperties.BED_PART) == net.minecraft.world.level.block.state.properties.BedPart.HEAD) continue;
++            int[] at = Blueprint.turn(b.x(), b.z(), s.width, s.length, turns & 3);
++            out.add(new Piece(new BlockPos(at[0], b.y(), at[1]), st, w.item(), w.cost()));
++        }
++        out.sort(java.util.Comparator.<Piece>comparingInt(q -> q.at().getY()).thenComparingInt(q -> leans(q.state()) ? 1 : 0));
++        return out;
++    }
++
++    private static boolean leans(BlockState st) {
++        return !st.getFluidState().isEmpty() && !st.hasProperty(BlockStateProperties.WATERLOGGED) || !st.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO) && !st.hasProperty(BlockStateProperties.STAIRS_SHAPE) && !st.hasProperty(BlockStateProperties.SLAB_TYPE);
++    }
++
+     private static boolean flowing(String state) {
+         return (state.startsWith("minecraft:water[") || state.startsWith("minecraft:lava[")) && !state.contains("level=0");
+     }
+diff --git a/src/main/java/dev/visudo/client/army/Bomb.java b/src/main/java/dev/visudo/client/army/Bomb.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..10c447c489da0d3d88a94bf9d4e99571471dde39
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/Bomb.java
+@@ -0,0 +1,220 @@
++package dev.visudo.client.army;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.sounds.SoundEvents;
++import net.minecraft.sounds.SoundSource;
++import net.minecraft.tags.BlockTags;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
++import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
++import net.minecraft.world.item.BlockItem;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.block.BedBlock;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.properties.BedPart;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Ajdahoga karavot: End da karavot portlaydi va boshiga 50-60 zarar beradi (qilich bir zarbada 9). Bot oldiga bitta to'siq blok
++ * qo'yadi, uning ortiga karavot yotqizadi va to'siq ustidan bosadi: portlash to'siqqa uriladi, botga juda oz tegadi. Tajribali
++ * o'yinchilar shunday qiladi.
++ */
++final class Bomb {
++    /** Jangga shuncha karavot yetadi. */
++    static final int BEDS = 5;
++
++    private Bomb() {
++    }
++
++    static int beds(Bot m) {
++        int n = 0;
++        for (int i = 0; i < 36; i++) if (bed(m.getInventory().getItem(i))) n += m.getInventory().getItem(i).getCount();
++        return n;
++    }
++
++    private static boolean bed(ItemStack s) {
++        return s.getItem() instanceof BlockItem b && b.getBlock() instanceof BedBlock;
++    }
++
++    /** Hozir yasash mumkin bo'lgan karavot nomi (bir rangdan uchta jun bor) yoki null. */
++    static String craftable(Bot m) {
++        if (beds(m) >= BEDS) return null;
++        for (int i = 0; i < 36; i++) {
++            Item it = m.getInventory().getItem(i).getItem();
++            String name = BuiltInRegistries.ITEM.getKey(it).getPath();
++            if (!name.endsWith("_wool") || m.getInventory().countItem(it) < 3) continue;
++            String b = name.replace("_wool", "_bed");
++            return b + "*" + (m.getInventory().countItem(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(b))) + 1);
++        }
++        return null;
++    }
++
++    /** Jun hali kerakmi: qo'y ovlashda ustun turadi. */
++    static boolean wool(Bot m) {
++        int n = beds(m) * 3;
++        for (int i = 0; i < 36; i++) if (BuiltInRegistries.ITEM.getKey(m.getInventory().getItem(i).getItem()).getPath().endsWith("_wool")) n += m.getInventory().getItem(i).getCount();
++        return n < BEDS * 3;
++    }
++
++    /** Ko'rgan karavotini (qishloqda) sindirib oladi. True - shu bilan band. */
++    static boolean collect(Unit u, Bot m, ServerLevel lv, Runner.State s, long now) {
++        if (beds(m) >= BEDS || lv.dimension() != Level.OVERWORLD) return false;
++        if (s.cot == null && now % 40 == 0) s.cot = Runner.spot(u, m, lv, st -> st.is(BlockTags.BEDS) && st.getValue(BedBlock.PART) == BedPart.FOOT && !st.getValue(BedBlock.OCCUPIED), p -> !u.wander.bad.contains(p.asLong()) && p.distSqr(m.blockPosition()) < 40 * 40);
++        if (s.cot == null) return false;
++        if (!lv.getBlockState(s.cot).is(BlockTags.BEDS)) {
++            s.cot = null;
++            return false;
++        }
++        u.label = "Karavot olmoqda (ajdaho uchun)";
++        if (!Delver.reach(m, s.cot)) {
++            if (u.delver.go(u, m, lv, s.cot, 2, now) == Delver.FAIL) {
++                u.wander.bad.add(s.cot.asLong());
++                s.cot = null;
++            }
++            return true;
++        }
++        Survivor.mine(u, u.wander, m, lv, s.cot, now, true);
++        return true;
++    }
++
++    /** Ajdaho qo'nib turganda karavot portlatadi. True - shu bilan band. */
++    static boolean tick(Unit u, Bot m, ServerLevel lv, Runner.State s, EnderDragon d, long now) {
++        if (s.bed != null) return explode(u, m, lv, s, d, now);
++        if (beds(m) == 0) return false;
++        var phase = d.getPhaseManager().getCurrentPhase().getPhase();
++        boolean near = Dragon.sitting(d) || phase == EnderDragonPhase.LANDING || now - s.boomAt < 30 && phase == EnderDragonPhase.TAKEOFF;
++        if (!near || m.getHealth() <= 8 || !m.onGround()) {
++            s.nest = null;
++            return false;
++        }
++        if (s.nest == null || now % 10 == 0 && !good(m, lv, s.nest, s.aim, d)) {
++            if (now < s.nestAt) return false;
++            s.nestAt = now + 5;
++            if (!plan(m, lv, s, d)) return false;
++        }
++        u.label = "Ajdaho: " + Math.round(d.getHealth()) + " jon, karavot tayyorlamoqda";
++        u.care.fastUntil = now + 5;
++        BlockPos f = Delver.feet(m);
++        double hx = s.nest.getX() + 0.5 - s.aim.getStepX() * 0.1, hz = s.nest.getZ() + 0.5 - s.aim.getStepZ() * 0.1, off = Math.hypot(hx - m.getX(), hz - m.getZ());
++        if (!f.equals(s.nest) || off > 0.22) {
++            if (Math.abs(f.getY() - s.nest.getY()) > 1) {
++                u.delver.go(u, m, lv, s.nest, 0, now);
++                return true;
++            }
++            u.delver.pause();
++            m.sure = true;
++            m.dash = off > 3;
++            BlockPos ahead = f.relative(Direction.getApproximateNearest(hx - m.getX(), 0, hz - m.getZ()));
++            if (off > 0.6 && !Delver.open(lv, ahead)) {
++                m.setJumping(true);
++                m.hop = true;
++            }
++            m.getMoveControl().setWantedPosition(hx, m.getY(), hz, off < 1 ? 0.5 : 1.0);
++            return true;
++        }
++        m.getMoveControl().halt();
++        if (lv.getBlockState(f).is(BlockTags.FIRE)) { // oyog'i ostidagi olovni o'chiradi
++            lv.removeBlock(f, false);
++            m.swing(InteractionHand.MAIN_HAND);
++            return true;
++        }
++        BlockPos wall = f.relative(s.aim), foot = wall.relative(s.aim), head = foot.relative(s.aim);
++        if (now - s.laidAt < 4) return true;
++        if (Delver.open(lv, wall)) {
++            if (Delver.put(m, lv, wall)) s.laidAt = now;
++            return true;
++        }
++        if (Delver.open(lv, foot.below())) {
++            if (Delver.put(m, lv, foot.below())) s.laidAt = now;
++            return true;
++        }
++        if (!lv.getBlockState(foot).canBeReplaced() || !lv.getBlockState(head).canBeReplaced()) {
++            s.nest = null;
++            return false;
++        }
++        if (reach(d, head) > 3) return true; // boshi hali uzoqda
++        for (int i = 0; i < 36; i++) {
++            ItemStack it = m.getInventory().getItem(i);
++            if (!bed(it)) continue;
++            BlockState b = ((BlockItem) it.getItem()).getBlock().defaultBlockState().setValue(BedBlock.FACING, s.aim);
++            it.shrink(1);
++            lv.setBlock(foot, b.setValue(BedBlock.PART, BedPart.FOOT), 2 | 16);
++            lv.setBlock(head, b.setValue(BedBlock.PART, BedPart.HEAD), 3);
++            lv.playSound(null, foot, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1, 0.8f);
++            m.getLookControl().setLookAt(head.getX() + 0.5, head.getY() + 0.5, head.getZ() + 0.5);
++            m.swing(InteractionHand.MAIN_HAND);
++            s.bed = head;
++            s.laidAt = now;
++            return true;
++        }
++        return false;
++    }
++
++    private static boolean explode(Unit u, Bot m, ServerLevel lv, Runner.State s, EnderDragon d, long now) {
++        if (!(lv.getBlockState(s.bed).getBlock() instanceof BedBlock) || m.position().distanceTo(Vec3.atCenterOf(s.bed)) > 5) {
++            s.bed = null;
++            return false;
++        }
++        u.label = "Karavot portlatmoqda";
++        u.care.fastUntil = now + 5;
++        m.getMoveControl().halt();
++        m.getLookControl().setLookAt(s.bed.getX() + 0.5, s.bed.getY() + 0.5, s.bed.getZ() + 0.5);
++        double r = reach(d, s.bed);
++        // boshi yaqinlashsin; ajdaho ketib qolsa karavot turaveradi, keyingi safar ishlatiladi
++        if (now - s.laidAt < 4 || r > 1.8 && now - s.laidAt < 14) return true;
++        if (r > 2.6) {
++            if (now - s.laidAt > 60) s.bed = null;
++            return now - s.laidAt <= 60;
++        }
++        BlockPos p = s.bed;
++        s.bed = null;
++        s.boomAt = s.laidAt = now;
++        m.stopUsingItem();
++        lv.getBlockState(p).useWithoutItem(lv, m, new BlockHitResult(new Vec3(p.getX() + 0.5, p.getY() + 0.56, p.getZ() + 0.5), Direction.UP, p, false));
++        m.swing(InteractionHand.MAIN_HAND);
++        s.nest = null;
++        s.nestAt = 0;
++        return true;
++    }
++
++    private static double reach(EnderDragon d, BlockPos head) {
++        return Math.sqrt(d.head.getBoundingBox().distanceToSqr(Vec3.atCenterOf(head)));
++    }
++
++    /** Boshi yaqinidan karavot, to'siq va turadigan joy uchun eng qulay to'rt katakni topadi. */
++    private static boolean plan(Bot m, ServerLevel lv, Runner.State s, EnderDragon d) {
++        s.nest = null;
++        BlockPos h = BlockPos.containing(d.head.getX(), d.head.getY(), d.head.getZ());
++        double best = Double.MAX_VALUE;
++        for (Direction dir : Direction.Plane.HORIZONTAL) for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y = -4; y <= 1; y++) {
++            BlockPos head = h.offset(x, y, z), nest = head.relative(dir, -3);
++            double r = reach(d, head);
++            if (r > 2.6) continue;
++            double cost = r * 4 + Math.hypot(nest.getX() + 0.5 - m.getX(), nest.getZ() + 0.5 - m.getZ()) + Math.abs(nest.getY() - m.getY());
++            if (cost >= best || !good(m, lv, nest, dir, d)) continue;
++            best = cost;
++            s.nest = nest;
++            s.aim = dir;
++        }
++        return s.nest != null;
++    }
++
++    private static boolean good(Bot m, ServerLevel lv, BlockPos nest, Direction dir, EnderDragon d) {
++        BlockPos wall = nest.relative(dir), foot = wall.relative(dir), head = foot.relative(dir);
++        BlockState w = lv.getBlockState(wall);
++        if (reach(d, head) > 3 || !Delver.open(lv, nest) && !lv.getBlockState(nest).is(BlockTags.FIRE) || !Delver.open(lv, nest.above()) || Delver.open(lv, nest.below())) return false;
++        if (!(w.canBeReplaced() || w.isCollisionShapeFullBlock(lv, wall)) || !Delver.open(lv, wall.above()) || Delver.open(lv, wall.below())) return false;
++        if (!lv.getBlockState(foot).canBeReplaced() || !lv.getBlockState(head).canBeReplaced() || !lv.getBlockState(foot.above()).canBeReplaced()) return false;
++        if (lv.getBlockState(nest.below()).is(Blocks.END_PORTAL) || Delver.open(lv, foot.below()) && Delver.open(lv, foot.below(2))) return false;
++        Vec3 c = Vec3.atBottomCenterOf(nest);
++        return !Dragon.clouded(lv, c) && !Dragon.danger(new AABB(c.x - 0.3, c.y, c.z - 0.3, c.x + 0.3, c.y + 1.8, c.z + 0.3), d);
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/Bot.java b/src/main/java/dev/visudo/client/army/Bot.java
+index 017192a07ed1add2af964e1121b15a770bafebe9..60ec3360aa91919ab92d2c0c36aca6348e18a11e 100644
+--- a/src/main/java/dev/visudo/client/army/Bot.java
++++ b/src/main/java/dev/visudo/client/army/Bot.java
+@@ -245,6 +245,7 @@ final class Bot extends ServerPlayer {
+                 getInventory().add(new ItemStack(Items.ELYTRA));
+                 getInventory().add(new ItemStack(Items.FIREWORK_ROCKET, 64));
+             }
++            Battle.kit(this, t);
+             getInventory().setSelectedSlot(0);
+             return;
+         }
+@@ -367,6 +368,13 @@ final class Bot extends ServerPlayer {
+         }
+     }
+ 
++    /** Ender pearl bilan qutqarilmoqda (qarang: Rescue): shu vaqtgacha boshqa ish qilinmaydi. */
++    long savedUntil;
++    /** Kamon tortib turgan so'nggi tick (qarang: Archer): yurish kodi uni qo'yib yubormasin. */
++    int drawnAt = -100;
++    /** So'nggi iksir va kristall (qarang: Battle). */
++    int potionAt = -100, crystalAt = -100;
++
+     /**
+      * Balanddan yiqilayotganda yerga yetmasdan ostiga chelakdan suv quyadi, qo'ngach suvni qaytarib oladi. Chelagi bo'lmasa yoki
+      * Netherda (suv bug'lanib ketadi) zarar oladi.
+@@ -407,17 +415,19 @@ final class Bot extends ServerPlayer {
+ 
+     /** Shu buyum turgan tezkor katak (sumkada bo'lsa, oltinchi katakka olinadi), yo'q bo'lsa -1. */
+     int slotOf(net.minecraft.world.item.Item it) {
+-        for (int i = 0; i < 36; i++) {
+-            if (!getInventory().getItem(i).is(it)) continue;
+-            if (i < 9) return i;
+-            ItemStack a = getInventory().getItem(i);
+-            getInventory().setItem(i, getInventory().getItem(5));
+-            getInventory().setItem(5, a);
+-            return 5;
+-        }
++        for (int i = 0; i < 36; i++) if (getInventory().getItem(i).is(it)) return slotOf(i);
+         return -1;
+     }
+ 
++    /** Shu katakdagi buyumni qo'lga olish uchun tezkor katak. */
++    int slotOf(int i) {
++        if (i < 9) return i;
++        ItemStack a = getInventory().getItem(i);
++        getInventory().setItem(i, getInventory().getItem(5));
++        getInventory().setItem(5, a);
++        return 5;
++    }
++
+     private void drive(ServerLevel lv) {
+         xxa = 0.0f;
+         zza = 0.0f;
+@@ -609,7 +619,7 @@ final class Bot extends ServerPlayer {
+     }
+ 
+     private void stopUsingIfNeeded() {
+-        if (isUsingItem() && !eating && !guarding) stopUsingItem();
++        if (isUsingItem() && !eating && !guarding && tickCount - drawnAt > 2) stopUsingItem();
+     }
+ 
+     /** Turns towards (x, z) and presses "forward"; jumps when something is in the way or the next cell is higher. */
+@@ -638,6 +648,7 @@ final class Bot extends ServerPlayer {
+ 
+     private void fight(ServerLevel lv, LivingEntity t) {
+         double cx = t.getX(), cy = t.getY() + t.getBbHeight() * 0.6, cz = t.getZ();
++        if (Battle.tick(this, lv, t)) return;
+         if (heal(lv, t)) return;
+         if (role == Role.ARCHER && getMainHandItem().is(Items.BOW)) {
+             double d = Math.sqrt(distanceToSqr(t));
+diff --git a/src/main/java/dev/visudo/client/army/Care.java b/src/main/java/dev/visudo/client/army/Care.java
+index 9041b397b8e8d21bd7fd0b5ecae0dcb5a5ae57d3..fcf1dd9ff26005d9030174cb1af0379516db4344 100644
+--- a/src/main/java/dev/visudo/client/army/Care.java
++++ b/src/main/java/dev/visudo/client/army/Care.java
+@@ -104,7 +104,7 @@ final class Care {
+             pad(m, lv, now);
+             if (!m.isUsingItem()) s.eatUntil = 0;
+             LivingEntity near = now % 4 == 0 ? close(m, lv, 3.2) : null;
+-            if (near == null) return true;
++            if (near == null && !(lv.dimension() == Level.END && Dragon.clouds(m, lv) != null)) return true;
+             m.stopUsingItem(); // yoniga kelib qoldi: avval jang
+             s.eatUntil = 0;
+         }
+@@ -559,7 +559,7 @@ final class Care {
+             if (now < s.huntAt) return false;
+             s.huntAt = now + 60;
+             for (LivingEntity e : lv.getEntitiesOfClass(LivingEntity.class, m.getBoundingBox().inflate(r, 14, r), e -> meat(e) && s.shun.getOrDefault(e.getId(), 0L) < now)) {
+-                if ((s.prey == null || e.distanceToSqr(m) < s.prey.distanceToSqr(m)) && Sight.notices(m, e, 64)) s.prey = e;
++                if ((s.prey == null || worth(u, m, e) < worth(u, m, s.prey)) && Sight.notices(m, e, 64)) s.prey = e;
+             }
+             if (s.prey == null) return false;
+             s.lootSince = now;
+@@ -584,6 +584,11 @@ final class Care {
+         return true;
+     }
+ 
++    /** Masofa; speedrunda jun kerak bo'lsa, qo'y ikki barobar yaqin hisoblanadi. */
++    private static double worth(Unit u, Bot m, LivingEntity e) {
++        return e.distanceToSqr(m) * (u.run != null && e.getType() == EntityType.SHEEP && Bomb.wool(m) ? 0.25 : 1);
++    }
++
+     private static boolean meat(LivingEntity e) {
+         EntityType<?> t = e.getType();
+         return e.isAlive() && !e.isBaby() && !e.hasCustomName() && !(e instanceof Mob mob && mob.isLeashed())
+diff --git a/src/main/java/dev/visudo/client/army/Dragon.java b/src/main/java/dev/visudo/client/army/Dragon.java
+index 64600b46a62341184375aaeca64af9db1e481ec2..23142f3cc2c64c23ffad9c3d22cfa3780da74cd3 100644
+--- a/src/main/java/dev/visudo/client/army/Dragon.java
++++ b/src/main/java/dev/visudo/client/army/Dragon.java
+@@ -38,6 +38,7 @@ final class Dragon {
+             won(u, m, lv, s, now);
+             return;
+         }
++        if (Rescue.tick(m, lv, now)) return;
+         Vec3 fog = clouds(m, lv);
+         if (fog == null && m.getHealth() <= 9 && m.onGround() && Delver.blocks(m) >= 9 && (d == null || !sitting(d) || Math.hypot(m.getX() - d.getX(), m.getZ() - d.getZ()) > 13)) {
+             u.care.shelterSince = now;
+@@ -171,7 +172,14 @@ final class Dragon {
+         if (s.crystal == null || !s.crystal.isAlive()) {
+             s.crystal = null;
+             s.post = null;
+-            for (EndCrystal c : all) if (s.crystal == null || cost(m, c) < cost(m, s.crystal)) s.crystal = c;
++            // jamoada har kim o'z kristalliga boradi; bo'shi qolmagan bo'lsa, eng yaqiniga yordamga
++            for (int pass = 0; pass < 2 && s.crystal == null; pass++) for (EndCrystal c : all) {
++                if (pass == 0 && taken(u, c)) continue;
++                if (s.crystal == null || cost(m, c) < cost(m, s.crystal)) s.crystal = c;
++            }
++        }
++        if (Archer.armed(m) && grounded(m, lv)) { // yerdan turib uriladiganlari
++            for (EndCrystal c : all) if (Archer.crystal(u, m, lv, c, now)) return;
+         }
+         EndCrystal c = s.crystal;
+         BlockPos top = c.blockPosition().below(); // kristall ostidagi blok
+@@ -245,6 +253,11 @@ final class Dragon {
+         u.delver.reset();
+     }
+ 
++    private static boolean taken(Unit u, EndCrystal c) {
++        for (Unit o : ArmyHub.units.values()) if (o != u && o.run != null && o.run.crystal == c && o.bot != null && o.bot.isAlive()) return true;
++        return false;
++    }
++
+     private static double cost(Bot m, EndCrystal c) {
+         return Math.hypot(c.getX() - m.getX(), c.getZ() - m.getZ()) + Math.max(0, c.getY() - m.getY()) * 1.5;
+     }
+@@ -275,6 +288,7 @@ final class Dragon {
+             u.delver.go(u, m, lv, BlockPos.containing(cx + Math.cos(me) * 14, spire.getY() - 4, cz + Math.sin(me) * 14), 4, now);
+             return;
+         }
++        if (Bomb.tick(u, m, lv, s, d, now)) return;
+         hit(m, d);
+         if (now < s.freeUntil && s.free != null) { // chuqurga tushib qolgan: zinapoya qilib chiqadi
+             if (u.delver.go(u, m, lv, s.free, 1, now) == Delver.WORKING) return;
+@@ -314,6 +328,9 @@ final class Dragon {
+             }
+         } else if (m.getHealth() <= 12) {
+             want = 20;
++        } else if (Archer.dragon(m, lv, d)) {
++            u.label = "Ajdahoga kamon otmoqda: " + Math.round(d.getHealth()) + " jon";
++            return;
+         }
+         Vec3 to = spot(m, ax, az, me, want);
+         if (danger(m.getBoundingBox(), d)) to = spot(m, ax, az, Math.atan2(m.getZ() - az, m.getX() - ax), want + 1.5);
+@@ -340,7 +357,7 @@ final class Dragon {
+     }
+ 
+     /** Ajdahoning boshi va bo'yni atrofidagi bir blok zarar beradi (o'yin qoidasi). */
+-    private static boolean danger(AABB box, EnderDragon d) {
++    static boolean danger(AABB box, EnderDragon d) {
+         box = box.expandTowards(0, 1.3, 0).expandTowards(0, -1, 0); // sakraganda ham tegmasin
+         for (EnderDragonPart p : d.getSubEntities()) {
+             if ((p == d.head || p.name.equals("neck")) && p.getBoundingBox().inflate(1.1).intersects(box)) return true;
+@@ -387,7 +404,7 @@ final class Dragon {
+         m.swing(InteractionHand.MAIN_HAND);
+     }
+ 
+-    private static boolean clouded(ServerLevel lv, Vec3 p) {
++    static boolean clouded(ServerLevel lv, Vec3 p) {
+         for (AreaEffectCloud c : lv.getEntitiesOfClass(AreaEffectCloud.class, new AABB(p, p).inflate(8, 6, 8))) {
+             if (Math.hypot(c.getX() - p.x, c.getZ() - p.z) < c.getRadius() + 0.8) return true;
+         }
+@@ -395,7 +412,7 @@ final class Dragon {
+     }
+ 
+     /** Ajdaho nafasi buluti ichida bo'lsa, eng yaqin chiqish nuqtasi. */
+-    private static Vec3 clouds(Bot m, ServerLevel lv) {
++    static Vec3 clouds(Bot m, ServerLevel lv) {
+         for (AreaEffectCloud c : lv.getEntitiesOfClass(AreaEffectCloud.class, m.getBoundingBox().inflate(8, 4, 8))) {
+             double dx = m.getX() - c.getX(), dz = m.getZ() - c.getZ(), h = Math.hypot(dx, dz);
+             if (h > c.getRadius() + 0.9) continue;
+@@ -403,6 +420,8 @@ final class Dragon {
+                 dx = 1;
+                 h = 1;
+             }
++            // pana ichida: bulut qopqoq ustida turibdi, blok uni o'tkazmaydi
++            if (c.getY() >= m.getY() + 1.8 && !Delver.open(lv, Delver.feet(m).above(2)) || c.getY() > m.getY() + 3) continue;
+             double k = (c.getRadius() + 2.5) / h;
+             return new Vec3(c.getX() + dx * k, m.getY(), c.getZ() + dz * k);
+         }
+diff --git a/src/main/java/dev/visudo/client/army/Explored.java b/src/main/java/dev/visudo/client/army/Explored.java
+index 2facc4c28b0085940ee3cdf884a9289d14e88059..bbce470232f01009eb43157a3de328cc32dd2e79 100644
+--- a/src/main/java/dev/visudo/client/army/Explored.java
++++ b/src/main/java/dev/visudo/client/army/Explored.java
+@@ -11,15 +11,10 @@ import java.util.HashMap;
+ import java.util.IdentityHashMap;
+ import java.util.List;
+ import java.util.Map;
+-import net.minecraft.core.BlockPos;
+ import net.minecraft.core.registries.BuiltInRegistries;
+-import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.tags.BlockTags;
+-import net.minecraft.world.level.biome.Biome;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.state.BlockState;
+-import net.minecraft.world.level.chunk.LevelChunk;
+-import net.minecraft.world.level.levelgen.Heightmap;
+ 
+ /**
+  * The part of the world the army has seen, kept for the web page. Every unit (and the owner) reveals the chunks around it;
+@@ -88,19 +83,21 @@ final class Explored {
+         spal.clear();
+         stateIds.clear();
+         opaque.clear();
++        deep.clear();
++        asked.clear();
+         ver++;
+         epoch++;
+         dimension = null;
+     }
+ 
+-    private int idOf(ServerLevel lv, BlockPos p, BlockState st) {
++    private int idOf(Ground lv, int x, int y, int z, BlockState st) {
+         String name = BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath();
+         Integer i = ids.get(name);
+         if (i != null) return i;
+         if (names.size() >= 250) return 1;
+         i = names.size();
+         names.add(name);
+-        colors.add(st.getMapColor(lv, p).col);
++        colors.add(lv.color(st, x, y, z));
+         ids.put(name, i);
+         return i;
+     }
+@@ -109,8 +106,8 @@ final class Explored {
+      * Reveals the chunks around the given points (x, z, radius in chunks) and looks at some of them. At most
+      * {@code budget} chunks are read per call, new ones and nearer ones first.
+      */
+-    synchronized void update(ServerLevel lv, List<double[]> sources, long tick, int budget) {
+-        if (dimension != null && dimension != lv.dimension()) reset();
++    synchronized void update(Ground lv, List<double[]> sources, long tick, int budget) {
++        if (dimension != null && !dimension.equals(lv.dimension())) reset();
+         dimension = lv.dimension();
+         Map<Long, Double> want = new HashMap<>();
+         for (double[] s : sources) {
+@@ -154,16 +151,8 @@ final class Explored {
+         return id;
+     }
+ 
+-    private static BlockState stateAt(LevelChunk[] nb, int cx, int cz, int x, int y, int z, BlockPos.MutableBlockPos p) {
+-        int dx = (x >> 4) - cx, dz = (z >> 4) - cz;
+-        LevelChunk c = nb[(dz + 1) * 3 + dx + 1];
+-        if (c == null) return null;
+-        return c.getBlockState(p.set(x, y, z));
+-    }
+-
+-    private boolean sample(ServerLevel lv, int cx, int cz, long tick) {
+-        LevelChunk chunk = lv.getChunkSource().getChunkNow(cx, cz);
+-        if (chunk == null) return false;
++    private boolean sample(Ground lv, int cx, int cz, long tick) {
++        if (!lv.has(cx, cz)) return false;
+         long k = key(cx, cz);
+         Chunk c = chunks.get(k);
+         boolean fresh = c == null;
+@@ -171,21 +160,14 @@ final class Explored {
+             if (chunks.size() >= MAX_CHUNKS) return false;
+             c = new Chunk(cx, cz);
+         }
+-        LevelChunk[] nb = new LevelChunk[9];
+-        for (int dz = -1; dz <= 1; dz++) {
+-            for (int dx = -1; dx <= 1; dx++) {
+-                nb[(dz + 1) * 3 + dx + 1] = dx == 0 && dz == 0 ? chunk : lv.getChunkSource().getChunkNow(cx + dx, cz + dz);
+-            }
+-        }
+         short[] h = new short[256], g = new short[256];
+         byte[] t = new byte[256], u = new byte[256], w = new byte[256];
+         int[] top = new int[256], gnd = new int[256];
+-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+-        int minY = lv.getMinY();
++        int minY = lv.minY();
+         for (int dz = 0; dz < 16; dz++) {
+             for (int dx = 0; dx < 16; dx++) {
+                 int x = (cx << 4) + dx, z = (cz << 4) + dz, i = dz * 16 + dx;
+-                int tp = lv.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
++                int tp = lv.top(x, z, true, true);
+                 if (tp < minY) {
+                     h[i] = NONE;
+                     g[i] = NONE;
+@@ -193,23 +175,20 @@ final class Explored {
+                     gnd[i] = minY - 1;
+                     continue;
+                 }
+-                p.set(x, tp, z);
+-                BlockState st = lv.getBlockState(p);
++                BlockState st = lv.at(x, tp, z);
+                 h[i] = (short) tp;
+                 top[i] = tp;
+-                t[i] = (byte) idOf(lv, p, st);
++                t[i] = (byte) idOf(lv, x, tp, z, st);
+                 boolean water = !st.getFluidState().isEmpty() && st.getFluidState().is(net.minecraft.tags.FluidTags.WATER);
+                 if (water) {
+-                    int floor = Math.max(minY, lv.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z) - 1);
++                    int floor = Math.max(minY, lv.top(x, z, true, false));
+                     w[i] = (byte) Math.max(0, Math.min(63, tp - floor));
+-                    p.set(x, floor, z);
+-                    u[i] = (byte) idOf(lv, p, lv.getBlockState(p));
++                    u[i] = (byte) idOf(lv, x, floor, z, lv.at(x, floor, z));
+                     gnd[i] = floor;
+                 } else {
+-                    gnd[i] = Math.max(minY, Math.min(tp, lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1));
++                    gnd[i] = Math.max(minY, Math.min(tp, lv.top(x, z, false, true)));
+                     if (tp - 1 >= minY) {
+-                        p.set(x, tp - 1, z);
+-                        u[i] = (byte) idOf(lv, p, lv.getBlockState(p));
++                        u[i] = (byte) idOf(lv, x, tp - 1, z, lv.at(x, tp - 1, z));
+                     } else {
+                         u[i] = t[i];
+                     }
+@@ -219,7 +198,7 @@ final class Explored {
+         }
+         // the visible blocks: from the top of each column down to (a little under) the lowest neighbouring ground
+         ColumnCodec.Encoder enc = new ColumnCodec.Encoder();
+-        int[] ys = new int[Math.max(64, lv.getHeight() + 8)], ss = new int[ys.length];
++        int[] ys = new int[Math.max(64, lv.height() + 8)], ss = new int[ys.length];
+         int budget = MAX_BLOCKS;
+         for (int dz = 0; dz < 16; dz++) {
+             for (int dx = 0; dx < 16; dx++) {
+@@ -237,37 +216,18 @@ final class Explored {
+                     if (a[0] >= 0 && a[0] < 16 && a[1] >= 0 && a[1] < 16) {
+                         gv = gnd[a[1] * 16 + a[0]];
+                     } else {
+-                        LevelChunk n = nb[((a[1] >> 4) + 1) * 3 + (a[0] >> 4) + 1];
+-                        gv = n == null ? gnd[i] : n.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, a[0] & 15, a[1] & 15) - 1;
++                        int ax = (cx << 4) + a[0], az = (cz << 4) + a[1];
++                        gv = !lv.has(ax >> 4, az >> 4) ? gnd[i] : lv.top(ax, az, false, true);
+                     }
+                     if (gv + 1 < low) low = gv + 1;
+                 }
+                 low = Math.max(minY, Math.min(low, gnd[i]) - 1);
+                 int n = 0;
+                 for (int y = tp; y >= low; y--) {
+-                    BlockState st = chunk.getBlockState(p.set(x, y, z));
+-                    if (st.isAir()) continue;
+-                    boolean wat = st.is(Blocks.WATER);
+-                    if (wat) {
+-                        BlockState up = chunk.getBlockState(p.set(x, y + 1, z));
+-                        if (up.is(Blocks.WATER)) continue;
+-                    } else {
+-                        boolean open = false;
+-                        for (int d = 0; d < 6 && !open; d++) {
+-                            int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0), nz = z + (d == 4 ? 1 : d == 5 ? -1 : 0);
+-                            BlockState o = stateAt(nb, cx, cz, nx, ny, nz, p);
+-                            if (o == null) continue;
+-                            if (o.isAir()) {
+-                                open = true;
+-                            } else {
+-                                int oid = stateId(o);
+-                                if (!opaque.get(oid)) open = true;
+-                            }
+-                        }
+-                        if (!open) continue;
+-                    }
++                    int id = shown(lv, x, y, z);
++                    if (id < 0) continue;
+                     ys[n] = y;
+-                    ss[n] = stateId(st);
++                    ss[n] = id;
+                     n++;
+                     if (--budget <= 0) break;
+                 }
+@@ -275,16 +235,11 @@ final class Explored {
+             }
+         }
+         byte[] blocks = enc.finish();
+-        int[] tint = new int[3];
++        int[] tint;
+         try {
+-            Biome bi = lv.getBiome(p.set((cx << 4) + 8, Math.max(minY, top[136]), (cz << 4) + 8)).value();
+-            tint[0] = bi.getGrassColor((cx << 4) + 8, (cz << 4) + 8) & 0xFFFFFF;
+-            tint[1] = bi.getFoliageColor() & 0xFFFFFF;
+-            tint[2] = bi.getWaterColor() & 0xFFFFFF;
++            tint = lv.tint((cx << 4) + 8, Math.max(minY, top[136]), (cz << 4) + 8);
+         } catch (RuntimeException e) {
+-            tint[0] = 0x91BD59;
+-            tint[1] = 0x77AB2F;
+-            tint[2] = 0x3F76E4;
++            tint = new int[] {0x91BD59, 0x77AB2F, 0x3F76E4};
+         }
+         c.seen = tick;
+         if (fresh || !Arrays.equals(c.h, h) || !Arrays.equals(c.t, t) || !Arrays.equals(c.u, u) || !Arrays.equals(c.w, w)
+@@ -302,6 +257,83 @@ final class Explored {
+         return true;
+     }
+ 
++    /** Shu blok ko'rinadimi (yonida ochiq tomoni bor): ko'rinsa holat raqami, bo'lmasa -1. */
++    private int shown(Ground lv, int x, int y, int z) {
++        BlockState st = lv.at(x, y, z);
++        if (st == null || st.isAir()) return -1;
++        if (st.is(Blocks.WATER)) {
++            BlockState up = lv.at(x, y + 1, z);
++            return up != null && up.is(Blocks.WATER) ? -1 : stateId(st);
++        }
++        for (int d = 0; d < 6; d++) {
++            BlockState o = lv.at(x + (d == 0 ? 1 : d == 1 ? -1 : 0), y + (d == 2 ? 1 : d == 3 ? -1 : 0), z + (d == 4 ? 1 : d == 5 ? -1 : 0));
++            if (o != null && (o.isAir() || !opaque.get(stateId(o)))) return stateId(st);
++        }
++        return -1;
++    }
++
++    // ---- yer osti (sayt uchib tushganda so'raydi) ----
++
++    private static final int DEEP_KEEP = 160;
++    private static final long DEEP_FRESH = 600;
++
++    private record Deep(byte[] blocks, int top, long at) {
++    }
++
++    private final Map<Long, Deep> deep = new java.util.LinkedHashMap<>(64, 0.75f, true) {
++        @Override
++        protected boolean removeEldestEntry(Map.Entry<Long, Deep> e) {
++            return size() > DEEP_KEEP;
++        }
++    };
++    private final java.util.LinkedHashSet<Long> asked = new java.util.LinkedHashSet<>();
++
++    /** O'yin oqimida: so'ralgan chunkdan bittasining yer ostidagi ko'rinadigan bloklarini yig'adi. So'rov bo'lmasa hech narsa qilmaydi. */
++    synchronized void dig(Ground lv, long tick) {
++        if (asked.isEmpty() || dimension != null && !dimension.equals(lv.dimension())) return;
++        long k = asked.iterator().next();
++        asked.remove(k);
++        int cx = (int) (k >> 32), cz = (int) k;
++        Chunk c = chunks.get(k);
++        if (c == null || !lv.has(cx, cz)) return;
++        ColumnCodec.Encoder enc = new ColumnCodec.Encoder();
++        int minY = lv.minY(), top = minY;
++        for (short g : c.g) if (g != NONE) top = Math.max(top, g);
++        int[] ys = new int[lv.height() + 8], ss = new int[ys.length];
++        for (int i = 0; i < 256; i++) {
++            int n = 0, x = (cx << 4) + (i & 15), z = (cz << 4) + (i >> 4);
++            for (int y = c.g[i] == NONE ? minY - 1 : c.g[i]; y >= minY; y--) {
++                int id = shown(lv, x, y, z);
++                if (id < 0) continue;
++                ys[n] = y;
++                ss[n++] = id;
++            }
++            enc.column(top, ys, ss, n);
++        }
++        deep.put(k, new Deep(enc.finish(), top, tick));
++    }
++
++    /** Shu chunkning yer osti yoki null (hali tayyor emas - so'rov navbatga qo'yildi - yoki bu joy ko'rilmagan). */
++    synchronized String deep(int cx, int cz, int stateKnown, long tick) {
++        long k = key(cx, cz);
++        if (!chunks.containsKey(k)) return null;
++        Deep d = deep.get(k);
++        if ((d == null || tick - d.at > DEEP_FRESH) && asked.size() < 64) asked.add(k);
++        if (d == null) return null;
++        JsonObject o = new JsonObject();
++        o.addProperty("x", cx);
++        o.addProperty("z", cz);
++        o.addProperty("top", d.top);
++        o.addProperty("at", d.at);
++        o.addProperty("b", Base64.getEncoder().encodeToString(d.blocks));
++        int from = Math.min(stateKnown, spal.size());
++        o.addProperty("sFrom", from);
++        JsonArray sp = new JsonArray();
++        for (int i = from; i < spal.size(); i++) sp.add(spal.get(i));
++        o.add("spal", sp);
++        return o.toString();
++    }
++
+     /**
+      * The page asks for what changed after version {@code known}. A page that still has an older world (another epoch)
+      * gets everything. At most {@link #PAGE} chunks come at a time, oldest change first; "more" says to ask again.
+diff --git a/src/main/java/dev/visudo/client/army/Ground.java b/src/main/java/dev/visudo/client/army/Ground.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e310ebbcec669738e89977abdc16d0a368b1ed4
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/Ground.java
+@@ -0,0 +1,80 @@
++package dev.visudo.client.army;
++
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.biome.Biome;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.LevelChunk;
++import net.minecraft.world.level.levelgen.Heightmap;
++
++/** Xarita o'qiydigan yer: serverning olami, klient ko'rib turgan chunklar yoki offline botniki. Faqat yuklangan chunklar. */
++public interface Ground {
++    /** Olamni ajratib turadigan belgi (o'lcham almashsa xarita boshidan yig'iladi). */
++    Object dimension();
++
++    boolean has(int cx, int cz);
++
++    /** Chunk yuklanmagan bo'lsa null. */
++    BlockState at(int x, int y, int z);
++
++    int minY();
++
++    int height();
++
++    /** Eng yuqoridagi yurib bo'lmaydigan blok; {@code leaves} false - barglarni hisoblamaydi; {@code water} false - suv tubini beradi. */
++    int top(int x, int z, boolean leaves, boolean water);
++
++    int color(BlockState st, int x, int y, int z);
++
++    /** O't, barg va suv ranglari. */
++    int[] tint(int x, int y, int z);
++
++    record OfLevel(Level lv) implements Ground {
++        private LevelChunk chunk(int cx, int cz) {
++            return lv.getChunkSource().getChunkNow(cx, cz);
++        }
++
++        @Override
++        public Object dimension() {
++            return lv.dimension();
++        }
++
++        @Override
++        public boolean has(int cx, int cz) {
++            return chunk(cx, cz) != null;
++        }
++
++        @Override
++        public BlockState at(int x, int y, int z) {
++            LevelChunk c = chunk(x >> 4, z >> 4);
++            return c == null ? null : c.getBlockState(new BlockPos(x, y, z));
++        }
++
++        @Override
++        public int minY() {
++            return lv.getMinY();
++        }
++
++        @Override
++        public int height() {
++            return lv.getHeight();
++        }
++
++        @Override
++        public int top(int x, int z, boolean leaves, boolean water) {
++            LevelChunk c = chunk(x >> 4, z >> 4);
++            return c == null ? lv.getMinY() - 1 : Heights.top(lv, c, !water ? Heightmap.Types.OCEAN_FLOOR : leaves ? Heightmap.Types.MOTION_BLOCKING : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
++        }
++
++        @Override
++        public int color(BlockState st, int x, int y, int z) {
++            return st.getMapColor(lv, new BlockPos(x, y, z)).col;
++        }
++
++        @Override
++        public int[] tint(int x, int y, int z) {
++            Biome b = lv.getBiome(new BlockPos(x, y, z)).value();
++            return new int[] {b.getGrassColor(x, z) & 0xFFFFFF, b.getFoliageColor() & 0xFFFFFF, b.getWaterColor() & 0xFFFFFF};
++        }
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/Heights.java b/src/main/java/dev/visudo/client/army/Heights.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..39fbbb677d396bc1b86a831b7894e8f7894ff94b
+--- /dev/null
++++ b/src/main/java/dev/visudo/client/army/Heights.java
+@@ -0,0 +1,36 @@
++package dev.visudo.client.army;
++
++import java.util.function.Predicate;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.LevelChunk;
++import net.minecraft.world.level.levelgen.Heightmap;
++
++/**
++ * Yer balandligi. Server o'yinchiga balandlik xaritalarining hammasini yubormaydi (suv tubi hech qachon, bargsiz balandlik 1.21.5 dan oldin):
++ * o'yinchi tomonida ular bo'sh turadi va eng past qavatni ko'rsatadi. Shunday xarita so'ralsa, ustundan pastga o'zimiz qaraymiz.
++ */
++public final class Heights {
++    private Heights() {
++    }
++
++    /** {@link Level#getHeight} kabi: eng yuqoridagi mos blokdan bitta yuqori (chunk yuklanmagan bo'lsa olamning tubi). */
++    public static int above(Level lv, Heightmap.Types type, int x, int z) {
++        if (!lv.isClientSide() || type.sendToClient()) return lv.getHeight(type, x, z);
++        LevelChunk c = lv.getChunkSource().getChunkNow(x >> 4, z >> 4);
++        return c == null ? lv.getMinY() : top(lv, c, type, x, z) + 1;
++    }
++
++    /** Chunkning o'zidan so'ragandek: eng yuqoridagi mos blok (yo'q bo'lsa olam tubidan bitta past). */
++    public static int top(Level lv, LevelChunk c, Heightmap.Types type, int x, int z) {
++        if (!lv.isClientSide() || type.sendToClient()) return c.getHeight(type, x & 15, z & 15);
++        Predicate<BlockState> counts = type.isOpaque();
++        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, 0, z);
++        int min = lv.getMinY();
++        for (int y = c.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15); y >= min; y--) {
++            if (counts.test(c.getBlockState(p.setY(y)))) return y;
++        }
++        return min - 1;
++    }
++}
+diff --git a/src/main/java/dev/visudo/client/army/HubState.java b/src/main/java/dev/visudo/client/army/HubState.java
+index eda872aaaa8e573c1cb5172ebf84761345d016d0..d315962cfc66caf9c1be5606fd46d0c88d77c28f 100644
+--- a/src/main/java/dev/visudo/client/army/HubState.java
++++ b/src/main/java/dev/visudo/client/army/HubState.java
+@@ -153,12 +153,28 @@ final class HubState {
+             j.addProperty("y", Snapshots.r1(e.getY()));
+             j.addProperty("z", Snapshots.r1(e.getZ()));
+             j.addProperty("hp", Math.round(e.getHealth()));
++            j.addProperty("yaw", Math.round(e.yBodyRot));
+             ea.add(j);
+             eids.add(e.getUUID().toString());
+             etypes.add(type);
+             epts.add(new double[] {e.getX(), e.getY() + 0.9, e.getZ()});
+         }
+         o.add("enemies", ea);
++        JsonArray ma = new JsonArray();
++        for (LivingEntity e : lv.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(56, 40, 56), x -> x.isAlive() && x != owner && !(x instanceof Bot) && !eids.contains(x.getUUID().toString()))) {
++            if (ma.size() >= 80) break;
++            JsonObject j = new JsonObject();
++            j.addProperty("id", e.getId());
++            j.addProperty("type", BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath());
++            if (e instanceof net.minecraft.world.entity.player.Player) j.addProperty("name", e.getName().getString());
++            if (e.isBaby()) j.addProperty("baby", true);
++            j.addProperty("x", Snapshots.r1(e.getX()));
++            j.addProperty("y", Snapshots.r1(e.getY()));
++            j.addProperty("z", Snapshots.r1(e.getZ()));
++            j.addProperty("yaw", Math.round(e.yBodyRot));
++            ma.add(j);
++        }
++        o.add("mobs", ma);
+         ArmyHub.snap = new Snapshots.Snap(ids.toArray(new String[0]), pts.toArray(new double[0][]), eids.toArray(new String[0]),
+             etypes.toArray(new String[0]), epts.toArray(new double[0][]));
+ 
