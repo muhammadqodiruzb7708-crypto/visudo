@@ -1,0 +1,1175 @@
+diff --git a/src/client/java/dev/visudo/client/modules/BowAimModule.java b/src/client/java/dev/visudo/client/modules/BowAimModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..69d67225df7daf8be5badcafacd0c3fce187d05d
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/BowAimModule.java
+@@ -0,0 +1,93 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Arc;
++import dev.visudo.core.BoolSetting;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.DoubleSetting;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.tags.ItemTags;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.Items;
++
++/** Kamon tortilganda raqib harakatini va o'qning tushishini hisoblab nishonga oladi; xohlansa o'zi tortib, o'zi otadi. */
++public final class BowAimModule extends FoeModule {
++    private final BoolSetting auto = add(new BoolSetting("o'zi-otadi", "Kamonni o'zi tortadi va to'lganda o'zi otadi.", false));
++    private final DoubleSetting near = add(new DoubleSetting("yaqin", "Raqib shundan yaqin bo'lsa o'zi otmaydi (blok).", 6, 0, 20));
++    private final Place.Hand hand = new Place.Hand(Turns.ATTACK);
++    private boolean drawing;
++    private int shots;
++
++    public BowAimModule() {
++        super("bow-aim", "Kamonni raqib harakatini hisoblab nishonga oladi, xohlansa o'zi otadi.", 40, 64);
++        group("Otish", auto, near);
++        showIf(auto::get, near);
++    }
++
++    public int shots() {
++        return shots;
++    }
++
++    @Override
++    protected void onEnable() {
++        drawing = false;
++        shots = 0;
++    }
++
++    @Override
++    protected void onDisable() {
++        stop(Minecraft.getInstance());
++    }
++
++    private void stop(Minecraft mc) {
++        if (drawing) {
++            Turns.key(this, mc.options.keyUse, false);
++            if (mc.player != null && mc.player.isUsingItem() && mc.player.getUseItem().is(Items.BOW)) { // o'q zoye ketmasin: otmasdan qo'yib yuborish uchun katak almashadi
++                mc.player.stopUsingItem();
++            }
++            hand.restore(mc.player);
++        }
++        drawing = false;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (!ready(mc) || Fight.isBusy()) {
++            stop(mc);
++            return;
++        }
++        boolean held = p.isUsingItem() && p.getUseItem().is(Items.BOW);
++        if (!held && !drawing && !auto.get()) return;
++        LivingEntity foe = target(mc, true);
++        if (foe == null || drawing && distance(p, foe) < near.get()) {
++            stop(mc);
++            return;
++        }
++        if (!held) {
++            if (!auto.get() || distance(p, foe) < near.get() || PilotHands.count(p, s -> s.is(ItemTags.ARROWS)) == 0 && !p.getAbilities().instabuild) {
++                stop(mc);
++                return;
++            }
++            int bow = slot(p, s -> s.is(Items.BOW));
++            if (bow < 0 || p.isUsingItem() || !hand.select(p, bow)) return;
++            drawing = true;
++            Turns.key(this, mc.options.keyUse, true);
++            return;
++        }
++        if (drawing && !hand.free()) { // muhimroq ish chiqdi
++            stop(mc);
++            return;
++        }
++        double[] aim = lead(p, foe, Arc.bowSpeed(Math.max(5, p.getTicksUsingItem())), 0.05);
++        if (aim == null || !Turns.take(hand, Turns.ATTACK, 2, Part.LOOK)) return;
++        double off = turn(p, aim[0], aim[1], 40);
++        if (drawing && p.getTicksUsingItem() >= 21 && off < 1) {
++            Turns.key(this, mc.options.keyUse, false);
++            mc.gameMode.releaseUsingItem(p);
++            drawing = false;
++            shots++;
++        }
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/CommanderModule.java b/src/client/java/dev/visudo/client/modules/CommanderModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c17491346585c585bbb010cef87a6765aa343c22
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/CommanderModule.java
+@@ -0,0 +1,69 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.rts.RtsScreen;
++import dev.visudo.core.ActionSetting;
++import dev.visudo.core.BoolSetting;
++import dev.visudo.core.Category;
++import dev.visudo.core.IntSetting;
++import dev.visudo.core.Module;
++import dev.visudo.core.Modules;
++import net.minecraft.client.Minecraft;
++
++/** Qo'mondon rejimi: strategiya o'yinidagidek tepadan ko'rish, botlarni sichqoncha bilan tanlash va buyurish. */
++public final class CommanderModule extends Module {
++    private final IntSetting tilt = add(new IntSetting("qiyalik", "Kamera qiyaligi (90 - to'g'ri tepadan).", 45, 25, 90));
++    private final IntSetting speed = add(new IntSetting("surish-tezligi", "Kamera siljish tezligi.", 100, 30, 300));
++    private final BoolSetting edge = add(new BoolSetting("chetdan-surish", "Sichqoncha ekran chetiga borsa, kamera o'sha tomonga suriladi.", true));
++    private final BoolSetting names = add(new BoolSetting("ismlar", "Tanlangan botlar ustida ismi va ishi yoziladi.", true));
++
++    public CommanderModule() {
++        super("qomondon", "Strategiya o'yinidagidek boshqaruv: kamera tepada, botlarni ramka bilan tanlab, sichqoncha bilan buyurasiz. O'zingiz ham bot kabi yurasiz.", Category.AUTOPILOT);
++        add(new ActionSetting("ochish", "Qo'mondon rejimini ochadi (Esc - chiqish).", () -> {
++            if (Minecraft.getInstance().player == null) throw new IllegalStateException("Avval dunyoga kiring");
++            if (!isEnabled()) Modules.setEnabled(this, true);
++            else open();
++        }));
++    }
++
++    private void open() {
++        Minecraft.getInstance().setScreen(new RtsScreen(this));
++    }
++
++    @Override
++    public boolean persistEnabled() {
++        return false;
++    }
++
++    @Override
++    protected void onEnable() {
++        if (Minecraft.getInstance().player == null) throw new IllegalStateException("not in a world");
++        open();
++    }
++
++    @Override
++    protected void onTick() {
++        if (!(Minecraft.getInstance().screen instanceof RtsScreen)) Modules.setEnabled(this, false); // Esc bosildi yoki dunyodan chiqildi
++    }
++
++    @Override
++    protected void onDisable() {
++        Minecraft mc = Minecraft.getInstance();
++        if (mc.screen instanceof RtsScreen) mc.setScreen(null);
++    }
++
++    public int tilt() {
++        return tilt.get();
++    }
++
++    public double speed() {
++        return speed.get() / 100.0;
++    }
++
++    public boolean edge() {
++        return edge.get();
++    }
++
++    public boolean names() {
++        return names.get();
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/CrystalAuraModule.java b/src/client/java/dev/visudo/client/modules/CrystalAuraModule.java
+index 7fd035e511d9b424665b2f13257b6407c09b1a4f..6078567416092a523675c88b967db9a8101b42d1 100644
+--- a/src/client/java/dev/visudo/client/modules/CrystalAuraModule.java
++++ b/src/client/java/dev/visudo/client/modules/CrystalAuraModule.java
+@@ -27,11 +27,8 @@ import net.minecraft.world.InteractionResult;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EquipmentSlot;
+ import net.minecraft.world.entity.LivingEntity;
+-import net.minecraft.world.entity.TamableAnimal;
+ import net.minecraft.world.entity.ai.attributes.Attributes;
+ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+-import net.minecraft.world.entity.decoration.ArmorStand;
+-import net.minecraft.world.entity.monster.Enemy;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+@@ -59,24 +56,26 @@ public final class CrystalAuraModule extends Module {
+     private final BoolSetting players = add(new BoolSetting("players", "Boshqa o'yinchilarni nishon qiladi.", true));
+     private final BoolSetting hostile = add(new BoolSetting("hostile", "Dushman maxluqlarni nishon qiladi.", true));
+     private final BoolSetting passive = add(new BoolSetting("passive", "Tinch hayvonlarni nishon qiladi.", false));
++    private final BoolSetting neutral = add(new BoolSetting("betaraf", "O'zi tegmagan enderman, zombi piglin va shunga o'xshashlarni ham nishon qiladi.", false));
+     private final DoubleSetting targetRange = add(new DoubleSetting("target-range", "Nishon qanchalik uzoqda bo'lishi mumkin (blok).", 10.0, 3.0, 12.0));
+-    private final DoubleSetting placeRange = add(new DoubleSetting("place-range", "Kristal qo'yish masofasi (blok). O'yinning o'z masofasidan oshmaydi.", 4.5, 2.0, 6.0));
+-    private final DoubleSetting breakRange = add(new DoubleSetting("break-range", "Kristalni urish masofasi (blok). O'yinning o'z masofasidan oshmaydi.", 3.8, 2.0, 6.0));
++    private final DoubleSetting placeRange = add(new DoubleSetting("place-range", "Kristal qo'yish masofasi (blok). O'yinning o'z masofasidan oshmaydi.", 4.5, 2.0, 4.5));
++    private final DoubleSetting breakRange = add(new DoubleSetting("break-range", "Kristalni urish masofasi (blok). O'yinning o'z masofasidan oshmaydi.", 3.0, 2.0, 3.0));
+     private final DoubleSetting minDamage = add(new DoubleSetting("min-damage", "Nishonga kamida shuncha zarar bermasa, kristal qo'ymaydi.", 5.0, 0.5, 20.0));
+     private final DoubleSetting maxSelf = add(new DoubleSetting("max-self", "O'zingizga shundan ko'p zarar bersa, kristal ishlatmaydi.", 6.0, 0.0, 20.0));
+     private final DoubleSetting facePlace = add(new DoubleSetting("face-place", "Nishon salomatligi shundan kam bo'lsa, kuchsiz zarba ham yetadi (0 = o'chiq).", 6.0, 0.0, 20.0));
+     private final IntSetting placeDelay = add(new IntSetting("place-delay", "Kristal qo'yishlar orasidagi tik.", 2, 0, 10));
+     private final IntSetting breakDelay = add(new IntSetting("break-delay", "Kristal urishlar orasidagi tik.", 1, 0, 10));
+     private final BoolSetting switchHand = add(new BoolSetting("switch", "Kristal hotbarda bo'lsa, qo'liga oladi (offhand'dagi kristal avval ishlatiladi).", true));
+-    private final Place.Hand hand = new Place.Hand();
++    private final BoolSetting support = add(new BoolSetting("obsidian", "Nishon yonida joy bo'lmasa, avval obsidian qo'yadi.", true));
++    private final Place.Hand hand = new Place.Hand(Turns.BOMB);
+     private int placeCd, breakCd, idle, places, breaks;
+     private boolean warned;
+ 
+     public CrystalAuraModule() {
+         super("crystal-aura", "End kristalni zarar hisobi bilan qo'yadi va portlatadi (crystal PvP).", Category.COMBAT);
+-        group("Nishon", players, hostile, passive, targetRange);
++        group("Nishon", players, hostile, neutral, passive, targetRange);
+         group("Zarar", minDamage, maxSelf, facePlace);
+-        group("Tezlik va masofa", placeRange, breakRange, placeDelay, breakDelay, switchHand);
++        group("Tezlik va masofa", placeRange, breakRange, placeDelay, breakDelay, switchHand, support);
+     }
+ 
+     public int places() {
+@@ -98,84 +97,28 @@ public final class CrystalAuraModule extends Module {
+         hand.restore(Minecraft.getInstance().player);
+     }
+ 
+-    // ---- the damage the game would do ------------------------------------------------------------------------
+-
+-    /** Share of the body of {@code e} that a blast at {@code center} can see: the game's own sampling grid and ray test. */
+-    private static double seen(ClientLevel level, Vec3 center, Entity e) {
+-        AABB box = e.getBoundingBox();
+-        double sx = 1.0 / ((box.maxX - box.minX) * 2.0 + 1.0), sy = 1.0 / ((box.maxY - box.minY) * 2.0 + 1.0), sz = 1.0 / ((box.maxZ - box.minZ) * 2.0 + 1.0);
+-        double ox = (1.0 - Math.floor(1.0 / sx) * sx) / 2.0, oz = (1.0 - Math.floor(1.0 / sz) * sz) / 2.0;
+-        if (sx < 0 || sy < 0 || sz < 0) return 0;
+-        int clear = 0, total = 0;
+-        for (double fx = 0; fx <= 1.0; fx += sx) {
+-            for (double fy = 0; fy <= 1.0; fy += sy) {
+-                for (double fz = 0; fz <= 1.0; fz += sz) {
+-                    Vec3 from = new Vec3(Mth.lerp(fx, box.minX, box.maxX) + ox, Mth.lerp(fy, box.minY, box.maxY), Mth.lerp(fz, box.minZ, box.maxZ) + oz);
+-                    if (level.clip(new ClipContext(from, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, e)).getType() == HitResult.Type.MISS) clear++;
+-                    total++;
+-                }
+-            }
+-        }
+-        return Blast.exposure(clear, total);
+-    }
+-
+-    /** Total protection factor of the four armor pieces (protection counts 1 per level, blast protection 2), at most 20. */
+-    private static double epf(ClientLevel level, LivingEntity e) {
+-        try {
+-            var lookup = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+-            Holder<Enchantment> prot = lookup.getOrThrow(Enchantments.PROTECTION);
+-            Holder<Enchantment> blast = lookup.getOrThrow(Enchantments.BLAST_PROTECTION);
+-            int total = 0;
+-            for (EquipmentSlot s : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+-                ItemStack st = e.getItemBySlot(s);
+-                total += EnchantmentHelper.getItemEnchantmentLevel(prot, st) + 2 * EnchantmentHelper.getItemEnchantmentLevel(blast, st);
+-            }
+-            return Math.min(total, 20);
+-        } catch (RuntimeException ex) {
+-            return 0; // unknown: count no protection (this makes our own damage look bigger, which is the safe side)
+-        }
+-    }
+-
+-    private static double damage(ClientLevel level, LivingEntity e, Vec3 center, double exposure) {
+-        double dist = Math.sqrt(e.distanceToSqr(center));
+-        return Blast.toTarget(dist, exposure, e.getArmorValue(), e.getAttributeValue(Attributes.ARMOR_TOUGHNESS), epf(level, e),
+-            level.getDifficulty().getId(), e instanceof Player);
+-    }
+-
+-    private static double reachDistance(Vec3 eye, AABB box) {
+-        double dx = Math.max(Math.max(box.minX - eye.x, 0), eye.x - box.maxX);
+-        double dy = Math.max(Math.max(box.minY - eye.y, 0), eye.y - box.maxY);
+-        double dz = Math.max(Math.max(box.minZ - eye.z, 0), eye.z - box.maxZ);
+-        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+-    }
+-
+     // ---- choosing what to do ----------------------------------------------------------------------------------
+ 
+-    private boolean wanted(LocalPlayer p, Entity e) {
+-        if (e == p || !(e instanceof LivingEntity le) || !le.isAlive() || le.isRemoved() || e instanceof ArmorStand) return false;
+-        if (e instanceof TamableAnimal t && t.isTame()) return false;
+-        if (e instanceof Player) return players.get();
+-        if (e instanceof Enemy) return hostile.get();
+-        return passive.get();
+-    }
+-
+     private List<LivingEntity> targets(LocalPlayer p, ClientLevel level) {
+         Vec3 eye = p.getEyePosition();
+         double r = targetRange.get();
+         List<LivingEntity> out = new ArrayList<>();
+         for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(r))) {
+-            if (wanted(p, e) && reachDistance(eye, e.getBoundingBox()) <= r) out.add((LivingEntity) e);
++            if (Fight.wanted(p, e, players.get(), hostile.get(), passive.get(), neutral.get()) && Fight.distance(eye, e.getBoundingBox()) <= r) out.add((LivingEntity) e);
+         }
+-        out.sort(Comparator.comparingDouble(e -> reachDistance(eye, e.getBoundingBox())));
++        out.sort(Comparator.comparingDouble(e -> Fight.distance(eye, e.getBoundingBox())));
+         return out.size() > 3 ? new ArrayList<>(out.subList(0, 3)) : out;
+     }
+ 
+-    /** What a blast at {@code center} does to the best target (largest damage) and to us. */
+-    private Option evaluate(ClientLevel level, LocalPlayer p, List<LivingEntity> targets, Vec3 center, int id) {
+-        double best = 0;
+-        for (LivingEntity t : targets) best = Math.max(best, damage(level, t, center, seen(level, center, t)));
+-        double self = damage(level, p, center, seen(level, center, p));
+-        return new Option(id, best, self);
++    /** What a blast at {@code center} does to us and to every target, each judged by its own health. */
++    private static void evaluate(ClientLevel level, LocalPlayer p, List<LivingEntity> targets, Vec3 center, int id, List<Option> out) {
++        double self = Bang.damage(level, p, center, Bang.seen(level, center, p));
++        for (LivingEntity t : targets) out.add(new Option(id, Bang.damage(level, t, center, Bang.seen(level, center, t)), self, Bang.health(t)));
++    }
++
++    private int choose(List<Option> options, double myHealth) {
++        int i = CrystalPlan.best(options, minDamage.get(), facePlace.get(), maxSelf.get(), myHealth);
++        return i < 0 ? -1 : options.get(i).id();
+     }
+ 
+     /** Whether a crystal could be put on top of this block right now (the game's own rules). */
+@@ -194,7 +137,7 @@ public final class CrystalAuraModule extends Module {
+         Minecraft mc = Minecraft.getInstance();
+         LocalPlayer p = mc.player;
+         ClientLevel level = mc.level;
+-        if (p == null || level == null || mc.gameMode == null || mc.screen != null || !p.isAlive()) return;
++        if (p == null || level == null || mc.gameMode == null || mc.screen != null || !p.isAlive() || Fight.isBusy() || p.isUsingItem() && !MobShieldModule.raisedByUs()) return;
+         if (placeCd > 0) placeCd--;
+         if (breakCd > 0) breakCd--;
+         List<LivingEntity> targets = targets(p, level);
+@@ -204,33 +147,40 @@ public final class CrystalAuraModule extends Module {
+         }
+         idle = 0;
+         double myHealth = p.getHealth() + p.getAbsorptionAmount();
+-        LivingEntity first = targets.get(0);
+-        double targetHealth = first.getHealth() + first.getAbsorptionAmount();
+-        double min = CrystalPlan.minDamage(minDamage.get(), facePlace.get(), targetHealth);
+-        if (breakCd == 0) breakOne(mc, p, level, targets, min, myHealth, targetHealth);
+-        if (placeCd == 0) placeOne(mc, p, level, targets, min, myHealth, targetHealth);
++        if (breakCd == 0) breakOne(mc, p, level, targets, myHealth);
++        if (placeCd == 0) placeOne(mc, p, level, targets, myHealth);
+     }
+ 
+-    private void breakOne(Minecraft mc, LocalPlayer p, ClientLevel level, List<LivingEntity> targets, double min, double myHealth, double targetHealth) {
+-        double reach = Math.min(breakRange.get(), p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE) + 0.8);
++    private void breakOne(Minecraft mc, LocalPlayer p, ClientLevel level, List<LivingEntity> targets, double myHealth) {
++        double reach = Math.min(breakRange.get(), p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE));
+         Vec3 eye = p.getEyePosition();
+         List<Option> options = new ArrayList<>();
+         Map<Integer, EndCrystal> byId = new HashMap<>();
+         for (EndCrystal c : level.getEntitiesOfClass(EndCrystal.class, p.getBoundingBox().inflate(reach + 2))) {
+-            if (!c.isAlive() || reachDistance(eye, c.getBoundingBox()) > reach) continue;
+-            options.add(evaluate(level, p, targets, c.position(), c.getId()));
++            if (!c.isAlive() || Fight.distance(eye, c.getBoundingBox()) > reach) continue;
++            evaluate(level, p, targets, c.position(), c.getId(), options);
+             byId.put(c.getId(), c);
+         }
+-        int pick = CrystalPlan.best(options, min, maxSelf.get(), myHealth, targetHealth);
+-        if (pick < 0) return;
+-        EndCrystal crystal = byId.get(options.get(pick).id());
++        EndCrystal crystal = byId.get(choose(options, myHealth));
++        if (crystal == null) return;
++        if (p.getAttributeValue(Attributes.ATTACK_DAMAGE) <= 0) { // zaiflik: qo'l bilan kristal sinmaydi, qurol kerak
++            int weapon = Fight.weapon(p, false);
++            if (weapon < 0) return;
++            hand.select(p, weapon);
++            return;
++        }
++        if (p.isUsingItem()) {
++            MobShieldModule.lower(mc, 2);
++            return;
++        }
++        if (!hand.free()) return;
+         mc.gameMode.attack(p, crystal);
+         p.swing(InteractionHand.MAIN_HAND);
+         breaks++;
+         breakCd = breakDelay.get();
+     }
+ 
+-    private void placeOne(Minecraft mc, LocalPlayer p, ClientLevel level, List<LivingEntity> targets, double min, double myHealth, double targetHealth) {
++    private void placeOne(Minecraft mc, LocalPlayer p, ClientLevel level, List<LivingEntity> targets, double myHealth) {
+         InteractionHand useHand = InteractionHand.MAIN_HAND;
+         int slot = -1;
+         if (p.getOffhandItem().is(Items.END_CRYSTAL)) {
+@@ -250,7 +200,7 @@ public final class CrystalAuraModule extends Module {
+                 return;
+             }
+         }
+-        double reach = Math.min(placeRange.get(), Breaking.reach(p) + 0.4);
++        double reach = Math.min(placeRange.get(), p.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE));
+         Vec3 eye = p.getEyePosition();
+         int r = (int) Math.ceil(reach);
+         BlockPos at = p.blockPosition();
+@@ -262,21 +212,27 @@ public final class CrystalAuraModule extends Module {
+                     BlockPos base = at.offset(dx, dy, dz);
+                     Vec3 top = new Vec3(base.getX() + 0.5, base.getY() + 1.0, base.getZ() + 0.5);
+                     if (top.distanceTo(eye) > reach || !crystalSpot(level, p, base)) continue;
+-                    double bound = 0;
+-                    for (LivingEntity t : targets) bound = Math.max(bound, damage(level, t, top, 1.0));
+-                    if (bound >= Math.min(min, targetHealth)) spots.add(new Object[] {base, top, bound});
++                    double bound = bound(level, targets, top);
++                    if (bound > 0) spots.add(new Object[] {base, top, bound});
+                 }
+             }
+         }
+-        if (spots.isEmpty()) return;
++        if (spots.isEmpty()) {
++            if (support.get()) prepare(mc, p, level, targets, myHealth, reach);
++            return;
++        }
+         spots.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
+         List<Option> options = new ArrayList<>();
+         int n = Math.min(spots.size(), 6);
+-        for (int i = 0; i < n; i++) options.add(evaluate(level, p, targets, (Vec3) spots.get(i)[1], i));
+-        int pick = CrystalPlan.best(options, min, maxSelf.get(), myHealth, targetHealth);
++        for (int i = 0; i < n; i++) evaluate(level, p, targets, (Vec3) spots.get(i)[1], i, options);
++        int pick = choose(options, myHealth);
+         if (pick < 0) return;
++        if (p.isUsingItem()) {
++            MobShieldModule.lower(mc, 2);
++            return;
++        }
+         BlockPos base = (BlockPos) spots.get(pick)[0];
+-        if (slot >= 0) hand.select(p, slot);
++        if (!(slot >= 0 ? hand.select(p, slot) : hand.free())) return;
+         Vec3 click = new Vec3(base.getX() + 0.5, base.getY() + 1.0, base.getZ() + 0.5);
+         InteractionResult res = mc.gameMode.useItemOn(p, useHand, new BlockHitResult(click, Direction.UP, base, false));
+         if (res instanceof InteractionResult.Success) {
+@@ -285,4 +241,42 @@ public final class CrystalAuraModule extends Module {
+             placeCd = placeDelay.get();
+         }
+     }
++
++    /** Shu yerdagi portlash hech bo'lmasa bitta nishonga arziydimi: eng ko'p mumkin bo'lgan zarar yoki 0. */
++    private double bound(ClientLevel level, List<LivingEntity> targets, Vec3 top) {
++        double best = 0;
++        for (LivingEntity t : targets) {
++            double d = Bang.damage(level, t, top, 1.0), hp = Bang.health(t);
++            if (d >= Math.min(CrystalPlan.minDamage(minDamage.get(), facePlace.get(), hp), hp)) best = Math.max(best, d);
++        }
++        return best;
++    }
++
++    /** Kristal uchun joy yo'q: nishon oyog'i yoniga obsidian qo'yadi, keyingi tickda kristal shuning ustiga tushadi. */
++    private void prepare(Minecraft mc, LocalPlayer p, ClientLevel level, List<LivingEntity> targets, double myHealth, double reach) {
++        int slot = Place.findSlot(p, List.of("obsidian"), false);
++        if (slot < 0) return;
++        BlockPos best = null;
++        double low = 0;
++        for (LivingEntity t : targets) {
++            BlockPos feet = t.blockPosition();
++            for (BlockPos q : BlockPos.betweenClosed(feet.offset(-2, -1, -2), feet.offset(2, 0, 2))) {
++                Vec3 top = new Vec3(q.getX() + 0.5, q.getY() + 1.0, q.getZ() + 0.5);
++                if (top.distanceTo(p.getEyePosition()) > reach || !level.isEmptyBlock(q.above()) || !Place.possible(mc, q)) continue;
++                AABB room = new AABB(q).expandTowards(0, 2, 0);
++                if (!level.getEntities(p, room).isEmpty() || p.getBoundingBox().intersects(room)) continue;
++                double gain = bound(level, targets, top), self = Bang.damage(level, p, top, Bang.seen(level, top, p));
++                if (gain <= 0 || self > maxSelf.get() || self >= myHealth - 2 || gain - 0.5 * self <= low) continue;
++                low = gain - 0.5 * self;
++                best = q.immutable();
++            }
++        }
++        if (best == null) return;
++        if (p.isUsingItem()) {
++            MobShieldModule.lower(mc, 2);
++            return;
++        }
++        if (!hand.select(p, slot)) return;
++        if (Place.place(mc, best)) placeCd = 1;
++    }
+ }
+diff --git a/src/client/java/dev/visudo/client/modules/CrystalDamageModule.java b/src/client/java/dev/visudo/client/modules/CrystalDamageModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd14c1f5cb1e05ac4434556b46c2b70194667b39
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/CrystalDamageModule.java
+@@ -0,0 +1,87 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.ChoiceSetting;
++import dev.visudo.core.Corners;
++import dev.visudo.core.Module;
++import dev.visudo.menu.HudCard;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.EntityHitResult;
++import net.minecraft.world.phys.Vec3;
++
++/** Qarab turgan joyga kristal qo'yilsa yoki qarab turgan kristal portlasa, o'zingizga va eng yaqin raqibga qancha zarar tegishini yozadi. */
++public final class CrystalDamageModule extends Module implements CardModule {
++    private final ChoiceSetting corner = add(new ChoiceSetting("corner", "Karta ekranning qaysi burchagida turadi.", Corners.BOTTOM_RIGHT, Corners.ALL));
++    private List<HudCard.Row> rows = List.of();
++    private double self, other;
++
++    public CrystalDamageModule() {
++        super("crystal-damage", "Kristal portlasa qancha zarar berishini oldindan ko'rsatadi.", Category.COMBAT);
++    }
++
++    public double self() {
++        return self;
++    }
++
++    public double other() {
++        return other;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        rows = List.of();
++        self = other = 0;
++        if (p == null || mc.level == null) return;
++        Vec3 at = null;
++        if (mc.hitResult instanceof EntityHitResult e && e.getEntity() instanceof EndCrystal c) at = c.position();
++        else if (mc.hitResult instanceof BlockHitResult b && (p.getMainHandItem().is(Items.END_CRYSTAL) || p.getOffhandItem().is(Items.END_CRYSTAL))) {
++            var s = mc.level.getBlockState(b.getBlockPos());
++            if (s.is(Blocks.OBSIDIAN) || s.is(Blocks.BEDROCK)) at = Vec3.atBottomCenterOf(b.getBlockPos().above());
++        }
++        if (at == null) return;
++        self = Bang.damage(mc.level, p, at, Bang.seen(mc.level, at, p));
++        List<HudCard.Row> out = new ArrayList<>();
++        out.add(row("Sizga", self, Bang.health(p)));
++        LivingEntity foe = null;
++        for (Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(12))) {
++            if (Fight.wanted(p, e, true, true, false, false) && (foe == null || foe instanceof Player == e instanceof Player && e.distanceTo(p) < foe.distanceTo(p) || e instanceof Player && !(foe instanceof Player))) foe = (LivingEntity) e;
++        }
++        if (foe != null) {
++            other = Bang.damage(mc.level, foe, at, Bang.seen(mc.level, at, foe));
++            out.add(row(foe.getName().getString(), other, Bang.health(foe)));
++        }
++        rows = out;
++    }
++
++    private static HudCard.Row row(String who, double damage, double health) {
++        boolean dies = damage >= health;
++        return new HudCard.Row(who, Math.round(damage * 10) / 10.0 + (dies ? " o'ldiradi" : ""), dies ? 0xFFFF7B7B : damage * 2 >= health ? 0xFFFFD84A : 0xFF7BD88F);
++    }
++
++    @Override
++    public String corner() {
++        return corner.get();
++    }
++
++    @Override
++    public String title() {
++        return "Kristal zarari";
++    }
++
++    @Override
++    public List<HudCard.Row> rows() {
++        return rows;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/EdgeGuardModule.java b/src/client/java/dev/visudo/client/modules/EdgeGuardModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b833a11efc29a7d4a79f1659de792cda2790d28
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/EdgeGuardModule.java
+@@ -0,0 +1,59 @@
++package dev.visudo.client.modules;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.phys.Vec3;
++
++/** Zarbadan itarilib, jar yoki lava tomonga uchayotgan bo'lsangiz, teskari tomonga bosib turadi. Faqat harakat tugmalari bilan. */
++public final class EdgeGuardModule extends FoeModule {
++    private int saves, hold;
++
++    public EdgeGuardModule() {
++        super("edge-guard", "Zarbadan jar tomonga itarilsangiz, teskari tomonga bosib to'xtatadi.", 8, 16);
++        showIf(() -> false, players, hostile, passive, range);
++    }
++
++    public int saves() {
++        return saves;
++    }
++
++    @Override
++    protected void onEnable() {
++        saves = hold = 0;
++    }
++
++    private static boolean pit(LocalPlayer p, double x, double z) {
++        BlockPos q = BlockPos.containing(x, p.getY() + 0.1, z);
++        for (int k = 0; k <= 4; k++) {
++            var s = p.level().getBlockState(q.below(k));
++            if (s.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) return true;
++            if (!s.getCollisionShape(p.level(), q.below(k)).isEmpty() || !s.getFluidState().isEmpty()) return false;
++        }
++        return true;
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        boolean danger = false;
++        Vec3 v = Vec3.ZERO;
++        if (ready(mc) && !p.getAbilities().flying && !p.isFallFlying() && !p.isPassenger() && (p.hurtTime > 0 || hold > 0)) {
++            v = p.getDeltaMovement();
++            if (Math.hypot(v.x, v.z) > 0.03) for (int t = 2; t <= 12 && !danger; t += 2) danger = pit(p, p.getX() + v.x * t * 0.8, p.getZ() + v.z * t * 0.8);
++        }
++        if (danger && Turns.take(this, Turns.SAVE, 1, dev.visudo.core.Claims.Part.MOVE)) {
++            if (hold == 0) saves++;
++            hold = 6;
++            walk(mc, -v.x, -v.z, false);
++        } else if (hold > 0 && --hold == 0 || hold > 0) {
++            stopWalking(mc);
++        }
++    }
++
++    @Override
++    protected void onDisable() {
++        stopWalking(Minecraft.getInstance());
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/ElytraFlyModule.java b/src/client/java/dev/visudo/client/modules/ElytraFlyModule.java
+index 7cabc0e000e286fd3bccbf77d01e2948d9da5a7c..6852fa6c589a2b47dbd0e802ec6c6f35492dc085 100644
+--- a/src/client/java/dev/visudo/client/modules/ElytraFlyModule.java
++++ b/src/client/java/dev/visudo/client/modules/ElytraFlyModule.java
+@@ -43,7 +43,7 @@ public final class ElytraFlyModule extends Module {
+     private final BoolSetting rockets = add(new BoolSetting("auto-firework", "Oddiy rejimda: W bosilganda va sekin bo'lsa o'zi raketa ishlatadi.", true));
+     private final DoubleSetting rocketSpeed = add(new DoubleSetting("rocket-speed", "Shu tezlikdan sekin bo'lsa raketa ishlatadi (blok/tik).", 0.8, 0.1, 2.0));
+     private final IntSetting minDurability = add(new IntSetting("min-durability", "Elytra chidamliligi shu foizdan tushsa modul o'zini o'chiradi.", 5, 0, 50));
+-    private final Place.Hand hand = new Place.Hand();
++    private final Place.Hand hand = new Place.Hand(Turns.COMBO);
+     private int pulse, wait, rocketWait;
+     private boolean pulsing, warnedNoElytra;
+     private int rocketCount, steered, braked;
+@@ -89,7 +89,7 @@ public final class ElytraFlyModule extends Module {
+     @Override
+     protected void onDisable() {
+         Minecraft mc = Minecraft.getInstance();
+-        if (pulsing) mc.options.keyJump.setDown(false);
++        if (pulsing) Turns.key(this, mc.options.keyJump, false);
+         pulsing = false;
+         hand.restore(mc.player);
+     }
+@@ -104,7 +104,7 @@ public final class ElytraFlyModule extends Module {
+         LocalPlayer p = mc.player;
+         if (p == null || mc.level == null || mc.gameMode == null) return;
+         if (pulsing) { // the jump key was pressed for one tick to start the glide: let go again
+-            mc.options.keyJump.setDown(false);
++            Turns.key(this, mc.options.keyJump, false);
+             pulsing = false;
+         }
+         if (wait > 0) wait--;
+@@ -132,7 +132,7 @@ public final class ElytraFlyModule extends Module {
+                 boolean falling = !p.onGround() && p.getDeltaMovement().y < 0;
+                 boolean hop = p.onGround() && forwardKey;
+                 if (falling || hop) { // a one tick press of the jump key: the game starts the glide (or jumps) like it does for you
+-                    mc.options.keyJump.setDown(true);
++                    Turns.key(this, mc.options.keyJump, true);
+                     pulsing = true;
+                     wait = falling ? 8 : 12;
+                 }
+@@ -158,7 +158,7 @@ public final class ElytraFlyModule extends Module {
+             int slot = -1;
+             for (int i = 0; i < 9 && slot < 0; i++) if (p.getInventory().getItem(i).is(net.minecraft.world.item.Items.FIREWORK_ROCKET)) slot = i;
+             if (slot < 0) return;
+-            hand.select(p, slot);
++            if (!hand.select(p, slot)) return;
+             use = InteractionHand.MAIN_HAND;
+         }
+         InteractionResult r = mc.gameMode.useItem(p, use);
+diff --git a/src/client/java/dev/visudo/client/modules/ElytraMaceModule.java b/src/client/java/dev/visudo/client/modules/ElytraMaceModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0dabf6da88a4059723336101cb74ffd531fab11
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/ElytraMaceModule.java
+@@ -0,0 +1,137 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.client.Chat;
++import dev.visudo.core.Claims.Part;
++import dev.visudo.core.DoubleSetting;
++import dev.visudo.core.MacePlan;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.entity.EquipmentSlot;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Elitrada uchib yurganda raqib ustiga sho'ng'iydi: tepasiga yetganda elitrani ko'krak zirhiga almashtiradi, tushadi va mace bilan uradi,
++ * keyin elitrani qaytarib kiyadi.
++ */
++public final class ElytraMaceModule extends FoeModule {
++    private static final int CHEST = 6;
++    private final DoubleSetting above = add(new DoubleSetting("balandlik", "Raqibdan kamida shuncha blok tepada bo'lsa sho'ng'iydi.", 12, 6, 60));
++    private final Place.Hand hand = new Place.Hand(Turns.COMBO + 1);
++    private boolean dropped, diving;
++    private int kept = -1, ticks, smashes;
++
++    public ElytraMaceModule() {
++        super("elytra-mace", "Elitrada raqib ustiga sho'ng'ib, elitrani yechib mace bilan uradi.", 48, 64);
++        group("Sho'ng'ish", above);
++    }
++
++    public int smashes() {
++        return smashes;
++    }
++
++    @Override
++    protected void onEnable() {
++        dropped = false;
++        kept = -1;
++        smashes = 0;
++    }
++
++    @Override
++    protected void onDisable() {
++        Minecraft mc = Minecraft.getInstance();
++        finish(mc);
++    }
++
++    private static int mace(LocalPlayer p) {
++        return slot(p, s -> s.is(Items.MACE));
++    }
++
++    /** Elitrani yechadi: zirh bo'lsa almashtiradi, bo'lmasa bo'sh katakka oladi. */
++    private boolean undress(Minecraft mc, LocalPlayer p) {
++        if (!Inv.ready(mc) || !Turns.take(hand, Turns.COMBO + 1, 60, Part.BAG)) return false;
++        int to = -1;
++        for (int s = Inv.BAG_FIRST; s < Inv.HOTBAR_END; s++) {
++            String n = Inv.path(Inv.stack(p, s));
++            if (n.endsWith("_chestplate")) {
++                to = s;
++                break;
++            }
++            if (to < 0 && Inv.stack(p, s).isEmpty()) to = s;
++        }
++        if (to < 0) return false;
++        Inv.exchange(mc, CHEST, to);
++        kept = to;
++        return true;
++    }
++
++    private void finish(Minecraft mc) {
++        stopWalking(mc);
++        if (mc.player != null && kept >= 0 && Inv.ready(mc) && Inv.stack(mc.player, kept).is(Items.ELYTRA)) Inv.exchange(mc, kept, CHEST);
++        kept = -1;
++        dropped = diving = false;
++        Turns.drop(hand, Part.BAG);
++        hand.restore(mc.player);
++    }
++
++    @Override
++    protected void onTick() {
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        if (!ready(mc)) return;
++        if (dropped) {
++            fall(mc, p);
++            return;
++        }
++        ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
++        if (!p.isFallFlying() || !chest.is(Items.ELYTRA) || mace(p) < 0) return;
++        LivingEntity foe = below(mc, p);
++        diving = foe != null;
++        if (foe == null || !Turns.take(hand, Turns.COMBO + 1, 2, Part.LOOK, Part.MOVE)) return;
++        Vec3 v = p.getDeltaMovement(), to = foe.position().add(speed(foe).scale(10)).subtract(p.position());
++        double flat = Math.hypot(to.x, to.z), high = -to.y;
++        int t = dev.visudo.core.LungePlan.fallTicks(Math.max(1, high), v.y);
++        // elitrasiz qolganda gorizontal tezlik har tickda 0.91 ga kamayadi: qo'yib yuborsa shuncha uzoqqa boradi
++        double carry = Math.hypot(v.x, v.z) * (1 - Math.pow(0.91, t)) / 0.09;
++        turn(p, Fight.yaw(to.x, to.z), Math.toDegrees(Math.atan2(high, Math.max(0.1, flat))), 20);
++        boolean toward = flat < 2 || (v.x * to.x + v.z * to.z) / Math.max(1e-6, flat * Math.hypot(v.x, v.z)) > 0.9;
++        if (high >= 4 && toward && flat - carry < 2.5 && undress(mc, p)) {
++            dropped = true;
++            ticks = 0;
++        }
++    }
++
++    private LivingEntity below(Minecraft mc, LocalPlayer p) {
++        LivingEntity best = null;
++        for (var e : mc.level.getEntities(p, p.getBoundingBox().inflate(range.get()))) {
++            if (!Fight.wanted(p, e, players.get(), hostile.get(), passive.get(), false) || p.getY() - e.getY() < (diving ? 3 : above.get()) && !dropped || !p.hasLineOfSight(e)) continue;
++            if (best == null || e.distanceTo(p) < best.distanceTo(p)) best = (LivingEntity) e;
++        }
++        return best;
++    }
++
++    private void fall(Minecraft mc, LocalPlayer p) {
++        LivingEntity foe = below(mc, p);
++        if (++ticks > 100 || p.onGround() || p.isInWater() || foe == null) {
++            finish(mc);
++            return;
++        }
++        if (!hand.select(p, mace(p)) || !Turns.take(hand, Turns.COMBO + 1, 2, Part.LOOK, Part.MOVE)) return;
++        Vec3 own = p.getDeltaMovement();
++        int t = dev.visudo.core.LungePlan.fallTicks(Math.max(0.1, p.getY() - foe.getY()), own.y);
++        double carry = (1 - Math.pow(0.91, t)) / 0.09;
++        double dx = foe.getX() + speed(foe).x * t - p.getX() - own.x * carry, dz = foe.getZ() + speed(foe).z * t - p.getZ() - own.z * carry;
++        Fight.face(p, foe.getBoundingBox().getCenter(), 90);
++        if (Math.hypot(dx, dz) > 0.4) walk(mc, dx, dz, false);
++        else walk(mc, 0, 0, false);
++        if (distance(p, foe) > reach(p) || !MacePlan.canSmash(p.fallDistance)) return;
++        mc.gameMode.attack(p, foe);
++        p.swing(InteractionHand.MAIN_HAND);
++        smashes++;
++        finish(mc);
++        Chat.info("Elitradan zarba: " + foe.getName().getString());
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/EnemyGearModule.java b/src/client/java/dev/visudo/client/modules/EnemyGearModule.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c25423265fd9a84c6352d24c546c0211e01aecc1
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/EnemyGearModule.java
+@@ -0,0 +1,95 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Category;
++import dev.visudo.core.ChoiceSetting;
++import dev.visudo.core.Corners;
++import dev.visudo.core.DuelAdvice;
++import dev.visudo.core.Module;
++import dev.visudo.menu.HudCard;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.world.entity.EquipmentSlot;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
++import net.minecraft.world.item.enchantment.EnchantmentHelper;
++import net.minecraft.world.item.enchantment.Enchantments;
++
++/** Eng yaqin raqibning joni, kiyimi (qancha eskirgani va Protection darajasi) va qo'lidagi narsalar; pastida unga qarshi qaysi usul yaxshiligi. */
++public final class EnemyGearModule extends Module implements CardModule {
++    private final ChoiceSetting corner = add(new ChoiceSetting("corner", "Karta ekranning qaysi burchagida turadi.", Corners.TOP_LEFT, Corners.ALL));
++    private final dev.visudo.core.BoolSetting advice = add(new dev.visudo.core.BoolSetting("maslahat", "Raqib kiyimiga qarab qaysi usul yaxshiligini aytadi.", true));
++    private List<HudCard.Row> rows = List.of();
++    private String title = "Raqib";
++    private int wait;
++
++    public EnemyGearModule() {
++        super("enemy-gear", "Eng yaqin raqibning joni, zirhi va quroli, hamda unga qarshi eng yaxshi usul.", Category.COMBAT);
++    }
++
++    @Override
++    protected void onTick() {
++        if (wait-- > 0) return;
++        wait = 4;
++        Minecraft mc = Minecraft.getInstance();
++        LocalPlayer p = mc.player;
++        rows = List.of();
++        if (p == null || mc.level == null) return;
++        LivingEntity foe = null;
++        for (var e : mc.level.getEntities(p, p.getBoundingBox().inflate(32))) {
++            if (!Fight.wanted(p, e, true, true, false, false)) continue;
++            boolean better = foe == null || e instanceof Player && !(foe instanceof Player) || e instanceof Player == foe instanceof Player && e.distanceTo(p) < foe.distanceTo(p);
++            if (better) foe = (LivingEntity) e;
++        }
++        if (foe == null) return;
++        title = foe.getName().getString();
++        List<HudCard.Row> out = new ArrayList<>();
++        out.add(new HudCard.Row("Jon", Math.round(Bang.health(foe)) + " / " + Math.round(foe.getMaxHealth()) + "  " + Math.round(foe.distanceTo(p)) + " m", 0xFF7BD88F));
++        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
++        String[] names = {"Bosh", "Ko'krak", "Oyoq", "Etik", "Qo'l", "2-qo'l"};
++        for (int i = 0; i < slots.length; i++) {
++            ItemStack s = foe.getItemBySlot(slots[i]);
++            if (s.isEmpty()) continue;
++            int left = (int) Math.round(Inv.durability(s) * 100), prot = i < 4 ? level(mc, s) : 0;
++            out.add(new HudCard.Row(names[i], s.getHoverName().getString() + (prot > 0 ? " P" + prot : "") + (s.isDamageableItem() ? " " + left + "%" : ""), left < 25 ? 0xFFFF7B7B : left < 60 ? 0xFFFFD84A : 0));
++        }
++        int pops = TotemCounterModule.of(title);
++        if (pops > 0) out.add(new HudCard.Row("Totem", pops + " ta sarfladi", 0xFFFFD84A));
++        if (advice.get()) out.add(new HudCard.Row("Usul", advise(mc, p, foe), 0xFF8AB4FF));
++        rows = out;
++    }
++
++    private static int level(Minecraft mc, ItemStack s) {
++        return mc.level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.PROTECTION).map(h -> EnchantmentHelper.getItemEnchantmentLevel(h, s)).orElse(0);
++    }
++
++    private static boolean have(LocalPlayer p, net.minecraft.world.item.Item i) {
++        return p.getOffhandItem().is(i) || PilotHands.count(p, s -> s.is(i)) > 0;
++    }
++
++    static String advise(Minecraft mc, LocalPlayer p, LivingEntity foe) {
++        return DuelAdvice.pick(new DuelAdvice.Input(foe.getArmorValue(), Bang.epf(mc.level, foe), foe.isBlocking() || foe.getOffhandItem().is(Items.SHIELD),
++            foe.getOffhandItem().is(Items.TOTEM_OF_UNDYING) || foe.getMainHandItem().is(Items.TOTEM_OF_UNDYING), foe.isFallFlying(), foe.distanceTo(p), p.getHealth(),
++            have(p, Items.MACE) && have(p, Items.WIND_CHARGE), have(p, Items.END_CRYSTAL) && have(p, Items.OBSIDIAN), Fight.weapon(p, true) >= 0 && Inv.path(p.getInventory().getItem(Fight.weapon(p, true))).endsWith("_axe"),
++            have(p, Items.BOW) || have(p, Items.CROSSBOW), have(p, Items.COBWEB))).text;
++    }
++
++    @Override
++    public String corner() {
++        return corner.get();
++    }
++
++    @Override
++    public String title() {
++        return title;
++    }
++
++    @Override
++    public List<HudCard.Row> rows() {
++        return rows;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/Exact.java b/src/client/java/dev/visudo/client/modules/Exact.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba8612bf7605852c8bcd6d8f93ebfb439cb21f46
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/Exact.java
+@@ -0,0 +1,133 @@
++package dev.visudo.client.modules;
++
++import java.util.Set;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
++import net.minecraft.world.InteractionHand;
++import net.minecraft.world.InteractionResult;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.context.BlockPlaceContext;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.properties.Property;
++import net.minecraft.world.phys.BlockHitResult;
++import net.minecraft.world.phys.Vec3;
++
++/**
++ * Blokni aynan kerakli holatda qo'yish: qaysi yuzning qayerini bosish va qayoqqa qarab turishni o'yinning o'z qoidasi bilan sinab topadi (zina,
++ * eshik, mash'ala, ustun, pech va boshqalar). Burilish va bosish alohida ticklarda bo'ladi, chunki server qarashni keyingi paketda biladi.
++ */
++final class Exact {
++    /** Qo'yilgan blokda o'yinchi tanlay oladigan xossalar; qolganini (suv, quvvat, qo'shnilarga ulanish) o'yinning o'zi belgilaydi. */
++    private static final Set<String> CHOSEN = Set.of("facing", "half", "type", "axis", "hinge", "face", "rotation", "attachment", "orientation", "vertical_direction");
++    private static final float[] YAWS = {0, 90, 180, -90}, PITCHES = {15, 80, -80};
++
++    private BlockPos at;
++    private BlockHitResult hit;
++    private float yaw, pitch;
++    private int turned;
++    private boolean still;
++
++    /** Topilgan usulning sifati: 1 - aynan shunday, 0 - qo'yiladi, lekin boshqa holatda, -1 - qo'yib bo'lmaydi. */
++    private int find(Minecraft mc, BlockPos pos, BlockState want, ItemStack stack) {
++        LocalPlayer p = mc.player;
++        float y0 = p.getYRot(), x0 = p.getXRot();
++        int best = -1, need = 0;
++        for (Property<?> q : want.getProperties()) if (CHOSEN.contains(q.getName())) need++;
++        hit = null;
++        still = need == 0;
++        try {
++            for (Direction d : Direction.values()) {
++                BlockPos by = pos.relative(d);
++                BlockState s = mc.level.getBlockState(by);
++                if (s.isAir() || s.canBeReplaced() || !s.getFluidState().isEmpty()) continue;
++                Direction face = d.getOpposite();
++                for (int k = 0; k < 4; k++) {
++                    double u = k % 2 == 0 ? 0.25 : 0.75, v = k < 2 ? 0.25 : 0.75;
++                    Vec3 h = new Vec3(by.getX() + (face.getStepX() == 0 ? u : face.getStepX() > 0 ? 1 : 0), by.getY() + (face.getStepY() != 0 ? face.getStepY() > 0 ? 1 : 0 : v),
++                        by.getZ() + (face.getStepZ() != 0 ? face.getStepZ() > 0 ? 1 : 0 : face.getStepX() != 0 ? u : v));
++                    if (h.distanceTo(p.getEyePosition()) > Breaking.reach(p) - 0.1) continue;
++                    BlockHitResult r = new BlockHitResult(h, face, by, false);
++                    for (float yw : need == 0 ? new float[] {y0} : YAWS) {
++                        for (float pt : need == 0 ? new float[] {x0} : PITCHES) {
++                            p.setYRot(yw);
++                            p.setXRot(pt);
++                            BlockPlaceContext c = new BlockPlaceContext(p, InteractionHand.MAIN_HAND, stack, r);
++                            if (!c.canPlace() || !c.getClickedPos().equals(pos)) continue;
++                            BlockState out = want.getBlock().getStateForPlacement(c);
++                            if (out == null || !out.is(want.getBlock()) || !out.canSurvive(mc.level, pos)) continue;
++                            int same = 0;
++                            for (Property<?> q : want.getProperties()) if (CHOSEN.contains(q.getName()) && out.getValue(q).equals(want.getValue(q))) same++;
++                            int score = same * 2 + (interactive(s) ? 0 : 1);
++                            if (score <= best) continue;
++                            best = score;
++                            hit = r;
++                            yaw = yw;
++                            pitch = pt;
++                            if (score == need * 2 + 1) return 1;
++                        }
++                    }
++                }
++            }
++        } finally {
++            p.setYRot(y0);
++            p.setXRot(x0);
++        }
++        return best < 0 ? -1 : best / 2 >= need ? 1 : 0;
++    }
++
++    /** Bosilsa ochiladigan yoki ishlaydigan blok: unga engashib qo'yiladi. */
++    static boolean interactive(BlockState s) {
++        var b = s.getBlock();
++        return b instanceof net.minecraft.world.level.block.EntityBlock || b instanceof net.minecraft.world.level.block.DoorBlock || b instanceof net.minecraft.world.level.block.TrapDoorBlock
++            || b instanceof net.minecraft.world.level.block.FenceGateBlock || b instanceof net.minecraft.world.level.block.CraftingTableBlock || b instanceof net.minecraft.world.level.block.AnvilBlock
++            || b instanceof net.minecraft.world.level.block.ButtonBlock || b instanceof net.minecraft.world.level.block.LeverBlock || b instanceof net.minecraft.world.level.block.BedBlock
++            || b instanceof net.minecraft.world.level.block.DiodeBlock || b instanceof net.minecraft.world.level.block.RedStoneWireBlock || b instanceof net.minecraft.world.level.block.StonecutterBlock
++            || b instanceof net.minecraft.world.level.block.CakeBlock || b instanceof net.minecraft.world.level.block.ComposterBlock;
++    }
++
++    /**
++     * Blokni qo'yadi; buyum qo'lda bo'lishi kerak. 1 - bosildi, 0 - burilmoqda, -1 - bu yerdan qo'yib bo'lmaydi, -2 - faqat boshqa holatda
++     * qo'yiladi ({@code any} bo'lsa shunga ham rozi).
++     */
++    int place(Minecraft mc, BlockPos pos, BlockState want, boolean any) {
++        LocalPlayer p = mc.player;
++        ItemStack stack = p.getMainHandItem();
++        if (!pos.equals(at)) {
++            at = pos.immutable();
++            turned = 0;
++        }
++        if (turned == 0) {
++            int r = find(mc, pos, want, stack);
++            if (r < 0 || r == 0 && !any) {
++                at = null;
++                return r < 0 ? -1 : -2;
++            }
++        }
++        boolean sneak = interactive(mc.level.getBlockState(hit.getBlockPos()));
++        if (still && !sneak) { // oddiy blokka burilish shart emas
++            PilotHands.look(p, Vec3.atCenterOf(pos));
++            at = null;
++            if (!(mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit) instanceof InteractionResult.Success)) return -1;
++            p.swing(InteractionHand.MAIN_HAND);
++            return 1;
++        }
++        if (!Turns.take(Exact.class, Turns.PILOT, 3, dev.visudo.core.Claims.Part.LOOK)) return 0;
++        Pilot.press(mc.options.keyShift, sneak);
++        p.setYRot(yaw);
++        p.setXRot(pitch);
++        if (++turned < 3 || sneak && !p.isShiftKeyDown()) return turned > 12 ? fail() : 0;
++        at = null;
++        InteractionResult r = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, hit);
++        if (sneak) Pilot.press(mc.options.keyShift, false);
++        if (!(r instanceof InteractionResult.Success)) return -1;
++        p.swing(InteractionHand.MAIN_HAND);
++        return 1;
++    }
++
++    private int fail() {
++        at = null;
++        return -1;
++    }
++}
+diff --git a/src/client/java/dev/visudo/client/modules/Fight.java b/src/client/java/dev/visudo/client/modules/Fight.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0265b64cc61dbdc529d3aae2663542621b5dc690
+--- /dev/null
++++ b/src/client/java/dev/visudo/client/modules/Fight.java
+@@ -0,0 +1,111 @@
++package dev.visudo.client.modules;
++
++import dev.visudo.core.Friends;
++import dev.visudo.core.Weapons;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.util.Mth;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.Mob;
++import net.minecraft.world.entity.NeutralMob;
++import net.minecraft.world.entity.TamableAnimal;
++import net.minecraft.world.entity.animal.equine.AbstractHorse;
++import net.minecraft.world.entity.animal.golem.AbstractGolem;
++import net.minecraft.world.entity.decoration.ArmorStand;
++import net.minecraft.world.entity.monster.EnderMan;
++import net.minecraft.world.entity.monster.Enemy;
++import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
++import net.minecraft.world.entity.npc.villager.AbstractVillager;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++
++/** Jang modullarining umumiy qismi: kimga tegish mumkin, burilish va qo'lni bo'lishib ishlatish. */
++final class Fight {
++    /** Qo'l band: shu tickkacha ovqat yeyilmoqda yoki dori otilmoqda, boshqa modul slotni almashtirmaydi. */
++    private static int busyUntil = -1;
++
++    private Fight() {
++    }
++
++    private static int clock() {
++        LocalPlayer p = Minecraft.getInstance().player;
++        return p == null ? 0 : p.tickCount;
++    }
++
++    /** Yeyayotgan yoki dori otayotgan modul har tickda chaqiradi. */
++    static void busy() {
++        busyUntil = clock() + 2;
++    }
++
++    static boolean isBusy() {
++        int now = clock();
++        return busyUntil >= now && busyUntil <= now + 2; // yangi dunyoda soat noldan boshlanadi
++    }
++
++    static boolean friend(Entity e) {
++        return e instanceof Player && Friends.shared().has(e.getName().getString());
++    }
++
++    /** O'zi tegmaguncha tegmaydigan jonzot: enderman, zombi piglin, bo'ri, asalari, piglin... va hozir tinch. */
++    static boolean calm(Entity e) {
++        if (!(e instanceof Mob m)) return false;
++        if (e instanceof EnderMan man) return !man.isCreepy();
++        return (e instanceof NeutralMob || e instanceof AbstractPiglin) && !m.isAggressive();
++    }
++
++    /** Urish mumkinmi: tirik, o'zimniki emas, do'st emas. {@code neutral} - tinch turgan betaraf moblarga ham tegadi. */
++    static boolean wanted(LocalPlayer p, Entity e, boolean players, boolean hostile, boolean passive, boolean neutral) {
++        if (e == p || !(e instanceof LivingEntity le) || !le.isAlive() || le.isRemoved() || e instanceof ArmorStand) return false;
++        if (e instanceof TamableAnimal t && t.isTame() || e instanceof AbstractHorse h && h.isTamed()) return false;
++        if (e instanceof Player o) return players && !friend(e) && !o.isSpectator() && !o.isCreative();
++        if (!neutral && calm(e)) return false;
++        if (e instanceof Enemy) return hostile;
++        return passive && !(e instanceof AbstractVillager) && !(e instanceof AbstractGolem) && !e.hasCustomName();
++    }
++
++    static double distance(Vec3 eye, AABB box) {
++        double dx = Math.max(Math.max(box.minX - eye.x, 0), eye.x - box.maxX);
++        double dy = Math.max(Math.max(box.minY - eye.y, 0), eye.y - box.maxY);
++        double dz = Math.max(Math.max(box.minZ - eye.z, 0), eye.z - box.maxZ);
++        return Math.sqrt(dx * dx + dy * dy + dz * dz);
++    }
++
++    static float yaw(double dx, double dz) {
++        return (float) Math.toDegrees(Math.atan2(-dx, dz)); // yaw 0 looks along +z
++    }
++
++    static float pitch(double dx, double dy, double dz) {
++        return (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
++    }
++
++    /** Nuqtaga qarab ko'pi bilan {@code turn} gradus buriladi; yana necha gradus qolganini qaytaradi. */
++    static double face(LocalPlayer p, Vec3 at, float turn) {
++        Vec3 eye = p.getEyePosition();
++        double dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z;
++        float dyaw = Mth.wrapDegrees(yaw(dx, dz) - p.getYRot()), dpitch = pitch(dx, dy, dz) - p.getXRot();
++        float sy = Mth.clamp(dyaw, -turn, turn), sp = Mth.clamp(dpitch, -turn, turn);
++        p.setYRot(p.getYRot() + sy);
++        p.setXRot(Mth.clamp(p.getXRot() + sp, -90f, 90f));
++        return Math.hypot(dyaw - sy, dpitch - sp);
++    }
++
++    /** Hotbardagi eng yaxshi qurol sloti yoki -1; {@code shield} - raqib qalqon ko'targan, bolta kerak. */
++    static int weapon(LocalPlayer p, boolean shield) {
++        List<String> paths = new ArrayList<>();
++        for (int i = 0; i < 9; i++) paths.add(Inv.path(p.getInventory().getItem(i)));
++        return Weapons.best(paths, shield);
++    }
++
++    /** Boshqa o'yinchi bizga qarab, qo'lida qurol bilan turibdimi. */
++    static boolean threatens(Player o, LocalPlayer p) {
++        if (o == p || !o.isAlive() || o.isSpectator() || friend(o)) return false;
++        String held = Inv.path(o.getMainHandItem());
++        if (Weapons.score(held) == 0 && !held.equals("mace") && !held.endsWith("_spear")) return false;
++        Vec3 to = p.getEyePosition().subtract(o.getEyePosition()).normalize();
++        return to.dot(o.getViewVector(1f)) > 0.6;
++    }
++}
